@@ -1,0 +1,226 @@
+{
+  "ok": true,
+  "document": {
+    "format": "musichub",
+    "schemaVersion": 1,
+    "id": "0195f2a4-7c3e-7a10-9b2d-000000000001",
+    "meta": {
+      "title": "MusicHub S4 mx08-guitar-tab",
+      "artist": "MusicHub project",
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    "masterBars": [
+      {
+        "id": "IM0000000000",
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "keySignature": {
+          "fifths": 0,
+          "mode": "major"
+        },
+        "tempoChanges": [
+          {
+            "position": [0, 1],
+            "bpm": 120
+          }
+        ]
+      },
+      {
+        "id": "IM0000000001"
+      }
+    ],
+    "tracks": [
+      {
+        "id": "IM0000000002",
+        "name": "Acoustic Guitar",
+        "shortName": "Acoustic G",
+        "color": "track.1",
+        "instrument": {
+          "family": "guitar",
+          "midiProgram": 25,
+          "percussion": false
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000003",
+            "display": {
+              "standard": false,
+              "tab": true,
+              "slash": false,
+              "numbered": false
+            },
+            "stringed": {
+              "tuning": [64, 59, 55, 50, 45, 40],
+              "capo": 0,
+              "fretCount": 24
+            },
+            "bars": [
+              {
+                "id": "IM0000000004",
+                "clef": "G2",
+                "voices": [
+                  {
+                    "id": "IM0000000005",
+                    "beats": [
+                      {
+                        "id": "IM0000000006",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000007",
+                            "string": 6,
+                            "fret": 3,
+                            "spelling": {
+                              "step": "G",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000008",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000009",
+                            "string": 5,
+                            "fret": 3,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000010",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000011",
+                            "string": 4,
+                            "fret": 2,
+                            "spelling": {
+                              "step": "E",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000012",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000013",
+                            "string": 3,
+                            "fret": 0,
+                            "spelling": {
+                              "step": "G",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "IM0000000014",
+                "voices": [
+                  {
+                    "id": "IM0000000015",
+                    "beats": [
+                      {
+                        "id": "IM0000000016",
+                        "duration": {
+                          "value": 1,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000017",
+                            "string": 5,
+                            "fret": 3,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          },
+                          {
+                            "id": "IM0000000018",
+                            "string": 4,
+                            "fret": 2,
+                            "spelling": {
+                              "step": "E",
+                              "alter": 0
+                            }
+                          },
+                          {
+                            "id": "IM0000000019",
+                            "string": 3,
+                            "fret": 0,
+                            "spelling": {
+                              "step": "G",
+                              "alter": 0
+                            }
+                          },
+                          {
+                            "id": "IM0000000020",
+                            "string": 2,
+                            "fret": 1,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          },
+                          {
+                            "id": "IM0000000021",
+                            "string": 1,
+                            "fret": 0,
+                            "spelling": {
+                              "step": "E",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "issues": []
+}

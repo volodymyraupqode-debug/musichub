@@ -20,10 +20,12 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
-    "@coderline/alphatab": "catalog:"
+    "@coderline/alphatab": "catalog:",
+    "@musichub/music-model": "workspace:*"
   },
   "devDependencies": {
     "@musichub/config": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",

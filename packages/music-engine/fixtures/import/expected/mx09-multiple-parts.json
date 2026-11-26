@@ -1,0 +1,154 @@
+{
+  "ok": true,
+  "document": {
+    "format": "musichub",
+    "schemaVersion": 1,
+    "id": "0195f2a4-7c3e-7a10-9b2d-000000000001",
+    "meta": {
+      "title": "MusicHub S4 mx09-multiple-parts",
+      "artist": "MusicHub project",
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    "masterBars": [
+      {
+        "id": "IM0000000000",
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "keySignature": {
+          "fifths": 0,
+          "mode": "major"
+        },
+        "tempoChanges": [
+          {
+            "position": [0, 1],
+            "bpm": 120
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "id": "IM0000000001",
+        "name": "Flute",
+        "shortName": "Flute",
+        "color": "track.1",
+        "instrument": {
+          "family": "woodwinds",
+          "midiProgram": 73,
+          "percussion": false
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000002",
+            "display": {
+              "standard": true,
+              "tab": false,
+              "slash": false,
+              "numbered": false
+            },
+            "bars": [
+              {
+                "id": "IM0000000003",
+                "clef": "G2",
+                "voices": [
+                  {
+                    "id": "IM0000000004",
+                    "beats": [
+                      {
+                        "id": "IM0000000005",
+                        "duration": {
+                          "value": 1,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000006",
+                            "pitch": 72,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "IM0000000007",
+        "name": "Cello",
+        "shortName": "Cello",
+        "color": "track.2",
+        "instrument": {
+          "family": "strings",
+          "midiProgram": 42,
+          "percussion": false
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000008",
+            "display": {
+              "standard": true,
+              "tab": false,
+              "slash": false,
+              "numbered": false
+            },
+            "bars": [
+              {
+                "id": "IM0000000009",
+                "clef": "F4",
+                "voices": [
+                  {
+                    "id": "IM0000000010",
+                    "beats": [
+                      {
+                        "id": "IM0000000011",
+                        "duration": {
+                          "value": 1,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000012",
+                            "pitch": 48,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "issues": []
+}

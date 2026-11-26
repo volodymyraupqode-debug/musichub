@@ -1,3 +1,7 @@
 {
-  "extends": "@musichub/config/tsconfig/library.json"
+  "extends": "@musichub/config/tsconfig/library.json",
+  "compilerOptions": {
+    // Node types for tests (fixture files, checksums); the build below removes them again.
+    "types": ["node"]
+  }
 }

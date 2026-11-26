@@ -472,3 +472,12 @@ The original decision, Amendments 1–11 and A1–A25 are unchanged; numbering c
 - **K13:** left-hand fingering is reported as unsupported until the A6 numbering decision is made; no numbering is invented or changed.
 
 **Scope of PR 4a:** `importScore`, the internal `fromAlphaTab`, the shared `Diagnostic` type, `music-engine/COVERAGE.md` (import direction), the copied fixtures and golden import tests. Not in PR 4a: `toAlphaTab`, Render or Playback Score, `PlaybackController`, `PlaybackClock`, MIDI channel allocation, GP7/MIDI/alphaTex export and the round-trip goldens that need it, `extensions['alphatab.unmapped']`, web UI, saving, and the MHD v1 stability declaration. MUSIC_ENGINE.md §4.1–4.2 hold the detailed mapping and loss policy.
+
+**Owner confirmations with the PR 4a authorisation (2026-11-26, approved):**
+
+- **B1:** `extensions['alphatab.unmapped']` is not written; the importer emits the diagnostic, and extension storage is deferred until its format is defined.
+- **B2:** API.md is unchanged; mapping the shared `Diagnostic` to the Phase 4/8 server `ImportWarning` is deferred to that phase.
+- **K3 clarification:** for the authoritative staff, transposition modulo 12 is the key-transposition criterion, so an octave-only transposition counts as zero; the fewest-accidentals and written-key-sign tie rules stay.
+- Bend-grace beats are import errors when they cannot be represented without changing musical content. A non-empty fifth voice is an import error; it is never dropped or merged into another voice.
+
+**Implementation status (2026-11-26):** implemented locally in Phase 1 PR 4a on branch `phase1/from-alphatab-4a`, not reviewed or merged. Coverage and evidence: `packages/music-engine/COVERAGE.md`.

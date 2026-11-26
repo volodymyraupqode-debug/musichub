@@ -1,0 +1,141 @@
+{
+  "ok": true,
+  "document": {
+    "format": "musichub",
+    "schemaVersion": 1,
+    "id": "0195f2a4-7c3e-7a10-9b2d-000000000001",
+    "meta": {
+      "title": "MusicHub S4 mx13-lyrics-slur",
+      "artist": "MusicHub project",
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    "masterBars": [
+      {
+        "id": "IM0000000000",
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "keySignature": {
+          "fifths": 0,
+          "mode": "major"
+        },
+        "tempoChanges": [
+          {
+            "position": [0, 1],
+            "bpm": 120
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "id": "IM0000000001",
+        "name": "Voice",
+        "shortName": "Voice",
+        "color": "track.1",
+        "instrument": {
+          "family": "vocals",
+          "midiProgram": 52,
+          "percussion": false
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000002",
+            "display": {
+              "standard": true,
+              "tab": false,
+              "slash": false,
+              "numbered": false
+            },
+            "bars": [
+              {
+                "id": "IM0000000003",
+                "clef": "G2",
+                "voices": [
+                  {
+                    "id": "IM0000000004",
+                    "beats": [
+                      {
+                        "id": "IM0000000005",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000006",
+                            "pitch": 60,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            }
+                          }
+                        ],
+                        "lyrics": ["la"]
+                      },
+                      {
+                        "id": "IM0000000007",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000008",
+                            "pitch": 62,
+                            "spelling": {
+                              "step": "D",
+                              "alter": 0
+                            }
+                          }
+                        ],
+                        "lyrics": ["li"]
+                      },
+                      {
+                        "id": "IM0000000009",
+                        "duration": {
+                          "value": 2,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000010",
+                            "pitch": 64,
+                            "spelling": {
+                              "step": "E",
+                              "alter": 0
+                            }
+                          }
+                        ],
+                        "lyrics": ["lo"]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "slurs": [
+          {
+            "id": "IM0000000011",
+            "from": "IM0000000008",
+            "to": "IM0000000010"
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "issues": []
+}

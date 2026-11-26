@@ -1,0 +1,47 @@
+// alphaTab percussion articulation → MHD (GM `pitch`, `drumTechnique`) (MUSIC_ENGINE.md §4.2).
+// The ids are alphaTab PercussionMapper ids (Guitar Pro articulation numbers); the table is the
+// inverse of the S2 export mapping. `extensions['alphatab.unmapped']` is not written (A26 B1).
+import type { DrumTechnique } from '@musichub/music-model';
+
+type Articulation = { id: number; outputMidiNumber: number; elementType: string };
+
+/** Articulation ids with an MHD technique, and the GM key MHD stores for them. */
+const TECHNIQUES: ReadonlyMap<number, { pitch: number; technique: DrumTechnique }> = new Map([
+  // alphaTab's single half-open articulation sounds as GM 46 (A12: 42 and 46 collapse).
+  [92, { pitch: 46, technique: 'halfOpen' }],
+  [91, { pitch: 38, technique: 'rimshot' }],
+  [93, { pitch: 51, technique: 'edge' }],
+  // alphaTab names id 59 "Ride (edge) 2"; the plain ride-2 hit is id 126.
+  [59, { pitch: 59, technique: 'edge' }],
+  [97, { pitch: 49, technique: 'choke' }],
+  [96, { pitch: 52, technique: 'choke' }],
+  [95, { pitch: 55, technique: 'choke' }],
+  [98, { pitch: 57, technique: 'choke' }],
+]);
+
+/** Plain hits whose id differs from their GM key. */
+const PLAIN_ALIASES: ReadonlyMap<number, number> = new Map([[126, 59]]);
+
+export type PercussionNote =
+  | { kind: 'ok'; pitch: number; technique?: DrumTechnique }
+  | { kind: 'plain'; pitch: number; detail: string }
+  | { kind: 'unknown'; detail: string };
+
+export function percussionNote(articulation: Articulation | null, raw: number): PercussionNote {
+  if (!articulation)
+    return { kind: 'unknown', detail: `Percussion articulation ${raw} is unknown` };
+  const pitch = articulation.outputMidiNumber;
+  if (!Number.isInteger(pitch) || pitch < 0 || pitch > 127) {
+    return { kind: 'unknown', detail: `Articulation ${articulation.elementType} has no GM key` };
+  }
+  const technique = TECHNIQUES.get(articulation.id);
+  if (technique && technique.pitch === pitch) return { kind: 'ok', ...technique };
+  if (articulation.id === pitch || PLAIN_ALIASES.get(articulation.id) === pitch) {
+    return { kind: 'ok', pitch };
+  }
+  return {
+    kind: 'plain',
+    pitch,
+    detail: `Articulation ${articulation.id} (${articulation.elementType}) has no MHD technique; imported as GM key ${pitch}`,
+  };
+}
