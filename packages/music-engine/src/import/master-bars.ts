@@ -45,22 +45,38 @@ const sameKey = (a: KeySignature | undefined, b: KeySignature | undefined): bool
 
 const keyText = (key: KeySignature): string => `${key.fifths} fifths ${key.mode}`;
 
+/** MHD requires a key on the first bar (invariant 8); without pitched staves C major is used. */
+const NEUTRAL_KEY: KeySignature = { fifths: 0, mode: 'major' };
+
 /**
- * Concert key per master bar (A26 K3). The authoritative staff is the first staff whose
- * transposition is 0 modulo 12, else the first staff. Disagreeing staves are reported.
+ * Concert key per master bar (A26 K3). Only pitched staves count: percussion staves never decide the
+ * key and are never reported as conflicts. The authoritative staff is the first pitched staff whose
+ * transposition is 0 modulo 12, else the first pitched staff. Disagreeing pitched staves are
+ * reported. Without any pitched staff every bar gets C major, with one `info` diagnostic.
  */
 export function concertKeys(score: Score, context: ImportContext): KeySignature[] {
   const staves = score.tracks.flatMap((track) =>
-    track.staves.map((staff) => ({ staff, track: track.index })),
+    track.staves
+      .filter((staff) => !staff.isPercussion)
+      .map((staff) => ({ staff, track: track.index })),
   );
   const authority =
     staves.find(({ staff }) => isKeyNeutral(staff.displayTranspositionPitch)) ?? staves[0];
+  if (!authority) {
+    context.approximated(
+      'masterBar.keySignature',
+      'The score has no pitched staff; MHD needs a key on the first bar, so C major is used',
+      { bar: 0 },
+      { aspect: 'notation', severity: 'info' },
+    );
+    return score.masterBars.map(() => NEUTRAL_KEY);
+  }
   const keys: KeySignature[] = [];
   let previousWritten: KeySignature | undefined;
-  let current: KeySignature = { fifths: 0, mode: 'major' };
+  let current: KeySignature = NEUTRAL_KEY;
   score.masterBars.forEach((_, barIndex) => {
-    const written = authority ? staffKey(authority.staff, barIndex) : undefined;
-    if (authority && written && (barIndex === 0 || !sameKey(written, previousWritten))) {
+    const written = staffKey(authority.staff, barIndex);
+    if (written && (barIndex === 0 || !sameKey(written, previousWritten))) {
       const result = concertKeyFor(written, authority.staff.displayTranspositionPitch);
       current = result.key;
       if (!result.reproduced) {
@@ -77,7 +93,7 @@ export function concertKeys(score: Score, context: ImportContext): KeySignature[
   });
 
   for (const { staff, track } of staves) {
-    if (staff === authority?.staff) continue;
+    if (staff === authority.staff) continue;
     let reported: string | undefined;
     keys.forEach((concert, barIndex) => {
       const actual = staffKey(staff, barIndex);

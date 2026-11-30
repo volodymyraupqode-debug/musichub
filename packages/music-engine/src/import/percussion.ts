@@ -27,12 +27,13 @@ export type PercussionNote =
   | { kind: 'plain'; pitch: number; detail: string }
   | { kind: 'unknown'; detail: string };
 
-export function percussionNote(articulation: Articulation | null, raw: number): PercussionNote {
-  if (!articulation)
-    return { kind: 'unknown', detail: `Percussion articulation ${raw} is unknown` };
+export function percussionNote(articulation: Articulation): PercussionNote {
   const pitch = articulation.outputMidiNumber;
   if (!Number.isInteger(pitch) || pitch < 0 || pitch > 127) {
-    return { kind: 'unknown', detail: `Articulation ${articulation.elementType} has no GM key` };
+    return {
+      kind: 'unknown',
+      detail: `Articulation ${articulation.id} (${articulation.elementType}) has no valid GM key (${pitch})`,
+    };
   }
   const technique = TECHNIQUES.get(articulation.id);
   if (technique && technique.pitch === pitch) return { kind: 'ok', ...technique };

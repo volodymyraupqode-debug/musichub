@@ -50,6 +50,23 @@ function beats(doc: MhdDocument, track = 0, voice = 0): Beat[] {
   );
 }
 
+/**
+ * Replaces a track articulation by a changed copy. alphaTex shares alphaTab's global built-in
+ * articulation objects between Scores, so changing one in place would leak into other tests.
+ */
+function replaceArticulation(score: Score, index: number, outputMidiNumber: number): void {
+  const track = score.tracks[0];
+  const original = track?.percussionArticulations[index];
+  if (!track || !original) throw new Error('articulation');
+  track.percussionArticulations[index] = Object.assign(
+    new alphaTab.model.InstrumentArticulation(),
+    original,
+    {
+      outputMidiNumber,
+    },
+  );
+}
+
 describe('guitar notation and effects', () => {
   it('maps string, fret, tuning, capo and the octave transposition', () => {
     const { doc, diagnostics } = ok(tex(SYNTHETIC_TEX.guitarEffects));
@@ -149,6 +166,8 @@ describe('percussion (MUSIC_ENGINE.md §4.2, A12, B1)', () => {
     ]);
     // alphaTex leaves a program-25 instrument automation on the drum track (spike S2 finding).
     expect(codes(diagnostics)).toEqual([
+      // Percussion-only document: no pitched staff decides the key (K3).
+      ['approximated', 'info', 'masterBar.keySignature'],
       ['unsupported', 'warning', 'beat.effects'],
       ['unsupported', 'warning', 'note.drumTechnique'],
     ]);
@@ -157,8 +176,7 @@ describe('percussion (MUSIC_ENGINE.md §4.2, A12, B1)', () => {
 
   it('an articulation without a GM key fails the import', () => {
     const score = tex(SYNTHETIC_TEX.percussion);
-    const articulation = score.tracks[0]?.percussionArticulations[0];
-    if (articulation) articulation.outputMidiNumber = 200;
+    replaceArticulation(score, 0, 200);
     expect(
       failed(score).diagnostics.some((d) => d.severity === 'error' && d.feature === 'note.pitch'),
     ).toBe(true);
@@ -622,5 +640,141 @@ describe('remaining mappings and reports', () => {
     const { doc, diagnostics } = ok(score);
     expect(codes(diagnostics)).toEqual([['unsupported', 'warning', 'track.slurs']]);
     expect(doc.tracks.every((t) => t.slurs === undefined)).toBe(true);
+  });
+});
+
+describe('K3: only pitched staves decide the concert key', () => {
+  const drums = String.raw`\track "Drums" { instrument percussion } \staff { score } \articulation defaults (42).1`;
+  const pianoIn = (key: string) =>
+    String.raw`\track "Piano" { instrument 0 } \staff { score } \ks (${key}) C4.1`;
+  const transposing = (name: string, program: number, semitones: number, key: string) =>
+    String.raw`\track "${name}" { instrument ${program} } \staff { score } \displaytranspose (${semitones}) \ks (${key}) C4.1`;
+  const keyDiagnostics = (diagnostics: readonly Diagnostic[]) =>
+    diagnostics.filter((d) => d.feature === 'masterBar.keySignature');
+  /** Gives every bar of a track's staves a written key in memory (alphaTex sets none on drum staves). */
+  function setKey(score: Score, track: number, fifths: number): void {
+    for (const staff of score.tracks[track]?.staves ?? []) {
+      for (const bar of staff.bars) bar.keySignature = fifths as alphaTab.model.KeySignature;
+    }
+  }
+
+  it('a percussion staff before a pitched staff does not decide the key', () => {
+    const score = tex(String.raw`\title "T" ${drums} ${pianoIn('g')}`);
+    setKey(score, 0, 0);
+    const { doc, diagnostics } = ok(score);
+    expect(doc.masterBars[0]?.keySignature).toEqual({ fifths: 1, mode: 'major' });
+    expect(keyDiagnostics(diagnostics)).toEqual([]);
+  });
+
+  it('a percussion staff with a different written key produces no conflict warning', () => {
+    const score = tex(String.raw`\title "T" ${pianoIn('d')} ${drums}`);
+    setKey(score, 1, -4);
+    expect(score.tracks[1]?.staves[0]?.bars[0]?.keySignature).toBe(-4);
+    const { doc, diagnostics } = ok(score);
+    expect(doc.masterBars[0]?.keySignature).toEqual({ fifths: 2, mode: 'major' });
+    expect(keyDiagnostics(diagnostics)).toEqual([]);
+  });
+
+  it('several pitched staves with different transpositions: the key-neutral one decides', () => {
+    // Concert C: B♭ clarinet (−2) writes D, horn in F (−7) writes G, piano writes C.
+    const score = tex(
+      String.raw`\title "T" ${transposing('Clarinet', 71, 2, 'd')} ${transposing('Horn', 60, 7, 'g')} ${pianoIn('c')}`,
+    );
+    const { doc, diagnostics } = ok(score);
+    expect(doc.tracks.map((t) => t.staves[0]?.transpositionPitch)).toEqual([-2, -7, undefined]);
+    expect(doc.masterBars[0]?.keySignature).toEqual({ fifths: 0, mode: 'major' });
+    expect(keyDiagnostics(diagnostics)).toEqual([]);
+  });
+
+  it('without a key-neutral pitched staff the first pitched staff decides; others are checked', () => {
+    // Clarinet written E (4) = concert D (2); the horn should write A (3) but writes G (1).
+    const score = tex(
+      String.raw`\title "T" ${drums} ${transposing('Clarinet', 71, 2, 'e')} ${transposing('Horn', 60, 7, 'g')}`,
+    );
+    const { doc, diagnostics } = ok(score);
+    expect(doc.masterBars[0]?.keySignature).toEqual({ fifths: 2, mode: 'major' });
+    expect(keyDiagnostics(diagnostics).map((d) => [d.severity, d.location])).toEqual([
+      ['warning', { track: 2, staff: 0, bar: 0 }],
+    ]);
+  });
+
+  it('a percussion-only document gets C major with one info diagnostic, whatever its staff key', () => {
+    const score = tex(String.raw`\title "T" ${drums.replace('(42).1', '(42).1 | (38).1')}`);
+    setKey(score, 0, 3);
+    const { doc, diagnostics } = ok(score);
+    expect(doc.masterBars.map((m) => m.keySignature)).toEqual([
+      { fifths: 0, mode: 'major' },
+      undefined,
+    ]);
+    expect(keyDiagnostics(diagnostics).map((d) => [d.code, d.severity, d.location])).toEqual([
+      ['approximated', 'info', { bar: 0 }],
+    ]);
+  });
+});
+
+describe('articulation severity (K7 policy)', () => {
+  const drumScore = () =>
+    tex(
+      String.raw`\title "T" \track "Drums" { instrument percussion } \staff { score } \articulation defaults (42) (38) (36) (49)`,
+    );
+  const note = (score: Score, beat: number) => {
+    const value = firstBeat(score, 0, 0, beat).notes[0];
+    if (!value) throw new Error('note');
+    return value;
+  };
+  const noteDiagnostics = (diagnostics: readonly Diagnostic[]) =>
+    diagnostics
+      .filter((d) => d.feature.startsWith('note.'))
+      .map((d) => [d.code, d.severity, d.feature]);
+
+  it('an articulation without an MHD technique keeps the note and warns (only the articulation is lost)', () => {
+    const score = drumScore();
+    note(score, 0).percussionArticulation = 94; // Ride (choke): sounds as GM 51
+    const { doc, diagnostics } = ok(score);
+    expect(beats(doc)[0]?.notes[0]).toMatchObject({ pitch: 51 });
+    expect(beats(doc)[0]?.notes[0]).not.toHaveProperty('drumTechnique');
+    expect(noteDiagnostics(diagnostics)).toEqual([
+      ['unsupported', 'warning', 'note.drumTechnique'],
+    ]);
+  });
+
+  it('an id outside alphaTab’s table keeps the key alphaTab plays for it (no articulation data exists)', () => {
+    const score = drumScore();
+    note(score, 0).percussionArticulation = 121;
+    expect(note(score, 0).calculateRealValue(false, false)).toBe(121);
+    const { doc, diagnostics } = ok(score);
+    expect(beats(doc)[0]?.notes[0]).toMatchObject({ pitch: 121 });
+    expect(noteDiagnostics(diagnostics)).toEqual([]);
+  });
+
+  it('a pitched note on a percussion staff keeps its MIDI value as the GM key and warns', () => {
+    const score = drumScore();
+    const target = note(score, 1);
+    target.percussionArticulation = Number.NaN;
+    target.octave = 3;
+    target.tone = 2; // MIDI 38
+    const { doc, diagnostics } = ok(score);
+    expect(beats(doc)[1]?.notes[0]).toMatchObject({ pitch: 38 });
+    expect(noteDiagnostics(diagnostics)).toEqual([['unsupported', 'warning', 'note.pitch']]);
+  });
+
+  it('a note without a valid GM key cannot be represented without inventing a pitch: error', () => {
+    for (const change of [
+      (score: Score) => replaceArticulation(score, 0, 200), // track articulation, key out of range
+      (score: Score) => (note(score, 0).percussionArticulation = -1), // no articulation at all
+      (score: Score) => {
+        const target = note(score, 1);
+        target.percussionArticulation = Number.NaN;
+        target.octave = 11;
+        target.tone = 0; // MIDI 132 on a percussion staff
+      },
+    ]) {
+      const score = drumScore();
+      change(score);
+      const failure = failed(score);
+      expect(
+        failure.diagnostics.filter((d) => d.severity === 'error').map((d) => d.feature),
+      ).toEqual(['note.pitch']);
+    }
   });
 });

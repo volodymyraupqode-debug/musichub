@@ -480,4 +480,9 @@ The original decision, Amendments 1–11 and A1–A25 are unchanged; numbering c
 - **K3 clarification:** for the authoritative staff, transposition modulo 12 is the key-transposition criterion, so an octave-only transposition counts as zero; the fewest-accidentals and written-key-sign tie rules stay.
 - Bend-grace beats are import errors when they cannot be represented without changing musical content. A non-empty fifth voice is an import error; it is never dropped or merged into another voice.
 
+**Owner clarification during the PR 4a review (2026-11-30, approved):**
+
+- **K3, percussion:** the authoritative staff is chosen only among pitched staves: the first pitched staff whose transposition is 0 modulo 12, else the first pitched staff; tie rules unchanged. Percussion staves produce no key-conflict diagnostics. A document without pitched staves uses C major with an `info` diagnostic, because MHD has no absent or neutral key (invariant 8). No schema or semantic change.
+- **Percussion severity (K7 audit, no new decision):** a note with a valid MIDI key 0–127 is kept with that GM key, since it is the key alphaTab plays, and a lost articulation or technique is a warning; only a note without a valid key is an error, because it cannot be represented without inventing a pitch.
+
 **Implementation status (2026-11-26):** implemented locally in Phase 1 PR 4a on branch `phase1/from-alphatab-4a`, not reviewed or merged. Coverage and evidence: `packages/music-engine/COVERAGE.md`.

@@ -30,7 +30,9 @@ Phase 1 PR 4a (MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26). This file cover
 | `subTitle`, `album`, `music`, `words`, `tab`, `notices` | `meta.subtitle`, `album`, `composer`, `lyricist`, `transcriber`, `notes` | mapped (not exercised) | over the MHD length limits fails validation |
 | `instructions`, `backingTrack` | — | reported (not exercised) | `unsupported`/info, warning |
 | `stylesheet`, `systemsLayout`, `defaultSystemsLayout` | — | not read | — |
-| per-staff `Bar.keySignature`/`keySignatureType` | concert `MasterBar.keySignature` on change (K3) | mapped (F: mx02, mx12; S: clarinet, ties, conflicts) | not reproducible / staff conflict: `approximated`/warning |
+| per-staff `Bar.keySignature`/`keySignatureType` of **pitched** staves | concert `MasterBar.keySignature` on change (K3: first pitched staff with transposition 0 mod 12, else first pitched staff) | mapped (F: mx02, mx12; S: clarinet, ties, conflicts, percussion first or with another key, three transpositions) | not reproducible / pitched-staff conflict: `approximated`/warning |
+| per-staff keys of percussion staves | — (never decide the key, never reported) | not read (S) | — |
+| no pitched staff | C major on bar 0 (MHD has no absent key, invariant 8) | derived (F: mx11; S) | `approximated`/info |
 | `MasterBar.keySignature` (deprecated, track 0 staff 0) | — | not read (per-staff keys are used) | — |
 | `timeSignatureNumerator/Denominator` | `timeSignature` on change | mapped (F) | — |
 | `timeSignatureCommon`, `isDoubleBar` | — | reported (S) | `unsupported`/info |
@@ -102,7 +104,10 @@ Phase 1 PR 4a (MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26). This file cover
 |---|---|---|---|
 | `string`, `fret` on a tuned staff | `string` (= tuning length − alphaTab string + 1), `fret` | mapped (F: mx08; S) | a note without string/fret on a tuned staff fails (S) |
 | `octave`, `tone` → `calculateRealValue(true, false)` | sounding `pitch` | mapped (F; property-tested) | string/fret on an untuned staff fails (S) |
-| percussion articulation (`id`, `outputMidiNumber`) | GM `pitch` + `drumTechnique` (92 → 46 + halfOpen, 91 rimshot, 93/59 edge, 95–98 choke, 126 → plain 59) | mapped (F: GM 36, 38, 42; S: techniques) | no MHD technique: GM key kept, `unsupported`/warning, `extensions['alphatab.unmapped']` not written (B1); no GM key: fails |
+| percussion articulation (`id`, `outputMidiNumber`) | GM `pitch` + `drumTechnique` (92 → 46 + halfOpen, 91 rimshot, 93/59 edge, 95–98 choke, 126 → plain 59) | mapped (F: GM 36, 38, 42; S: techniques) | no MHD technique, or a technique id whose key differs from the MHD pair: note kept with the GM key, `unsupported`/warning (S), `extensions['alphatab.unmapped']` not written (B1) |
+| articulation id outside alphaTab's table | GM `pitch` = the id, which is the key alphaTab plays | mapped (S) | none: alphaTab has no articulation data for it, so nothing is lost; the public alphaTab API cannot tell such an id from a known plain one (**unverified** for real files) |
+| pitched or fretted note on a percussion staff | GM `pitch` = its MIDI value (the key alphaTab plays) | mapped (S) | `unsupported`/warning (pitched notation lost) |
+| percussion note without a valid MIDI key 0–127 (track articulation out of range, no articulation, pitched value out of range) | — | fails (S): it cannot be represented without inventing a pitch | `unsupported`/error |
 | `accidentalMode` Force* | sounding `spelling` via A22 (K2) | mapped (F: every MusicXML note; S: clarinet) | not reproducible: omitted, `approximated`/warning (unit-tested); `ForceNone`: `unsupported`/info (S); `Default`: no spelling, no diagnostic |
 | `isTieDestination` | `tiedFromPrevious` | mapped (F: mx03) | a tie MHD rejects fails validation (S) |
 | `slurOrigin`/`slurDestination` | `Track.slurs` | mapped (F: mx13) | ending on another track: `unsupported`/warning (S); slurs alphaTab's MusicXML importer drops (hammer-on coincidence, A21): **limitation** |
@@ -123,4 +128,5 @@ Phase 1 PR 4a (MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26). This file cover
 - alphaTex gives a guitar staff `displayTranspositionPitch` −12; MusicXML does not.
 - alphaTab's MusicXML importer turns spaces into U+00A0 in the title, artist and part names; they are kept verbatim (K9).
 - MusicXML notes always carry an explicit accidental mode (from `<alter>`), so every MusicXML note gets a spelling.
+- alphaTex shares alphaTab's global built-in percussion articulation objects between Scores; tests replace an articulation instead of changing it in place.
 - Random bytes make an alphaTab importer throw something other than "unsupported format": `load-failed`, not `unsupported-format`.

@@ -149,19 +149,30 @@ describe('percussion articulations', () => {
       { kind: 'ok', pitch: 59, technique: 'edge' },
     ],
   ])('%o', (articulation, expected) => {
-    expect(percussionNote(articulation, articulation.id)).toEqual(expected);
+    expect(percussionNote(articulation)).toEqual(expected);
   });
 
   it('keeps the GM key of an articulation without an MHD technique and explains it', () => {
-    expect(percussionNote({ id: 94, outputMidiNumber: 51, elementType: 'Ride' }, 94)).toMatchObject(
-      { kind: 'plain', pitch: 51 },
-    );
+    // Ride (choke) 94: the note sounds as GM 51; only the choke-on-ride articulation is lost.
+    expect(percussionNote({ id: 94, outputMidiNumber: 51, elementType: 'Ride' })).toMatchObject({
+      kind: 'plain',
+      pitch: 51,
+    });
+    // A technique id whose key does not match MHD's pair keeps the key and loses the technique.
+    expect(percussionNote({ id: 92, outputMidiNumber: 42, elementType: 'Charley' })).toMatchObject({
+      kind: 'plain',
+      pitch: 42,
+    });
   });
 
-  it('rejects an articulation without a GM key', () => {
-    expect(percussionNote(null, 7).kind).toBe('unknown');
-    expect(percussionNote({ id: 1, outputMidiNumber: 128, elementType: 'X' }, 1).kind).toBe(
-      'unknown',
-    );
+  it('keeps an id alphaTab does not know as the key alphaTab plays for it, without a technique', () => {
+    expect(percussionNote({ id: 121, outputMidiNumber: 121, elementType: 'id 121' })).toEqual({
+      kind: 'ok',
+      pitch: 121,
+    });
+  });
+
+  it.each([128, -1, 36.5, Number.NaN])('rejects output key %s: no valid GM key', (key) => {
+    expect(percussionNote({ id: 1, outputMidiNumber: key, elementType: 'X' }).kind).toBe('unknown');
   });
 });

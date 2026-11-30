@@ -136,6 +136,18 @@
       }
     ]
   },
-  "diagnostics": [],
+  "diagnostics": [
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "notation",
+      "feature": "masterBar.keySignature",
+      "mhdIds": [],
+      "detail": "The score has no pitched staff; MHD needs a key on the first bar, so C major is used",
+      "location": {
+        "bar": 0
+      }
+    }
+  ],
   "issues": []
 }

@@ -427,26 +427,7 @@ function convertNote(
   const result: Note = { id };
   const staff = input.staff;
   if (input.kind === 'percussion') {
-    const track = staff.track;
-    const index = note.percussionArticulation;
-    const custom =
-      index >= 0 && index < track.percussionArticulations.length
-        ? track.percussionArticulations[index]
-        : undefined;
-    const articulation = custom ?? {
-      id: index,
-      outputMidiNumber: note.calculateRealValue(false, false),
-      elementType: `id ${index}`,
-    };
-    const mapped = percussionNote(articulation, index);
-    if (mapped.kind === 'unknown') {
-      context.fatal('note.pitch', mapped.detail, location);
-      return undefined;
-    }
-    result.pitch = mapped.pitch;
-    if (mapped.kind === 'plain')
-      context.unsupported('note.drumTechnique', mapped.detail, location, { mhdIds });
-    else if (mapped.technique) result.drumTechnique = mapped.technique;
+    if (!convertPercussionPitch(note, location, result, context)) return undefined;
   } else if (input.kind === 'stringed') {
     if (!note.isStringed) {
       context.fatal(
@@ -476,6 +457,66 @@ function convertNote(
   input.noteIds.set(note, id);
   return result;
 }
+
+/**
+ * GM key and technique of a note on a percussion staff (MUSIC_ENGINE.md §4.1a). The note itself
+ * is kept whenever alphaTab gives it a valid MIDI key, because that key is what alphaTab plays:
+ * only articulation detail MHD cannot hold is lost (warning). Without a valid key the note cannot
+ * be represented without inventing a pitch, so the import fails (error).
+ */
+function convertPercussionPitch(
+  note: AtNote,
+  location: DiagnosticLocation,
+  result: Note,
+  context: ImportContext,
+): boolean {
+  const mhdIds = [result.id];
+  if (!note.isPercussion) {
+    // A pitched or fretted note on a percussion staff: alphaTab plays its MIDI value as the drum key.
+    const key = note.calculateRealValue(true, false);
+    if (!isMidiKey(key)) {
+      context.fatal(
+        'note.pitch',
+        `A note on a percussion staff has no valid GM key (${key})`,
+        location,
+      );
+      return false;
+    }
+    result.pitch = key;
+    context.unsupported(
+      'note.pitch',
+      `A pitched note on a percussion staff is imported as GM key ${key}; its pitched notation is lost`,
+      location,
+      { mhdIds, aspect: 'notation' },
+    );
+    return true;
+  }
+  const track = note.beat.voice.bar.staff.track;
+  const index = note.percussionArticulation;
+  const custom =
+    index >= 0 && index < track.percussionArticulations.length
+      ? track.percussionArticulations[index]
+      : undefined;
+  // alphaTab's built-in table, or the index itself when the id is unknown (alphaTab plays it as the key).
+  const mapped = percussionNote(
+    custom ?? {
+      id: index,
+      outputMidiNumber: note.calculateRealValue(false, false),
+      elementType: `id ${index}`,
+    },
+  );
+  if (mapped.kind === 'unknown') {
+    context.fatal('note.pitch', mapped.detail, location);
+    return false;
+  }
+  result.pitch = mapped.pitch;
+  if (mapped.kind === 'plain') {
+    context.unsupported('note.drumTechnique', mapped.detail, location, { mhdIds });
+  } else if (mapped.technique) result.drumTechnique = mapped.technique;
+  return true;
+}
+
+const isMidiKey = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 127;
 
 /** K2: explicit Force* accidental modes only, written → sounding with A22. */
 function addSpelling(

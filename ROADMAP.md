@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. The order follows the required strategy: **web first → music engine before advanced editing → editor before community → mobile after web → AI after initial release.** Durations are rough estimates for a small team (1–2 developers + AI agents). They will be re-estimated after Phase 0. Sprints are 2 weeks.
 >
+> **Changelog v0.2.43:** PR 4a review corrections (local, not merged): K3 percussion clarification (only pitched staves decide the concert key; percussion-only documents use C major with an `info` diagnostic) and the percussion severity audit (ADR-0002 A26). No exit criterion or other decision changed.
+>
 > **Changelog v0.2.42:** Phase 1 status: PR 4a (production `fromAlphaTab` importer) authorised and implemented locally, not merged; owner confirmations B1, B2 and the K3 modulo-12 rule recorded (ADR-0002 A26). MHD v1 not declared stable. No exit criterion or other decision changed.
 >
 > **Changelog v0.2.41:** Phase 1 status: PR 3b merged (PR #30). PR 4a (production `fromAlphaTab` importer) decisions K1–K13 recorded (ADR-0002 Amendment 12, A26); not implemented, implementation not yet authorised. MHD v1 not declared stable. No exit criterion or other decision changed.
