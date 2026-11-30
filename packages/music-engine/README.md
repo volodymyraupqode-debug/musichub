@@ -2,7 +2,28 @@
 
 The alphaTab adapter of MusicHub (MUSIC_ENGINE.md §1–§6, ARCHITECTURE.md §3.1): import and export, MHD ⇄ alphaTab Score, render controller, playback and the playback clock. MHD (`@musichub/music-model`) stays the only persisted music model; alphaTab objects, alphaTab JSON and alphaTab runtime ids are never persisted (AGENT_RULES.md §4).
 
-**Status:** package boundary only (Phase 1, first pull request). There is no engine functionality yet; `fromAlphaTab`, `toAlphaTab`, `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A18) and ADR-0004.
+**Status:** Phase 1 PR 4a (local, not merged): the file importer `importScore`. `toAlphaTab`, `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
+
+## Import: `importScore()`
+
+```ts
+import { importScore } from '@musichub/music-engine';
+
+const result = importScore(bytes, { documentId }); // documentId: lowercase UUIDv7 from the caller
+if (result.ok) {
+  result.document; // validated MHD v1
+  result.diagnostics; // conversion diagnostics (unsupported, approximated, …)
+  result.issues; // validateDocument warnings
+} else {
+  result.diagnostics; // ≥ 1 error: unsupported-format, load-failed, limit-exceeded, unsupported, invalid-document
+  result.issues; // validateDocument issues when validation failed
+}
+```
+
+- Contract, mapping and loss policy: MUSIC_ENGINE.md §4.1a, ADR-0002 A26. Coverage and evidence per alphaTab property: [COVERAGE.md](COVERAGE.md).
+- Never throws and never returns a partial document. Element ids come from `options.generateId` (default: music-model `generateId`); alphaTab ids are never used.
+- The public API exposes no alphaTab type; `fromAlphaTab(score)` is internal.
+- Fixtures: the 14 hand-authored S4 MusicXML files in `fixtures/import/musicxml` (provenance and SHA-256 in `fixtures/import/SOURCES.md`) with exact goldens in `fixtures/import/expected`. Regenerate the goldens deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/import/fixtures.test.ts` and review the diff.
 
 ## alphaTab boundary
 

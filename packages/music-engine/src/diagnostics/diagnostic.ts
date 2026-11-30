@@ -1,0 +1,55 @@
+/**
+ * Shared conversion diagnostics for import and the future export (ADR-0002 A2, A26 K7;
+ * MUSIC_ENGINE.md §4.1a). A diagnostic reports a conversion fact: something unsupported,
+ * approximated, ignored or limited, or a failure. `validateDocument` issues are never mixed in;
+ * they are returned separately.
+ */
+
+/** A2 codes plus the importer codes approved in A26 (K7). */
+export const DIAGNOSTIC_CODES = [
+  // A2
+  'invalid-document',
+  'unsupported',
+  'approximated',
+  'render-limited',
+  'playback-ignored',
+  'engine-policy',
+  'extension-ignored',
+  // A26 K7 (import)
+  'unsupported-format',
+  'load-failed',
+  'limit-exceeded',
+] as const;
+
+export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];
+
+export type DiagnosticSeverity = 'info' | 'warning' | 'error';
+
+/** What the diagnostic affects. Single-valued (A2). */
+export type DiagnosticAspect = 'notation' | 'playback' | 'export' | 'all';
+
+/**
+ * Zero-based alphaTab source indices (A26 K7). `bar` is the master-bar index. alphaTab object ids
+ * are never used: they are global counters, not stable identifiers.
+ */
+export type DiagnosticLocation = {
+  track?: number;
+  staff?: number;
+  bar?: number;
+  voice?: number;
+  beat?: number;
+  note?: number;
+};
+
+export type Diagnostic = {
+  code: DiagnosticCode;
+  severity: DiagnosticSeverity;
+  aspect: DiagnosticAspect;
+  /** Schema-level MHD path of the affected field, e.g. `beat.dynamic`. */
+  feature: string;
+  /** Ids of the MHD elements created nearest to the loss; may be empty. */
+  mhdIds: string[];
+  location?: DiagnosticLocation;
+  /** Names the source value. Never contains an alphaTab object id or an exception text. */
+  detail: string;
+};

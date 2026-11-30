@@ -1,0 +1,197 @@
+{
+  "ok": true,
+  "document": {
+    "format": "musichub",
+    "schemaVersion": 1,
+    "id": "0195f2a4-7c3e-7a10-9b2d-000000000001",
+    "meta": {
+      "title": "MusicHub S4 mx06-articulations",
+      "artist": "MusicHub project",
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    "masterBars": [
+      {
+        "id": "IM0000000000",
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "keySignature": {
+          "fifths": 0,
+          "mode": "major"
+        },
+        "tempoChanges": [
+          {
+            "position": [0, 1],
+            "bpm": 120
+          }
+        ]
+      },
+      {
+        "id": "IM0000000001",
+        "fermatas": [
+          {
+            "position": [0, 1]
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "id": "IM0000000002",
+        "name": "Piano",
+        "shortName": "Piano",
+        "color": "track.1",
+        "instrument": {
+          "family": "piano",
+          "midiProgram": 0,
+          "percussion": false
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000003",
+            "display": {
+              "standard": true,
+              "tab": false,
+              "slash": false,
+              "numbered": false
+            },
+            "bars": [
+              {
+                "id": "IM0000000004",
+                "clef": "G2",
+                "voices": [
+                  {
+                    "id": "IM0000000005",
+                    "beats": [
+                      {
+                        "id": "IM0000000006",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000007",
+                            "pitch": 72,
+                            "spelling": {
+                              "step": "C",
+                              "alter": 0
+                            },
+                            "effects": {
+                              "staccato": true
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000008",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000009",
+                            "pitch": 74,
+                            "spelling": {
+                              "step": "D",
+                              "alter": 0
+                            },
+                            "effects": {
+                              "accent": "normal"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000010",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000011",
+                            "pitch": 76,
+                            "spelling": {
+                              "step": "E",
+                              "alter": 0
+                            },
+                            "effects": {
+                              "accent": "heavy"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000012",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000013",
+                            "pitch": 77,
+                            "spelling": {
+                              "step": "F",
+                              "alter": 0
+                            },
+                            "effects": {
+                              "tenuto": true
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "IM0000000014",
+                "voices": [
+                  {
+                    "id": "IM0000000015",
+                    "beats": [
+                      {
+                        "id": "IM0000000016",
+                        "duration": {
+                          "value": 1,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000017",
+                            "pitch": 79,
+                            "spelling": {
+                              "step": "G",
+                              "alter": 0
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "issues": []
+}

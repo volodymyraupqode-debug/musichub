@@ -1,0 +1,153 @@
+{
+  "ok": true,
+  "document": {
+    "format": "musichub",
+    "schemaVersion": 1,
+    "id": "0195f2a4-7c3e-7a10-9b2d-000000000001",
+    "meta": {
+      "title": "MusicHub S4 mx11-percussion",
+      "artist": "MusicHub project",
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    "masterBars": [
+      {
+        "id": "IM0000000000",
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "keySignature": {
+          "fifths": 0,
+          "mode": "major"
+        },
+        "tempoChanges": [
+          {
+            "position": [0, 1],
+            "bpm": 120
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "id": "IM0000000001",
+        "name": "Drums",
+        "shortName": "Drums",
+        "color": "track.1",
+        "instrument": {
+          "family": "drums",
+          "midiProgram": 0,
+          "percussion": true
+        },
+        "mixer": {
+          "volume": 0.9375,
+          "pan": 0,
+          "mute": false,
+          "solo": false
+        },
+        "staves": [
+          {
+            "id": "IM0000000002",
+            "display": {
+              "standard": true,
+              "tab": false,
+              "slash": false,
+              "numbered": false
+            },
+            "bars": [
+              {
+                "id": "IM0000000003",
+                "clef": "neutral",
+                "voices": [
+                  {
+                    "id": "IM0000000004",
+                    "beats": [
+                      {
+                        "id": "IM0000000005",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000006",
+                            "pitch": 36
+                          },
+                          {
+                            "id": "IM0000000007",
+                            "pitch": 42
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000008",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000009",
+                            "pitch": 38
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000010",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000011",
+                            "pitch": 36
+                          },
+                          {
+                            "id": "IM0000000012",
+                            "pitch": 42
+                          }
+                        ]
+                      },
+                      {
+                        "id": "IM0000000013",
+                        "duration": {
+                          "value": 4,
+                          "dots": 0
+                        },
+                        "rest": false,
+                        "notes": [
+                          {
+                            "id": "IM0000000014",
+                            "pitch": 38
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "notation",
+      "feature": "masterBar.keySignature",
+      "mhdIds": [],
+      "detail": "The score has no pitched staff; MHD needs a key on the first bar, so C major is used",
+      "location": {
+        "bar": 0
+      }
+    }
+  ],
+  "issues": []
+}
