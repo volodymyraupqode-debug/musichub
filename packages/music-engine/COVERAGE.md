@@ -152,8 +152,9 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 | Headless SVG rendering with alphaTab's `ScoreRenderer` in Node | no error event; every master bar, beat and note gets bounds; ending numbers 1–8 drawn, 9 and 10 not | `headless-render.test.ts`, `intent.test.ts` |
 | The four adapter rules (default clef, drum-tab lines, brush without span, mixer rounding) | pinned values; drum-tab lines equal alphaTab's own alphaTex importer for the same notes | `defaults.test.ts` |
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
+| Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 28 inputs, except the pinned alphaTex gaps and the open discrepancy D1 | `strategy-b.test.ts` |
 
-**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. Source reading of alphaTab 1.9.0's GP7 writer (not tested here, export PR): it collects ending numbers only while the mask is `> 0`, so a bar with ending 32 (bit 31, a negative int32) would lose all its endings in a GP7 export. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is a separate test-only PR (A27). A1 is not complete until that oracle exists.
+**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. Source reading of alphaTab 1.9.0's GP7 writer (not tested here, export PR): it collects ending numbers only while the mask is `> 0`, so a bar with ending 32 (bit 31, a negative int32) would lose all its endings in a GP7 export. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
 ### Status legend
 
@@ -250,3 +251,35 @@ The importer writes bar 0's clef explicitly (the adapter's default above), takes
 - The only public way to read alphaTab's built-in articulation table is an alphaTex import, which resets alphaTab's global id counters and hands out global objects. The table is read once, before the first build, and kept as value snapshots.
 - alphaTex with an articulation id alphaTab does not know registers an empty entry, and `finish()` then throws (seen while reading the table); such ids are never parsed. For a GM key without a built-in articulation the adapter registers a custom articulation instead of a raw id: alphaTab finds no articulation for an unknown raw id, so it has no staff position or note head for it.
 - A raw articulation id (instead of an index into the track's articulations) renders, but alphaTab's GP7 exporter writes wrong instruments for it (S2); the adapter always uses indices.
+
+## Strategy B oracle (ADR-0002 A1; test-only, after PR 4b)
+
+Test support in `src/test-support/strategy-b/`, tests in `src/render/strategy-b.test.ts`; never a production dependency and not part of the build. Run with `pnpm --filter @musichub/music-engine test` (or `npx vitest run src/render/strategy-b.test.ts` in the package).
+
+**What it verifies.** For each of the 28 Render Score inputs, Strategy B writes alphaTex 1.9 from the MHD document and alphaTab's own importer (`ScoreLoader.loadAlphaTex`) builds a Score. That Score and the production Render Score (`toAlphaTab`, Strategy A) are compared on the **complete serialized model** (`JsonConverter.scoreToJsObject`, alphaTab's generated ids removed, note references replaced by position): every field of master bars, tracks, articulation registrations, staves, bars, voices, beats and notes. A difference fails with the input, the model path, the MHD id (through Strategy A's id map) and both values.
+
+**Independence.** The generation (`alphatex.ts`, `reduce.ts`, `oracle.ts`) imports only alphaTab and music-model *types*; a test enforces this and that it neither builds model objects nor calls `toAlphaTab`, `validateDocument`, `writtenKeySignature`, `writtenSpelling` or `effectiveDynamics`. It derives the written key and spelling (A22), effective dynamics (A23), fermata placement (A4), ottava (A3), tenuto and slurs (A20, A21), the default clef and brush span (§4.1b adapter rules) and the mixer steps again from the specifications, writes alphaTex keywords instead of model enums, names percussion articulations by alphaTab's names (A12) and reads which GM keys have a same-numbered articulation from alphaTab itself. Unlike the S2 spike oracle (ADR-0002 A1: "not a fully independent oracle"), it shares no mapping table or helper with Strategy A. Shared on purpose: the MHD input, alphaTab and the serializer used to compare (`alphatab-json.ts`). The comparison checks how alphaTab's model is built and the specified semantics as written twice; a semantic rule both implementations misread the same way, or a rule the specifications leave open, is not caught.
+
+**Normalised field.** Only the MIDI channels: alphaTex has no channel syntax and alphaTab's importer assigns its own (A5), while the Render Score keeps the placeholder 0/0 (A27), which is checked separately for every input.
+
+**alphaTex gaps (pinned per input).** What alphaTex 1.9.0 cannot express is removed from a copy of the input, and both strategies are compared on that copy; the test pins every gap and checks that nothing else is removed.
+
+| Gap | Why | Inputs |
+|---|---|---|
+| GM keys without a built-in articulation (27, 91) | alphaTex names built-in articulations only; an unknown number makes the importer throw | `synthetic-percussion` (2 notes) |
+| Ending 32 | alphaTex `\ae` accepts 1–31 although the mask holds 32 | `synthetic-endings-32` (1 bar) |
+| Cross-staff slurs, slurs ending in an earlier-written voice | alphaTex links a slur name within one staff, from the note written first (voice by voice) | `synthetic-slurs` (2), `mhd-notation-semantics` (1) |
+
+Endings above 32: Strategy A fails closed and Strategy B builds no Score either (tested).
+
+**Detection (controlled tests).** Deliberate changes are each found with path, MHD id and values: a wrong fret, a wrongly registered percussion articulation (the S2 id 59 defect class), a changed alternate-endings mask, a dynamic in one voice only on the Strategy B input, an unlinked slur. Determinism: the same alphaTex and the same comparison on a second run.
+
+**Discrepancy found (open, not fixed in the oracle PR):**
+
+| Id | Input | Field | Strategy A | alphaTab's importer (B) | Effect |
+|---|---|---|---|---|---|
+| D1 | `mhd-guitar-basic`, note `GA0000000307` (string 1, fret 12, natural harmonic without `harmonic.fret`) | `harmonicValue` | 0 | 12 (alphaTab sets a natural harmonic's value from the note's fret, as its alphaTex, GP and MusicXML importers do) | alphaTab adds the harmonic interval from this value to the note's pitch: `displayValue` 78 (A) vs 90 (B), so the standard staff draws the harmonic an octave apart; playback (PR 4c) would differ the same way. MHD does not define an absent `harmonic.fret`: owner decision. |
+
+D1 is pinned in the test: it must occur exactly as listed until it is decided; any other difference fails.
+
+**Not covered:** the Playback Score and MIDI (PR 4c: A5 has B build both Scores with the same channel plan), the GP7 round trip and the other export checks of A1's upgrade list, MIDI absence of sustain pedal and fermatas, the alphaTex gaps above, and the conversion diagnostics (checked by the goldens and intent tests, not by B).
