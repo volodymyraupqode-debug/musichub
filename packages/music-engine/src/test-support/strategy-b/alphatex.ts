@@ -357,6 +357,7 @@ type StaffContext = {
   /** Slur id per note id: alphaTex links two notes that carry the same `slur` name. */
   slurs: ReadonlyMap<string, string[]>;
   firstBeatOfTrack: string | undefined;
+  purpose: OraclePurpose;
   /** GM keys with an alphaTab articulation of the same number that sounds as that key. */
   plainKeys: ReadonlySet<number>;
 };
@@ -366,7 +367,13 @@ export type OracleTex = { tex: string; gaps: OracleGap[] };
 /**
  * MHD → alphaTex. `plainKeys`: GM keys alphaTab has an articulation of the same number for that
  * sounds as the key (read by `oracle.ts` from alphaTab itself). Throws for documents the oracle does not handle (reported by the caller). */
-export function mhdToAlphaTex(doc: MhdDocument, plainKeys: ReadonlySet<number>): OracleTex {
+export type OraclePurpose = 'render' | 'playback';
+
+export function mhdToAlphaTex(
+  doc: MhdDocument,
+  plainKeys: ReadonlySet<number>,
+  purpose: OraclePurpose = 'render',
+): OracleTex {
   const gaps: OracleGap[] = [];
   const out: string[] = [];
   const meta = doc.meta;
@@ -432,6 +439,7 @@ export function mhdToAlphaTex(doc: MhdDocument, plainKeys: ReadonlySet<number>):
         dynamics: staffDynamics(staff),
         slurs,
         plainKeys,
+        purpose,
         firstBeatOfTrack: track.staves[0]?.bars[0]?.voices[0]?.beats[0]?.id,
       });
     });
@@ -611,12 +619,18 @@ function beatTex(
     if (effects.tremoloPicking) props.push(`tp ${TREMOLO_MARKS_TEX[effects.tremoloPicking]}`);
     if (effects.pickStroke) props.push(effects.pickStroke === 'up' ? 'su' : 'sd');
     if (effects.brush) {
-      // An absent span is alphaTab span 0 (MUSIC_ENGINE.md §4.1b adapter rule). alphaTex `bu`/`bd`
-      // without a value would compute its own default, so the span is always written.
-      const ticks: [number, number] = effects.brush.duration
-        ? durationTicks(effects.brush.duration)
-        : [0, 1];
-      props.push(`${effects.brush.direction === 'up' ? 'bu' : 'bd'} ${num(ticks[0] / ticks[1])}`);
+      const tag = effects.brush.direction === 'up' ? 'bu' : 'bd';
+      if (effects.brush.duration) {
+        const ticks = durationTicks(effects.brush.duration);
+        props.push(`${tag} ${num(ticks[0] / ticks[1])}`);
+      } else if (context.purpose === 'playback') {
+        // P1 (A28): in the Playback Score an absent span is alphaTex's own default, so `bu`/`bd`
+        // is written without a value and alphaTab's importer computes it.
+        props.push(tag);
+      } else {
+        // Render Score: an absent span is span 0 (MUSIC_ENGINE.md §4.1b adapter rule).
+        props.push(`${tag} 0`);
+      }
     }
     if (effects.tap) props.push('tt');
     if (effects.slap) props.push('s');

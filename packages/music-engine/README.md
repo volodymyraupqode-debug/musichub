@@ -2,7 +2,7 @@
 
 The alphaTab adapter of MusicHub (MUSIC_ENGINE.md §1–§6, ARCHITECTURE.md §3.1): import and export, MHD ⇄ alphaTab Score, render controller, playback and the playback clock. MHD (`@musichub/music-model`) stays the only persisted music model; alphaTab objects, alphaTab JSON and alphaTab runtime ids are never persisted (AGENT_RULES.md §4).
 
-**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (local, not merged): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). The Playback Score (PR 4c), `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
+**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (merged, PR #32): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). PR 4c (local, not merged): the internal Playback Score and `midiLoad` hook module (ADR-0002 A28, A29). `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
 
 ## Import: `importScore()`
 
@@ -41,9 +41,15 @@ if (result.ok) {
 }
 ```
 
-- Not a Playback Score: tracks keep alphaTab's default MIDI channels 0/0 as placeholders; no channel allocation, implicit repeat start or `midiLoad` hook (PR 4c).
+- Not a Playback Score: tracks keep alphaTab's default MIDI channels 0/0 as placeholders and are never played; the Playback Score is separate (below).
 - Coverage and evidence per MHD field: [COVERAGE.md](COVERAGE.md) (*Render Score*). Goldens: `fixtures/render/expected` (complete serialized alphaTab model without generated ids, diagnostics, issues). Regenerate deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/render/fixtures.test.ts`, run Prettier on the folder and review the diff.
 - The headless SVG render test is Node evidence only, not browser verification. The Strategy B regression oracle (A1; test support in `src/test-support/strategy-b`, tests in `src/render/strategy-b.test.ts`) compares the Render Score with alphaTab's own alphaTex import of independently generated alphaTex on the complete serialized model; scope, gaps and the discrepancy D1 it found (fixed by owner decision D1): [COVERAGE.md](COVERAGE.md) (*Strategy B oracle*).
+
+## Playback Score: `toPlaybackScore()` and the `midiLoad` hook (internal, PR 4c)
+
+`src/playback/` builds the separate **Playback Score** (only tracks with a playback channel, with their channels and the Playback brush default) and the synchronous `midiLoad` hook module that replaces alphaTab's Render MIDI with it, applies the whole-keyboard-track sustain pedal by note-off extension and fails closed (MUSIC_ENGINE.md §4.1c, ADR-0002 A28). A10 (implicit repeat start) is deferred: such documents play in alphaTab's repeat order with a warning (A29). Nothing here is exported, and there is no `PlaybackController` or clock.
+
+- Evidence: [COVERAGE.md](COVERAGE.md) (*Playback Score*): Node tests with alphaTab's MIDI generator, a fake `AlphaTabApi` and alphaTab's offline synthesizer. Not a browser run and not a listening check.
 
 ## alphaTab boundary
 

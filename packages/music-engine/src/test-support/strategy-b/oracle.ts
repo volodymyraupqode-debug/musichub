@@ -4,6 +4,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { MhdDocument } from '@musichub/music-model';
 import { mhdToAlphaTex, type OracleGap } from './alphatex.js';
+import { oracleChannels } from './channels.js';
 import { reduceToGaps } from './reduce.js';
 
 export type OracleResult =
@@ -76,6 +77,40 @@ export function strategyB(doc: MhdDocument): OracleResult {
   try {
     const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, quietSettings());
     return { ok: true, score, tex, gaps, expressed };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error), tex };
+  }
+}
+
+/**
+ * The Strategy B Playback Score (A5, A28): the oracle's own channel plan (`channels.ts`), the
+ * tracks that get channels, written as alphaTex with the Playback brush default (`bu`/`bd` without
+ * a value) and imported by alphaTab. alphaTex has no channel syntax, so the planned channels are
+ * set on the imported tracks. `expressed` is the whole input without the alphaTex gaps: Strategy A
+ * builds its Playback Score from it.
+ */
+export function strategyBPlayback(doc: MhdDocument): OracleResult {
+  const render = strategyB(doc);
+  if (!render.ok) return render;
+  const expressed = render.expressed;
+  const plan = oracleChannels(expressed);
+  const subset: MhdDocument = {
+    ...expressed,
+    tracks: expressed.tracks.filter((_, index) => plan[index] !== null),
+  };
+  const channels = plan.filter((entry): entry is [number, number] => entry !== null);
+  const { tex, gaps } = mhdToAlphaTex(subset, oraclePlainKeys(), 'playback');
+  if (gaps.length > 0) {
+    return { ok: false, reason: `gaps left in the Playback subset: ${JSON.stringify(gaps)}`, tex };
+  }
+  try {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex, quietSettings());
+    score.tracks.forEach((track, index) => {
+      const [primary, secondary] = channels[index] ?? [-1, -1];
+      track.playbackInfo.primaryChannel = primary;
+      track.playbackInfo.secondaryChannel = secondary;
+    });
+    return { ok: true, score, tex, gaps: render.gaps, expressed };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error), tex };
   }
