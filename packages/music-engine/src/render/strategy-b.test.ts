@@ -31,17 +31,8 @@ import { toAlphaTab } from './to-alphatab.js';
  * Each must still occur exactly as listed; a new or changed difference fails.
  */
 const KNOWN_DISCREPANCIES: Readonly<Record<string, readonly Discrepancy[]>> = {
-  // D1: a natural harmonic without `harmonic.fret` (guitar-basic: string 1, fret 12). Strategy A
-  // leaves alphaTab's harmonic value at 0; alphaTab's alphaTex (and GP, MusicXML) importers set a
-  // natural harmonic's value from the note's fret (12). MHD does not define an absent fret.
-  'mhd-guitar-basic': [
-    {
-      path: 'tracks[0].staves[0].bars[2].voices[0].beats[2].notes[0].harmonicvalue',
-      a: 0,
-      b: 12,
-      mhdId: 'GA0000000307',
-    },
-  ],
+  // None. D1 (natural harmonic without `harmonic.fret`, mhd-guitar-basic note GA0000000307) was
+  // found here and fixed in the adapter by owner decision D1; the agreement test now covers it.
 };
 
 /** Oracle gaps per input: what alphaTex 1.9.0 cannot express (kind and MHD ids). */
@@ -243,6 +234,89 @@ describe('Strategy B oracle: it detects deliberately introduced discrepancies', 
     expect(found).toHaveLength(1);
     expect(found[0]?.path.endsWith('.isslurdestination')).toBe(true);
     expect(found[0]?.mhdId).toBe(production.idMap.mhdIdOf(destination));
+  });
+});
+
+describe('Strategy B oracle: owner decision D1 (natural harmonic without a harmonic fret)', () => {
+  const b = createBuilder('HB');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const harmonics = (
+    notes: MhdDocument['tracks'][number]['staves'][number]['bars'][number]['voices'][number]['beats'][number]['notes'],
+  ) =>
+    b.document(
+      [b.firstBar()],
+      [
+        b.track(
+          'Guitar',
+          [
+            b.staff([b.bar([notes.map((note) => b.beat([note]))])], {
+              display: { standard: true, tab: true, slash: false, numbered: false },
+              stringed: { tuning, capo: 0, fretCount: 24 },
+            }),
+          ],
+          { instrument: { family: 'guitar', midiProgram: 24, percussion: false } },
+        ),
+        b.track('Piano', [
+          b.staff([
+            b.bar([
+              [
+                b.beat([b.note({ pitch: 60, effects: { harmonic: { type: 'natural' } } })], {
+                  duration: b.duration(1),
+                }),
+              ],
+            ]),
+          ]),
+        ]),
+      ],
+    );
+
+  it('GA0000000307 (the D1 fixture): Strategy A now agrees with alphaTab’s own alphaTex import', () => {
+    const input = RENDER_INPUTS.find((candidate) => candidate.name === 'mhd-guitar-basic');
+    if (!input) throw new Error('input missing');
+    const { oracle, production, discrepancies } = run(input.load);
+    expect(discrepancies).toEqual([]);
+    // Strategy B writes only `nh`; alphaTab's importer derives the value from the note's fret.
+    expect(oracle.tex).toMatch(/12\.1 \{[^}]*\bnh\b/);
+    const a = production.idMap.get<alphaTab.model.Note>('GA0000000307');
+    const bNote = oracle.score.tracks[0]?.staves[0]?.bars[2]?.voices[0]?.beats[2]?.notes[0];
+    expect([bNote?.harmonicValue, bNote?.displayValue]).toEqual([12, 90]);
+    expect([a?.harmonicValue, a?.displayValue]).toEqual([
+      bNote?.harmonicValue,
+      bNote?.displayValue,
+    ]);
+  });
+
+  it('agrees on natural harmonics at note frets 5, 7 and 12 and on a note with no fret', () => {
+    const doc = harmonics(
+      [5, 7, 12, 0].map((fret, index) =>
+        index < 3
+          ? b.note({ string: 1, fret, effects: { harmonic: { type: 'natural' } } })
+          : b.note({ string: 1, fret }),
+      ),
+    );
+    const { oracle, discrepancies } = run(() => doc);
+    expect(oracle.gaps).toEqual([]);
+    expect(describeDiscrepancies('d1-frets', discrepancies)).toBe(
+      'd1-frets: Strategy A and Strategy B agree',
+    );
+  });
+
+  it('a natural harmonic whose own fret differs from the note fret cannot be written in alphaTex (gap)', () => {
+    const doc = harmonics([
+      b.note({ string: 1, fret: 12, effects: { harmonic: { type: 'natural', fret: 7 } } }),
+      ...[0, 0, 0].map(() => b.note({ string: 1, fret: 0 })),
+    ]);
+    const id = doc.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0]?.notes[0]?.id ?? '';
+    const { oracle, discrepancies } = run(() => doc);
+    expect(oracle.gaps.map((gap) => `${gap.kind} ${gap.mhdIds.join(' ')}`)).toEqual([
+      `harmonic ${id}`,
+    ]);
+    expect(
+      oracle.expressed.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0]?.notes[0]?.effects,
+    ).toEqual({
+      harmonic: { type: 'natural' },
+    });
+    expect(discrepancies).toEqual([]);
   });
 });
 

@@ -152,7 +152,7 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 | Headless SVG rendering with alphaTab's `ScoreRenderer` in Node | no error event; every master bar, beat and note gets bounds; ending numbers 1–8 drawn, 9 and 10 not | `headless-render.test.ts`, `intent.test.ts` |
 | The four adapter rules (default clef, drum-tab lines, brush without span, mixer rounding) | pinned values; drum-tab lines equal alphaTab's own alphaTex importer for the same notes | `defaults.test.ts` |
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
-| Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 28 inputs, except the pinned alphaTex gaps and the open discrepancy D1 | `strategy-b.test.ts` |
+| Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 28 inputs, except the pinned alphaTex gaps (D1, found here, is fixed) | `strategy-b.test.ts` |
 
 **Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. Source reading of alphaTab 1.9.0's GP7 writer (not tested here, export PR): it collects ending numbers only while the mask is `> 0`, so a bar with ending 32 (bit 31, a negative int32) would lose all its endings in a GP7 export. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
@@ -234,7 +234,7 @@ Losses without notation meaning are reported **once per document** with every af
 | `bend` | custom bend points; alphaTab classifies them in `finish()` | mapped; equivalent shapes (added duplicate points) are not reported | a changed curve: `approximated`/warning |
 | `slideOut`, `hammerPullOrigin` | `slideOutType`, `isHammerPullOrigin` | mapped | dropped by alphaTab without a target note: `approximated`/warning |
 | `slideIn`, `palmMute`, `letRing`, `deadNote`, `ghost`, `vibrato` | note fields | mapped | — |
-| `harmonic` | `harmonicType`, `harmonicValue` (fret, or alphaTab's value for frets 2, 3, 8, 10) | mapped | — |
+| `harmonic` | `harmonicType`, `harmonicValue` (fret, or alphaTab's value for frets 2, 3, 8, 10); a natural harmonic without `fret` uses the note's fret (owner decision D1) | mapped | natural harmonic with neither fret: not in the Render Score, `unsupported`/warning (D1: no invented value) |
 | `trill` (stringed) | `trillValue` = trill fret + open string + capo, `trillSpeed` | mapped | without string and fret: `unsupported`/warning |
 | `fingering.right` | `rightHandFinger` | mapped | — |
 | `fingering.left` | — | reported until the A6 numbering is decided (K13) | `unsupported`/warning |
@@ -243,7 +243,7 @@ Losses without notation meaning are reported **once per document** with every af
 
 ### Round-trip normalisations (not losses)
 
-The importer writes bar 0's clef explicitly (the adapter's default above), takes alphaTab's filled-in short name, writes dynamics only where the effective dynamic changes (A23: lossless), drops alphaTab placeholder voices, gets bends and whammy bars as equivalent curves, and lists slurs in score order of their starts. Ending 32 round-trips (`synthetic-endings-32`); documents with endings above 32 are rejected before conversion.
+The importer writes bar 0's clef explicitly (the adapter's default above), takes alphaTab's filled-in short name, writes dynamics only where the effective dynamic changes (A23: lossless), drops alphaTab placeholder voices, gets bends and whammy bars as equivalent curves, and lists slurs in score order of their starts, and writes the fret of a natural harmonic explicitly (owner decision D1: an absent fret is the note's fret). Ending 32 round-trips (`synthetic-endings-32`); documents with endings above 32 are rejected before conversion.
 
 ### Known alphaTab behaviour seen in the tests (not MHD semantics)
 
@@ -269,17 +269,18 @@ Test support in `src/test-support/strategy-b/`, tests in `src/render/strategy-b.
 | GM keys without a built-in articulation (27, 91) | alphaTex names built-in articulations only; an unknown number makes the importer throw | `synthetic-percussion` (2 notes) |
 | Ending 32 | alphaTex `\ae` accepts 1–31 although the mask holds 32 | `synthetic-endings-32` (1 bar) |
 | Cross-staff slurs, slurs ending in an earlier-written voice | alphaTex links a slur name within one staff, from the note written first (voice by voice) | `synthetic-slurs` (2), `mhd-notation-semantics` (1) |
+| A natural harmonic whose `harmonic.fret` differs from the note fret (the explicit fret is removed in the compared copy, leaving the D1 fallback) | alphaTex `nh` takes no value; alphaTab derives it from the note fret | none of the 28 inputs; a focused test |
 
 Endings above 32: Strategy A fails closed and Strategy B builds no Score either (tested).
 
 **Detection (controlled tests).** Deliberate changes are each found with path, MHD id and values: a wrong fret, a wrongly registered percussion articulation (the S2 id 59 defect class), a changed alternate-endings mask, a dynamic in one voice only on the Strategy B input, an unlinked slur. Determinism: the same alphaTex and the same comparison on a second run.
 
-**Discrepancy found (open, not fixed in the oracle PR):**
+**Discrepancy found and resolved:**
 
-| Id | Input | Field | Strategy A | alphaTab's importer (B) | Effect |
+| Id | Input | Field | Strategy A (before) | alphaTab's importer (B) | Resolution |
 |---|---|---|---|---|---|
-| D1 | `mhd-guitar-basic`, note `GA0000000307` (string 1, fret 12, natural harmonic without `harmonic.fret`) | `harmonicValue` | 0 | 12 (alphaTab sets a natural harmonic's value from the note's fret, as its alphaTex, GP and MusicXML importers do) | alphaTab adds the harmonic interval from this value to the note's pitch: `displayValue` 78 (A) vs 90 (B), so the standard staff draws the harmonic an octave apart; playback (PR 4c) would differ the same way. MHD does not define an absent `harmonic.fret`: owner decision. |
+| D1 | `mhd-guitar-basic`, note `GA0000000307` (string 1, fret 12, natural harmonic without `harmonic.fret`) | `harmonicValue` | 0: `displayValue` 78, an octave below alphaTab's convention | 12 (from the note's fret, as alphaTab's alphaTex, GP and MusicXML importers do): `displayValue` 90 | Owner decision D1 (2026-12-01): a natural harmonic without `harmonic.fret` uses the note's fret; an explicit `harmonic.fret` wins; with neither no value is invented (`unsupported`/warning). Natural harmonics only. Fixed in `src/render/bars.ts`; Strategy A now gives 12 / 90 and the oracle reports no difference. |
 
-D1 is pinned in the test: it must occur exactly as listed until it is decided; any other difference fails.
+Evidence: `intent.test.ts` (*natural harmonics without a harmonic fret*: explicit fret wins, note-fret fallback, artificial and pinch unchanged, neither fret reported, the GA0000000307 regression), `strategy-b.test.ts` (*owner decision D1*: agreement on the fixture with the value taken from alphaTab's alphaTex import of `nh`, agreement at note frets 5, 7 and 12 and on a pitched note without a fret, the `nh` gap), the `mhd-guitar-basic` golden (`harmonicvalue` 0 → 12) and the round trip (the importer's explicit fret equals the D1 fallback). Not covered by any input: natural harmonics at note frets where alphaTab's importer uses another node value than the adapter's table (14 and 15 → 14.7, 21 and 22 → 21.7, frets without a natural node → 12); the oracle would report such a difference.
 
 **Not covered:** the Playback Score and MIDI (PR 4c: A5 has B build both Scores with the same channel plan), the GP7 round trip and the other export checks of A1's upgrade list, MIDI absence of sustain pedal and fermatas, the alphaTex gaps above, and the conversion diagnostics (checked by the goldens and intent tests, not by B).
