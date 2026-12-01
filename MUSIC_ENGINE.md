@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.22:** PR 4c owner decisions recorded (2026-12-01, ADR-0002 Amendment 14, A28–A29): Playback Score brush default, the spike channel plan, shared percussion and melodic channels, a playback-only sustain pedal for keyboard staves (note-off extension in the Playback MIDI; CC64 rejected because alphaTab 1.9.0's synthesizer ignores it), internal-only scope. A10 (implicit repeat start) is deferred: it conflicts with the Render Score's cursor lookup (A7/A8); affected documents play in alphaTab's repeat order with a playback warning. §4.1, §5.2 updated. Not implemented yet.
+>
 > **Changelog v0.2.21:** Owner decision D1 (2026-12-01) implemented locally on branch `phase1/d1-natural-harmonic` (after the Strategy B oracle was merged, PR #33), not reviewed or merged: §4.1b *Harmonics*. A natural harmonic without `harmonic.fret` uses the note's fret; an explicit `harmonic.fret` wins; with neither no value is invented (`unsupported`/warning, the harmonic is not in the Render Score). Other harmonic types are unchanged. Strategy A and the Strategy B oracle now agree on all 28 inputs. A1 is not complete.
 >
 > **Changelog v0.2.20:** PR 4b merged (PR #32): §4.1b status updated. The A1 Strategy B regression oracle is implemented locally as a test-only change (`packages/music-engine` test support; not reviewed or merged): an independent MHD → alphaTex generator, alphaTab's own alphaTex importer and a full serialized-model comparison with the Render Score on all 28 inputs (§4.1b *Evidence*; COVERAGE.md *Strategy B oracle*). It found one open discrepancy (D1: natural harmonic without `harmonic.fret`); no contract or semantic change, and A1 is not complete (Playback Score and export checks remain).
@@ -391,7 +393,7 @@ Options: `toAlphaTab(doc, { purpose: 'render' | 'playback' | 'export', tracks, p
 
 - `toAlphaTab` is **internal** to `music-engine` (K1): it returns alphaTab objects, so it is not exported from the package entry point. Its consumers (render controller, `PlaybackController`, exporters) live inside the package.
 - **PR 4b** implements the **Render Score** only (A5): every MHD track, including percussion, for notation and hit-testing. A Render Score never enters the MIDI pipeline; any MIDI channel it needs structurally is a deterministic placeholder that is never used to generate or play MIDI.
-- **PR 4c** implements the Playback Score, MIDI channel allocation (A5), the implicit `repeatStart` (A10), the `midiLoad` hook (A7, A8) and the related playback requirements. The `purpose: 'playback' | 'export'` options are not available before their PRs.
+- **PR 4c** implements the Playback Score, MIDI channel allocation (A5, A28 P2–P4), the Playback brush default (A28 P1), a playback-only sustain pedal for keyboard staves by note-off extension in the Playback MIDI (A28 P5) and the `midiLoad` hook (A7, A8), internal only (A28 P6). The implicit `repeatStart` (A10) is **deferred** (A29): documents whose MHD repeat order needs it play in alphaTab's order with a playback warning. The `purpose: 'playback' | 'export'` options are not available before their PRs.
 - The **Strategy B** regression oracle (A1) is a separate test-only PR after PR 4b (merged, PR #33; §4.1b *Evidence*). A1 is not complete: the Playback Score comparison and A1's export and MIDI checks come with PR 4c and the export work.
 
 ### 4.1a Import contract (`importScore`; Phase 1 PR 4a, ADR-0002 A26; merged, PR #31)
@@ -550,8 +552,8 @@ Because alphaTab mutes only whole Tracks and appears not to play sustain pedals,
 | Variant | When | Transformation |
 |---|---|---|
 | Hand split | Practice mode with one hand muted | Each keyboard staff becomes its own alphaTab Track with its own MIDI channel, so the hand can be muted with `changeTrackMute` |
-| Pedal | A keyboard staff has `sustainPedal` and S7 confirms no pedal playback | Notes under a pedal are lengthened until pedal-up (playback only; notation untouched) |
-| Implicit repeat start | A `repeatEnd` without its own `repeatStart` after an earlier repeat (§3.3 invariant 7, ADR-0002 A10) | `repeatStart` set on the bar after the previous repeat end (Playback Score only; not yet verified against alphaTab) |
+| Pedal | A keyboard staff has `sustainPedal` and S7 confirms no pedal playback | Notes under a pedal are lengthened until pedal-up (playback only; notation untouched). *PR 4c (owner decision P5, ADR-0002 A28):* the note-offs are moved in the replacement Playback MIDI (keyboard staves only; MHD durations and the Render Score unchanged). CC64 events were considered and rejected: alphaTab 1.9.0's synthesizer ignores controller 64. |
+| Implicit repeat start | A `repeatEnd` without its own `repeatStart` after an earlier repeat (§3.3 invariant 7, ADR-0002 A10) | `repeatStart` set on the bar after the previous repeat end (Playback Score only). *Deferred (ADR-0002 A29): it would desynchronize the Render Score's cursor lookup; not implemented.* |
 
 S7 answered the first question (A7: not natively, through the `midiLoad` hook). The pedal and hand-split variants are untested; by owner decision 2026‑11‑25 (ADR-0002 A18) Phase 1 checks audibly whether alphaTab plays the sustain pedal and implements the pedal variant if it does not, and Phase 2 builds the hand-split variant and verifies one-hand practice audibly.
 
