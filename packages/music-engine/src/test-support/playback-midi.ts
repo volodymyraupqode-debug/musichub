@@ -117,6 +117,9 @@ export class Emitter implements alphaTab.IEventEmitter {
   trigger(): void {
     for (const listener of [...this.listeners]) listener();
   }
+  get size(): number {
+    return this.listeners.size;
+  }
 }
 
 export class EmitterOfT<T> implements alphaTab.IEventEmitterOfT<T> {

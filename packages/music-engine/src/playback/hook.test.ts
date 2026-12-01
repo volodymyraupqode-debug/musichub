@@ -310,3 +310,185 @@ describe('mute, solo and volume through Playback tracks (A8.4, P3, P4; offline s
     expect(playbackTracks(playback, doc.tracks[0]?.id ?? '')).toHaveLength(1);
   });
 });
+
+/** Final channel volumes and the last transposition map the (fake) player received. */
+function playerState(calls: readonly string[]) {
+  const volumes = new Map<number, number>();
+  let transpose: string | undefined;
+  for (const call of calls) {
+    const [kind, first, second] = call.split(' ');
+    if (kind === 'volume') volumes.set(Number(first), Number(second));
+    if (kind === 'transpose') transpose = call.slice('transpose '.length);
+  }
+  return { volumes, transpose };
+}
+
+const playbackVolumes = (playback: PlaybackBuild) => {
+  const volumes = new Map<number, number>();
+  for (const track of playback.score.tracks) {
+    volumes.set(track.playbackInfo.primaryChannel, track.playbackInfo.volume / 16);
+    volumes.set(track.playbackInfo.secondaryChannel, track.playbackInfo.volume / 16);
+  }
+  return volumes;
+};
+
+const playbackTranspose = (playback: PlaybackBuild, rendered: alphaTab.model.Score) =>
+  JSON.stringify([
+    ...rewriteMidiFile(renderMidi(rendered).file, playback, quietSettings()).transpositionPitches,
+  ]);
+
+describe('readyForPlayback: the Playback volumes win over alphaTab’s Render volume handler', () => {
+  it('alphaTab’s handler (registered first) sets Render placeholder volumes; the hook restores Playback volumes', async () => {
+    // Two tracks with different volumes: in the Render Score both use placeholder channel 0/0,
+    // so alphaTab's handler leaves channel 0 at the last track's volume (16/16).
+    const doc = melodicTracksDocument(2);
+    const [first, second] = doc.tracks;
+    if (!first || !second) throw new Error('tracks missing');
+    first.mixer.volume = 0.25;
+    second.mixer.volume = 1;
+    const rendered = render(doc);
+    const playback = build(doc);
+    const { api, calls } = fakeApi(rendered.score);
+    // alphaTab 1.9.0 `_setupPlayerWrapper`: registered when the API is created, before any hook.
+    api.playerReady.on(() => {
+      for (const track of rendered.score.tracks) {
+        const volume = track.playbackInfo.volume / 16;
+        api.player.setChannelVolume(track.playbackInfo.primaryChannel, volume);
+        api.player.setChannelVolume(track.playbackInfo.secondaryChannel, volume);
+      }
+    });
+    attachPlaybackScore(api, () => playback);
+    api.midiLoad.trigger(renderMidi(rendered.score).file);
+    await Promise.resolve();
+    calls.length = 0;
+    api.playerReady.trigger();
+    // alphaTab's handler ran first and put the Render volume (1) on channel 0 …
+    expect(calls.slice(0, 4)).toEqual([
+      'volume 0 0.25',
+      'volume 0 0.25',
+      'volume 0 1',
+      'volume 0 1',
+    ]);
+    // … and the Playback volumes are what the player ends with: channel 0/1 at 4/16, 2/3 at 16/16.
+    expect(playerState(calls).volumes).toEqual(playbackVolumes(playback));
+    expect(playerState(calls).volumes.get(0)).toBe(0.25);
+  });
+});
+
+describe('hook lifecycle (fake AlphaTabApi; Node only)', () => {
+  it('repeated attach/detach cycles: each attachment works while attached and leaves no listener', async () => {
+    const doc = melodicTracksDocument(2);
+    const rendered = render(doc);
+    const playback = build(doc);
+    const { api, calls } = fakeApi(rendered.score);
+    for (let cycle = 0; cycle < 3; cycle++) {
+      calls.length = 0;
+      const hook = attachPlaybackScore(api, () => playback);
+      const file = renderMidi(rendered.score).file;
+      api.midiLoad.trigger(file);
+      await Promise.resolve();
+      expect(hook.state).toEqual({ midiLoads: 1, rewritten: 1, failures: [] });
+      expect(playerState(calls).volumes).toEqual(playbackVolumes(playback));
+      hook.detach();
+      expect([api.midiLoad.size, api.playerReady.size]).toEqual([0, 0]);
+      calls.length = 0;
+      api.playerReady.trigger();
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('two attachments are independent: detaching one leaves the other working', async () => {
+    const doc = melodicTracksDocument(2);
+    const rendered = render(doc);
+    const playback = build(doc);
+    const { api, calls } = fakeApi(rendered.score);
+    const one = attachPlaybackScore(api, () => playback);
+    const two = attachPlaybackScore(api, () => playback);
+    api.midiLoad.trigger(renderMidi(rendered.score).file);
+    expect([one.state.rewritten, two.state.rewritten]).toEqual([1, 1]);
+    one.detach();
+    await Promise.resolve();
+    // Only the attachment still attached applies its microtask: one transposition, one volume set.
+    expect(calls.filter((c) => c.startsWith('transpose'))).toHaveLength(1);
+    calls.length = 0;
+    const file = renderMidi(rendered.score).file;
+    api.midiLoad.trigger(file);
+    expect([one.state.midiLoads, two.state.midiLoads]).toEqual([1, 2]);
+    expect(notes(file).every((n) => n.channel <= 3)).toBe(true);
+    api.playerReady.trigger();
+    await Promise.resolve();
+    expect(playerState(calls).volumes).toEqual(playbackVolumes(playback));
+    two.detach();
+    expect([api.midiLoad.size, api.playerReady.size]).toEqual([0, 0]);
+  });
+
+  it('a second load before the first load’s microtask: the player ends with the second load’s state', async () => {
+    const small = melodicTracksDocument(1);
+    const large = manyTracksDocument();
+    const renderedSmall = render(small);
+    const renderedLarge = render(large);
+    const builds = new Map<alphaTab.model.Score, PlaybackBuild>([
+      [renderedSmall.score, build(small)],
+      [renderedLarge.score, build(large)],
+    ]);
+    const { api, calls } = fakeApi(renderedSmall.score);
+    const hook = attachPlaybackScore(api, (score) => builds.get(score));
+    api.midiLoad.trigger(renderMidi(renderedSmall.score).file);
+    // alphaTab replaced the Score and reloaded before the first microtask ran.
+    Object.assign(api, { score: renderedLarge.score });
+    api.midiLoad.trigger(renderMidi(renderedLarge.score).file);
+    await Promise.resolve();
+    const largeBuild = builds.get(renderedLarge.score);
+    if (!largeBuild) throw new Error('build missing');
+    const state = playerState(calls);
+    expect(state.transpose).toBe(playbackTranspose(largeBuild, renderedLarge.score));
+    expect(state.volumes).toEqual(playbackVolumes(largeBuild));
+    expect(hook.state.rewritten).toBe(2);
+  });
+
+  it('detach before the queued microtask, then attach again: only the new attachment acts', async () => {
+    const doc = melodicTracksDocument(2);
+    const rendered = render(doc);
+    const playback = build(doc);
+    const { api, calls } = fakeApi(rendered.score);
+    const old = attachPlaybackScore(api, () => playback);
+    api.midiLoad.trigger(renderMidi(rendered.score).file);
+    old.detach();
+    const fresh = attachPlaybackScore(api, () => playback);
+    await Promise.resolve();
+    // The detached attachment's queued microtask did nothing; the new one has seen no load yet.
+    expect(calls).toEqual([]);
+    api.playerReady.trigger();
+    expect(calls).toEqual([]);
+    const file = renderMidi(rendered.score).file;
+    api.midiLoad.trigger(file);
+    await Promise.resolve();
+    expect([old.state.midiLoads, fresh.state.rewritten]).toEqual([1, 1]);
+    expect(playerState(calls).volumes).toEqual(playbackVolumes(playback));
+  });
+
+  it('attaching after a MIDI load: the loaded Render MIDI stays until the next load (attach-before-first-load contract)', async () => {
+    const doc = manyTracksDocument();
+    const rendered = render(doc);
+    const playback = build(doc);
+    const { api, calls } = fakeApi(rendered.score);
+    // alphaTab loaded the Render MIDI before any hook was attached (the event was not observed).
+    const loaded = renderMidi(rendered.score).file;
+    const before = notes(loaded);
+    api.midiLoad.trigger(loaded);
+    const hook = attachPlaybackScore(api, () => playback);
+    api.playerReady.trigger();
+    await Promise.resolve();
+    // No automatic reload: the player keeps the Render MIDI (excluded track 18 included), and the
+    // hook sets no Playback state for a load it did not rewrite.
+    expect(notes(loaded)).toEqual(before);
+    expect(before.some((n) => n.track === 18)).toBe(true);
+    expect(calls).toEqual([]);
+    expect(hook.state).toEqual({ midiLoads: 0, rewritten: 0, failures: [] });
+    // The next MIDI load is rewritten.
+    const next = renderMidi(rendered.score).file;
+    api.midiLoad.trigger(next);
+    expect(notes(next).some((n) => n.track === 18)).toBe(false);
+    expect(hook.state.rewritten).toBe(1);
+  });
+});

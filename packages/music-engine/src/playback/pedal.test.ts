@@ -445,3 +445,176 @@ describe('offline synthesizer (alphaTab AlphaSynth in Node; not a listening chec
     expect(energy(held, 2.6, 3.0)).toBeLessThan(energy(held, 1.0, 1.5) / 10);
   });
 });
+
+describe('regressions from the PR 4c audit (end of score, tick shift, event order)', () => {
+  const b = createBuilder('AU');
+  const bar = (key: number, fields: Parameters<typeof b.bar>[1] = {}) =>
+    b.bar([b.quarters(key)], fields);
+  const pianoDoc = (
+    masterBars: ReturnType<typeof b.masterBar>[],
+    bars: ReturnType<typeof b.bar>[],
+  ) => b.document(masterBars, [b.track('Piano', [b.staff(bars)])]);
+  const order = (lookup: alphaTab.midi.MidiTickLookup) =>
+    lookup.masterBars.map((m) => m.masterBar.index);
+  const lastTick = (file: alphaTab.midi.MidiFile) => Math.max(...file.events.map((e) => e.tick));
+  const intervalsOf = (loaded: ReturnType<typeof loadPlayback>) => {
+    const track = loaded.playback.score.tracks[0];
+    if (!track) throw new Error('track missing');
+    return pedalIntervals(track, loaded.rewritten.tickLookup, loaded.rewritten.tickShift);
+  };
+  const balanced = (file: alphaTab.midi.MidiFile) => {
+    const ons = file.events.filter((e) => e instanceof alphaTab.midi.NoteOnEvent).length;
+    const offs = file.events
+      .filter((e) => e instanceof alphaTab.midi.NoteOffEvent)
+      .map((e) => e.tick);
+    return { ons, offs: offs.length, maxOff: Math.max(...offs) };
+  };
+
+  it('alternate endings: an open pedal is released at the end of the last played bar', () => {
+    // |: 0 |1. 1 :| |2. 2 — played 0 1 0 2; pedal down in ending 2 at 1/2, never released.
+    const doc = pianoDoc(
+      [
+        b.firstBar({ repeatStart: true }),
+        b.masterBar({ alternateEndings: [1], repeatEnd: { count: 2 } }),
+        b.masterBar({ alternateEndings: [2] }),
+      ],
+      [bar(60), bar(62), bar(64, { sustainPedal: [{ position: [1, 2], type: 'down' }] })],
+    );
+    const loaded = loadPlayback(doc);
+    expect(order(loaded.rewritten.tickLookup)).toEqual([0, 1, 0, 2]);
+    expect(intervalsOf(loaded)).toEqual([{ down: 3 * BAR + 2 * Q, up: 4 * BAR }]);
+    expect(lastTick(loaded.file)).toBe(4 * BAR);
+    expect(balanced(loaded.file)).toEqual({ ons: 16, offs: 16, maxOff: 4 * BAR });
+  });
+
+  it('alternate endings: a pedal held in ending 1 carries through the repeat to the last played bar', () => {
+    const doc = pianoDoc(
+      [
+        b.firstBar({ repeatStart: true }),
+        b.masterBar({ alternateEndings: [1], repeatEnd: { count: 2 } }),
+        b.masterBar({ alternateEndings: [2] }),
+      ],
+      [bar(60), bar(62, { sustainPedal: [{ position: [1, 2], type: 'down' }] }), bar(64)],
+    );
+    const loaded = loadPlayback(doc);
+    expect(intervalsOf(loaded)).toEqual([{ down: BAR + 2 * Q, up: 4 * BAR }]);
+    expect(balanced(loaded.file)).toEqual({ ons: 16, offs: 16, maxOff: 4 * BAR });
+  });
+
+  it('D.C. al Fine: the pedal is released at the end of the last played bar, not the last written bar', () => {
+    // 0 | 1 (Fine) | 2 (D.C. al Fine) — played 0 1 2 0 1; bar 1 sets the pedal down, bar 2 releases
+    // it; on the second pass bar 2 is not played, so the pedal is released at the end of bar 1.
+    const doc = pianoDoc(
+      [
+        b.firstBar(),
+        b.masterBar({ direction: 'fine' }),
+        b.masterBar({ direction: 'daCapoAlFine' }),
+      ],
+      [
+        bar(60),
+        bar(62, { sustainPedal: [{ position: [1, 4], type: 'down' }] }),
+        bar(64, { sustainPedal: [{ position: [1, 2], type: 'up' }] }),
+      ],
+    );
+    const loaded = loadPlayback(doc);
+    expect(order(loaded.rewritten.tickLookup)).toEqual([0, 1, 2, 0, 1]);
+    expect(intervalsOf(loaded)).toEqual([
+      { down: BAR + Q, up: 2 * BAR + 2 * Q },
+      { down: 4 * BAR + Q, up: 5 * BAR },
+    ]);
+    expect(lastTick(loaded.file)).toBe(5 * BAR);
+    expect(balanced(loaded.file)).toEqual({ ons: 20, offs: 20, maxOff: 5 * BAR });
+  });
+
+  it('a before-beat grace gives a tick shift; pedal ticks are shifted with the notes', () => {
+    const doc = pianoDoc(
+      [b.firstBar()],
+      [
+        b.bar(
+          [
+            [
+              b.pitched(59, { grace: 'beforeBeat', duration: b.duration(16) }),
+              ...[60, 62, 64, 65].map((k) => b.pitched(k)),
+            ],
+          ],
+          {
+            sustainPedal: [
+              { position: [1, 4], type: 'down' },
+              { position: [3, 4], type: 'up' },
+            ],
+          },
+        ),
+      ],
+    );
+    const loaded = loadPlayback(doc);
+    const shift = loaded.rewritten.tickShift;
+    expect(shift).toBe(120);
+    expect(intervalsOf(loaded)).toEqual([{ down: Q + shift, up: 3 * Q + shift }]);
+    // 62 (starts at pedal-down) and 64 are held to pedal-up; 60 ends at pedal-down and keeps its end.
+    expect(notes(loaded.file).map((n) => [n.key, n.on, n.off])).toEqual([
+      [59, 0, shift],
+      [60, shift, Q + shift],
+      [62, Q + shift, 3 * Q + shift],
+      [64, 2 * Q + shift, 3 * Q + shift],
+      [65, 3 * Q + shift, BAR + shift],
+    ]);
+  });
+
+  describe('a repeated key under the pedal through alphaTab’s serialization', () => {
+    const restrike = (pedal: boolean) => {
+      const r = createBuilder('RK');
+      const staccato = () => r.beat([r.note({ pitch: 60, effects: { staccato: true } })]);
+      return r.document(
+        [r.firstBar(), r.masterBar()],
+        [
+          r.track('Piano', [
+            r.staff([
+              r.bar(
+                [[staccato(), staccato(), r.rest(2)]],
+                pedal ? { sustainPedal: [{ position: [0, 1], type: 'down' }] } : {},
+              ),
+              r.bar(
+                [[r.rest(1)]],
+                pedal ? { sustainPedal: [{ position: [0, 1], type: 'up' }] } : {},
+              ),
+            ]),
+          ]),
+        ],
+      );
+    };
+    const sequence = (file: alphaTab.midi.MidiFile) =>
+      file.events
+        .filter(
+          (e): e is alphaTab.midi.NoteOnEvent | alphaTab.midi.NoteOffEvent =>
+            e instanceof alphaTab.midi.NoteOnEvent || e instanceof alphaTab.midi.NoteOffEvent,
+        )
+        .map(
+          (e) => `${e instanceof alphaTab.midi.NoteOnEvent ? 'on' : 'off'}${e.noteKey}@${e.tick}`,
+        );
+    /**
+     * alphaTab hands the player's MIDI to its synthesizer worker through `MidiFileWire`, documented
+     * as decoding to the same content as this `JsonConverter` round trip (which is public).
+     */
+    const roundTrip = (file: alphaTab.midi.MidiFile) =>
+      alphaTab.model.JsonConverter.jsObjectToMidiFile(
+        alphaTab.model.JsonConverter.midiFileToJsObject(file),
+      );
+    const expected = ['on60@0', `off60@${Q}`, `on60@${Q}`, `off60@${BAR}`];
+
+    it('keeps note-off before the new note-on at the same tick after the round trip, deterministically', () => {
+      const file = loadPlayback(restrike(true)).file;
+      expect(sequence(file)).toEqual(expected);
+      expect(sequence(roundTrip(file))).toEqual(expected);
+      expect(sequence(roundTrip(loadPlayback(restrike(true)).file))).toEqual(expected);
+    });
+
+    it('offline synthesizer on the round-tripped MIDI: the new note sounds and is held by the pedal', () => {
+      const held = renderOffline(roundTrip(loadPlayback(restrike(true)).file));
+      const plain = renderOffline(roundTrip(loadPlayback(restrike(false)).file));
+      // 120 bpm: the second note starts at 0.5 s; the pedal is released at 2 s.
+      expect(energy(held, 0.55, 0.75)).toBeGreaterThan(energy(plain, 0.55, 0.75) * 0.5);
+      expect(energy(plain, 1.2, 1.6)).toBeLessThan(1e-2);
+      expect(energy(held, 1.2, 1.6)).toBeGreaterThan(100 * Math.max(energy(plain, 1.2, 1.6), 1e-4));
+    });
+  });
+});
