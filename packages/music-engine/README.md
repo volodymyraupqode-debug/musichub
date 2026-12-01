@@ -2,7 +2,7 @@
 
 The alphaTab adapter of MusicHub (MUSIC_ENGINE.md §1–§6, ARCHITECTURE.md §3.1): import and export, MHD ⇄ alphaTab Score, render controller, playback and the playback clock. MHD (`@musichub/music-model`) stays the only persisted music model; alphaTab objects, alphaTab JSON and alphaTab runtime ids are never persisted (AGENT_RULES.md §4).
 
-**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (merged, PR #32): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). PR 4c (merged, PR #35): the internal Playback Score and `midiLoad` hook module (ADR-0002 A28, A29). The internal audio-anchored `PlaybackClock` implementation (local, not merged; ADR-0004 Addendum 2, Option B tick interpolation). `PlaybackController` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
+**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (merged, PR #32): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). PR 4c (merged, PR #35): the internal Playback Score and `midiLoad` hook module (ADR-0002 A28, A29). The internal audio-anchored `PlaybackClock` implementation (merged, PR #36; ADR-0004 Addendum 2, Option B tick interpolation) and its internal driver from alphaTab's player events (local, not merged). `PlaybackController` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
 
 ## Import: `importScore()`
 
@@ -54,6 +54,8 @@ if (result.ok) {
 ## Playback clock: `AudioAnchoredClock` (internal)
 
 `src/playback/clock.ts` implements music-model's `PlaybackClock` contract (MUSIC_ENGINE.md §5.1, ADR-0004 Addendum 2). It is not exported from the package entry point and imports no alphaTab: the future `PlaybackController` feeds it from alphaTab's player events (`position`, `setTransport`) and supplies the effective tick rate (`setTickRate`, ticks per second at the current speed; the caller updates it after every speed or tempo change, the clock never clears or infers it) and the score end (`setScoreEnd`). The time source is injected. Tests: `src/playback/clock.test.ts` (Node, a fake time source; no browser or audio).
+
+`src/playback/clock-driver.ts` (`driveClock`, internal) attaches the clock to alphaTab's `playerStateChanged`, `playerPositionChanged` and `midiLoaded` events. Each event gives its own speed (`modifiedTempo / originalTempo`) and effective tick rate (`modifiedTempo × PPQ / 60`); the loaded MIDI gives the score end. Tests: `src/playback/clock-driver.test.ts` (fake events, and alphaTab's AlphaSynth with the offline output).
 
 ## alphaTab boundary
 

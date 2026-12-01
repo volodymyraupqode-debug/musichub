@@ -250,6 +250,46 @@ export function renderOffline(
   return { sampleRate: output.sampleRate, samples };
 }
 
+/** An AlphaSynth on the offline output, stepped by the test one audio chunk at a time. */
+export type SteppedSynth = {
+  synth: alphaTab.synth.AlphaSynth;
+  /**
+   * Plays one chunk and returns its milliseconds (0 when nothing more is played). `played` runs
+   * after the chunk is rendered and before alphaTab is told it was played, so a test clock can
+   * advance first: the position events of the chunk then arrive at the time after it, as in a
+   * browser.
+   */
+  step: (played?: (ms: number) => void) => number;
+  destroy: () => void;
+};
+
+/**
+ * An AlphaSynth with alphaTab's bundled soundfont and the offline output, without a MIDI file:
+ * the test attaches its listeners, loads MIDI and plays, then calls `step`. OFFLINE ONLY.
+ */
+export function steppedSynth(): SteppedSynth {
+  const output = new OfflineOutput();
+  const synth = new alphaTab.synth.AlphaSynth(output, 500);
+  synth.logLevel = alphaTab.LogLevel.None;
+  output.ready.trigger();
+  soundFont ??= new Uint8Array(readFileSync(SOUNDFONT));
+  synth.loadSoundFont(soundFont, false);
+  return {
+    synth,
+    step: (played) => {
+      const before = output.chunks.length;
+      output.sampleRequest.trigger();
+      const chunk = output.chunks[before];
+      const frames = chunk ? chunk.length / 2 : 0;
+      const ms = (frames / output.sampleRate) * 1000;
+      played?.(ms);
+      output.samplesPlayed.trigger(frames);
+      return ms;
+    },
+    destroy: () => synth.destroy(),
+  };
+}
+
 /** Sum of squared samples between two times in seconds (stereo interleaved). */
 export function energy(render: OfflineRender, from: number, to: number): number {
   const start = Math.floor(from * render.sampleRate) * 2;

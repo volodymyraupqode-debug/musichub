@@ -329,3 +329,17 @@ Internal `toPlaybackScore` and the `midiLoad` hook module in `src/playback/`. No
 - Pedal markings in a pickup bar, where MHD positions refer to the nominal bar length: the order rule is defined, but no fixture or test exercises this case, and no pickup-bar behaviour is assumed.
 - MHD `mixer.mute`/`mixer.solo` in playback: carried into the Playback Score model, not applied (no `PlaybackController` in PR 4c; alphaTab does not apply `isMute`/`isSolo` on load).
 - Real browser lifecycle: all hook lifecycle tests use a fake `AlphaTabApi` in Node; the handler order of the real API is taken from alphaTab 1.9.0's source.
+
+## Playback clock driver (alphaTab player events → clock; MUSIC_ENGINE.md §5.1)
+
+Internal `driveClock` in `src/playback/clock-driver.ts`; not exported. The clock itself is tested in `src/playback/clock.test.ts`.
+
+| Area | Evidence | Tests |
+|---|---|---|
+| Player state → transport (playing, paused, stopped) | fake events | `playback/clock-driver.test.ts` |
+| Speed (`modifiedTempo / originalTempo`) and effective tick rate (`modifiedTempo × PPQ / 60`) per event; no second application of the speed; an event without usable tempos rejected as invalid | fake events with hand-computed values | `playback/clock-driver.test.ts` |
+| Score end from `midiLoaded` (score ms at the load speed, ticks); an emptied MIDI holds at 0; an unusable end removes the clamp | fake events | `playback/clock-driver.test.ts` |
+| Detach (idempotent, listeners removed, nothing after it); two drivers independent; `AlphaTabApi` is a valid target (type check) | fake events | `playback/clock-driver.test.ts` |
+| Real event stream: tempo change 120 → 60 bpm, speed change 1 → 2, end of the score; prediction before each event under one tick and exact in score ms within a tempo; no rejected event; alphaTab's MIDI division equals the MHD `PPQ` | alphaTab's AlphaSynth with its bundled soundfont on the offline output, stepped by the test (no audio output) | `playback/clock-driver.test.ts` |
+
+**Not verified:** the real `AlphaTabApi` and its worker or audio-worklet event timing, any browser (Chromium, WebKit, Safari, Firefox), sync points and backing tracks, one-time MIDI previews. There is no `PlaybackController`: nothing attaches the driver outside the tests.
