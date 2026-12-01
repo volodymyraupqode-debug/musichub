@@ -1,6 +1,11 @@
-# music-engine coverage matrix — import (alphaTab 1.9.0 Score → MHD v1)
+# music-engine coverage matrix — import and Render Score (alphaTab 1.9.0)
 
-Phase 1 PR 4a (MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26). This file covers the **import direction only**; export columns are added with `toAlphaTab` and the exports. It states what the importer does and what the tests in `src/import/` show; it makes no claim beyond that evidence.
+Two directions, each with its own evidence:
+
+- **Import** (alphaTab Score → MHD v1; Phase 1 PR 4a, MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26): the sections from *Evidence and its limits* to *Known alphaTab importer behaviour*. Tests in `src/import/`.
+- **Render Score** (MHD v1 → alphaTab Score for notation and hit-testing; Phase 1 PR 4b, MUSIC_ENGINE.md §4.1b, ADR-0002 A27): the section *Render Score* at the end. Tests in `src/render/`.
+
+Playback Score, MIDI, GP7 and alphaTex export columns are added with their PRs (PR 4c and later). Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
 
 ## Evidence and its limits
 
@@ -130,3 +135,116 @@ Phase 1 PR 4a (MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26). This file cover
 - MusicXML notes always carry an explicit accidental mode (from `<alter>`), so every MusicXML note gets a spelling.
 - alphaTex shares alphaTab's global built-in percussion articulation objects between Scores; tests replace an articulation instead of changing it in place.
 - Random bytes make an alphaTab importer throw something other than "unsupported format": `load-failed`, not `unsupported-format`.
+
+## Render Score (MHD v1 → alphaTab 1.9.0, PR 4b)
+
+Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported from the package entry point). It builds the **Render Score** only (ADR-0002 A5, A27): every MHD track, percussion included, for notation and hit-testing. It is not a Playback Score and must never be the source of MIDI playback or MIDI export: every track keeps alphaTab's default channels 0/0 as a placeholder (no channel allocation), no implicit repeat start is added (A10), and no `midiLoad` hook exists. Those are PR 4c.
+
+### Evidence and its limits
+
+| Evidence | What it shows | Tests |
+|---|---|---|
+| 10 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–10 and 1–34, slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
+| The 4 MHD v1 fixtures of music-model and the 14 S4 MusicXML fixtures imported with `importScore` | the adapter on realistic documents | all of the below |
+| Exact goldens of the complete serialized alphaTab model (`JsonConverter.scoreToJsObject`, generated alphaTab ids removed), diagnostics and validation issues for all 28 inputs (`fixtures/render/expected`) | any change of the built model is visible | `fixtures.test.ts` |
+| Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on 27 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
+| Properties on all inputs | sounding pitch, id-map bijection, notated rhythm, determinism, deeply frozen input, fresh Score and fresh objects per call | `properties.test.ts` |
+| Headless SVG rendering with alphaTab's `ScoreRenderer` in Node | no error event; every master bar, beat and note gets bounds; ending numbers 1–8 drawn, 9 and 10 not | `headless-render.test.ts`, `intent.test.ts` |
+| alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
+
+**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is a separate test-only PR (A27). A1 is not complete until that oracle exists.
+
+### Status legend
+
+- **mapped**: held by the Render Score; covered by goldens, round trip and, where named, intent tests.
+- **render-limited**: held by the Render Score, but alphaTab draws it incompletely (`render-limited`/warning).
+- **reported**: not held, or held with a changed value; the conversion succeeds with the named diagnostic.
+- **fails**: the conversion fails without a Score (`invalid-document` or `unsupported`/error).
+- **adapter rule**: a value the adapter derives; documented here and in MUSIC_ENGINE.md §4.1b.
+
+Losses without notation meaning are reported **once per document** with every affected MHD id (`info`); notation losses are reported per element with a `location` of MHD indices, which equal the indices of the generated alphaTab objects.
+
+### Document, master bars and tracks
+
+| MHD | alphaTab | Status | Diagnostic |
+|---|---|---|---|
+| invalid document (`validateDocument` errors) | — | fails (A1 gate) | `invalid-document`/error; issues returned separately |
+| exception inside alphaTab | — | fails (A2) | `unsupported`/error, no exception text |
+| `meta.*` | `title`, `subTitle`, `artist`, `album`, `music`, `words`, `tab`, `copyright`, `notices` | mapped | — |
+| `extensions` | — | reported | `extension-ignored`/info per key |
+| time and key signatures (changes only) | values on every master bar | mapped | — |
+| `tempoChanges` | tempo automations (quarter notes per minute, ratio position) | mapped | — |
+| `tripletFeel` (carried until changed) | per master bar | mapped | — |
+| `repeatStart`, `repeatEnd.count` | `isRepeatStart`, `repeatCount` | mapped; no implicit start (A10 is PR 4c) | — |
+| `alternateEndings` 1–8 | 32-bit mask | mapped | — |
+| `alternateEndings` 9–32 | mask bits kept | render-limited: alphaTab 1.9.0 draws numbers 1–8 only (`MaxAlternateEndings`; headless SVG checked) | `render-limited`/warning per bar |
+| `alternateEndings` 33–99 | — (never truncated or wrapped onto another ending) | reported | `unsupported`/warning per bar |
+| `direction`, `section`, `isAnacrusis` | `addDirection`, `Section`, `isAnacrusis` | mapped | — |
+| `fermatas` at an exact tick where a non-grace beat starts | `addFermata(tick)` | mapped (A4) | — |
+| `fermatas` off the tick grid, without a beat, or not attached by alphaTab after `finish()` | — (never moved) | reported | `unsupported`/warning |
+| `Track.name`, `shortName` | `name`, `shortName` (alphaTab fills an absent short name from the name in `finish()`) | mapped | — |
+| `instrument.midiProgram`, `bank`, `mixer.mute`, `mixer.solo` | `playbackInfo` | mapped (not used for playback here) | — |
+| `mixer.volume`, `mixer.pan` | `playbackInfo.volume`, `balance` in 17 steps | mapped; rounded | `approximated`/info (playback) when rounded |
+| `instrument.family` | — | reported when the K4 table does not give it back from the program | `unsupported`/info |
+| `color` | — (theme mapping is not part of PR 4b) | reported | `unsupported`/info |
+| MIDI channels | `primaryChannel`/`secondaryChannel` 0/0 on every track | adapter rule: placeholder, never a playback allocation | — |
+
+### Staves and bars
+
+| MHD | alphaTab | Status | Diagnostic |
+|---|---|---|---|
+| `display.*` | `showStandardNotation`, `showTablature`, `showSlash`, `showNumbered` | mapped | — |
+| `transpositionPitch` | `displayTranspositionPitch` (same sign); `transpositionPitch` stays 0 | mapped (A22: display only; sounding pitch property-tested) | — |
+| concert key on a pitched or stringed staff | the staff's **written** key per bar (A22 `writtenKeySignature`) | mapped (intent: clarinet, horn, guitar, piano) | — |
+| percussion staff | `isPercussion`, six drum-tab lines, C major | adapter rule | — |
+| `stringed.tuning`, `capo` | `stringTuning`, `capo` | mapped | — |
+| `stringed.fretCount` | — | reported | `unsupported`/info |
+| `Staff.hand` | — | reported | `unsupported`/info |
+| `clef` (bar 0 may omit it) | `clef` on every bar | mapped; bar 0 default: adapter rule (percussion neutral, bass F4, second keyboard staff F4, otherwise G2) | — |
+| `ottava` | `Beat.ottava` on every beat of every voice of the bar, grace beats included; never `clefOttava` | mapped (A3, intent) | on a percussion or tab-only staff: `render-limited`/warning (ottava-not-displayed) |
+| `sustainPedal` | `SustainPedalMarker` down/up at the ratio position | mapped (notation; playback is S7/PR 4c) | — |
+| voices 1–4, empty voices | voices; an empty voice and the missing voices of a staff get an invisible placeholder beat (alphaTab needs the same voice count in every bar) | mapped | — |
+
+### Beats
+
+| MHD | alphaTab | Status | Diagnostic |
+|---|---|---|---|
+| `duration` (value, dots, tuplet) | `duration`, `dots`, `tupletNumerator`/`Denominator` | mapped (notated rhythm property-tested) | — |
+| `grace` | `graceType`; alphaTab sets the grace duration from the size of its grace group in `finish()` | mapped; changed duration reported | `approximated`/warning |
+| `dynamic` | effective A23 dynamic on every beat (per staff and voice number, score order) | mapped (intent: one voice only, absent voice, independent staves) | — |
+| `text`, `lyrics` | `text`, `lyrics` | mapped | text removed by alphaTab (song-book mode only): `approximated`/warning |
+| `rest` | a beat without notes | mapped | — |
+| `effects.*` (vibrato, tremolo picking, pick stroke, brush with or without span, tap, slap, pop, fade-in, crescendo) | beat fields | mapped | — |
+| `effects.whammy` | custom whammy points; alphaTab classifies them in `finish()` | mapped; a changed curve is reported | `approximated`/warning |
+
+### Notes
+
+| MHD | alphaTab | Status | Diagnostic |
+|---|---|---|---|
+| `pitch` (pitched staff) | `octave`, `tone` (sounding) | mapped (property-tested) | — |
+| `string`, `fret` | alphaTab string (= tuning length − MHD string + 1), `fret` | mapped | — |
+| `spelling` | written spelling (A22 `writtenSpelling`) forced with `accidentalMode` Force* (a spelling hint; key-signature accidentals still apply) | mapped (intent: D♭, C, D𝄫, G, C on a B♭ clarinet) | spelling not matching the pitch: alphaTab's default spelling, `unsupported`/warning; forced accidental dropped by alphaTab on a pre-bent note: `approximated`/warning; on a percussion note: `unsupported`/info |
+| percussion `pitch` + `drumTechnique` | a fresh copy of alphaTab's articulation (92 half-open, 91 rimshot, 93/59 edge, 97/96/95/98 choke, 126 plain 59, plain keys by id) | mapped (intent; id 59 regression) | 42 + halfOpen → 92 (GM 46, A12): `approximated`/info; a technique without an articulation for the key (e.g. 40 + rimshot): plain key, `unsupported`/warning; a key without a built-in articulation: custom articulation with that key at a default staff position, `render-limited`/warning |
+| `tiedFromPrevious` | `isTieDestination` | mapped | — |
+| `Track.slurs` | `slurDestination`/`slurOrigin` | mapped (overlapping, nested, chained, cross-bar, cross-voice, cross-staff set; drawing of cross-voice/cross-staff **unverified**) | a slur sharing a start or an end with an earlier slur: `unsupported`/warning (A21) |
+| `accent`, `staccato`, `tenuto` | `accentuated` Normal/Heavy/Tenuto, `isStaccato` | mapped | accent + tenuto: accent kept, `unsupported`/warning (A20) |
+| `bend` | custom bend points; alphaTab classifies them in `finish()` | mapped; equivalent shapes (added duplicate points) are not reported | a changed curve: `approximated`/warning |
+| `slideOut`, `hammerPullOrigin` | `slideOutType`, `isHammerPullOrigin` | mapped | dropped by alphaTab without a target note: `approximated`/warning |
+| `slideIn`, `palmMute`, `letRing`, `deadNote`, `ghost`, `vibrato` | note fields | mapped | — |
+| `harmonic` | `harmonicType`, `harmonicValue` (fret, or alphaTab's value for frets 2, 3, 8, 10) | mapped | — |
+| `trill` (stringed) | `trillValue` = trill fret + open string + capo, `trillSpeed` | mapped | without string and fret: `unsupported`/warning |
+| `fingering.right` | `rightHandFinger` | mapped | — |
+| `fingering.left` | — | reported until the A6 numbering is decided (K13) | `unsupported`/warning |
+| `velocity` | — (alphaTab derives velocity from the dynamic) | reported | `playback-ignored`/info |
+| `hand` | — | reported | `unsupported`/info |
+
+### Round-trip normalisations (not losses)
+
+The importer writes bar 0's clef explicitly (the adapter's default above), takes alphaTab's filled-in short name, writes dynamics only where the effective dynamic changes (A23: lossless), drops alphaTab placeholder voices, gets bends and whammy bars as equivalent curves, and lists slurs in score order of their starts. Endings 33+ cannot round-trip: the reimport is rejected by validation (K6), which shows they were never wrapped onto other endings.
+
+### Known alphaTab behaviour seen in the tests (not MHD semantics)
+
+- `finish()` changes values it was given: grace durations from the grace-group size, bend and whammy classification, hammer-ons and slides without a target, the forced accidental of pre-bent notes, and in song-book mode let-ring visibility and "grad" texts. Each is checked after `finish()` and reported (`src/render/finished.ts`).
+- The only public way to read alphaTab's built-in articulation table is an alphaTex import, which resets alphaTab's global id counters and hands out global objects. The table is read once, before the first build, and kept as value snapshots.
+- alphaTex with an articulation id alphaTab does not know registers an empty entry, and `finish()` then throws (seen while reading the table); such ids are never parsed. For a GM key without a built-in articulation the adapter registers a custom articulation instead of a raw id: alphaTab finds no articulation for an unknown raw id, so it has no staff position or note head for it.
+- A raw articulation id (instead of an index into the track's articulations) renders, but alphaTab's GP7 exporter writes wrong instruments for it (S2); the adapter always uses indices.

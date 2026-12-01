@@ -25,6 +25,26 @@ if (result.ok) {
 - The public API exposes no alphaTab type; `fromAlphaTab(score)` is internal.
 - Fixtures: the 14 hand-authored S4 MusicXML files in `fixtures/import/musicxml` (provenance and SHA-256 in `fixtures/import/SOURCES.md`) with exact goldens in `fixtures/import/expected`. Regenerate the goldens deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/import/fixtures.test.ts` and review the diff.
 
+## Render Score: `toAlphaTab()` (internal, PR 4b)
+
+`src/render/to-alphatab.ts` builds the alphaTab **Render Score** of a valid MHD document for notation and hit-testing (MUSIC_ENGINE.md §4.1b, ADR-0002 A5, A27). It returns alphaTab objects, so it is **not exported** from the package entry point (K1); the render controller and playback code that will use it live inside this package (later PRs).
+
+```ts
+const result = toAlphaTab(doc); // internal
+if (result.ok) {
+  result.score; // RenderScore: a fresh alphaTab Score, every track, never used for MIDI
+  result.idMap; // MHD id ↔ alphaTab object, valid for this Score only
+  result.diagnostics; // unsupported, approximated, render-limited, …
+  result.issues; // validateDocument warnings
+} else {
+  result.diagnostics; // invalid-document or unsupported (error); no Score
+}
+```
+
+- Not a Playback Score: tracks keep alphaTab's default MIDI channels 0/0 as placeholders; no channel allocation, implicit repeat start or `midiLoad` hook (PR 4c).
+- Coverage and evidence per MHD field: [COVERAGE.md](COVERAGE.md) (*Render Score*). Goldens: `fixtures/render/expected` (complete serialized alphaTab model without generated ids, diagnostics, issues). Regenerate deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/render/fixtures.test.ts`, run Prettier on the folder and review the diff.
+- The headless SVG render test is Node evidence only, not browser verification. The Strategy B regression oracle (A1) is a separate test-only PR.
+
 ## alphaTab boundary
 
 This is the **only** package that may import `@coderline/alphatab` (pinned to 1.9.0 through the pnpm catalog; ADR-0004). Throw-away spikes in `spikes/*` are the only other exception. ESLint and dependency-cruiser enforce it independently:

@@ -5,22 +5,27 @@ import type { DrumTechnique } from '@musichub/music-model';
 
 type Articulation = { id: number; outputMidiNumber: number; elementType: string };
 
-/** Articulation ids with an MHD technique, and the GM key MHD stores for them. */
-const TECHNIQUES: ReadonlyMap<number, { pitch: number; technique: DrumTechnique }> = new Map([
-  // alphaTab's single half-open articulation sounds as GM 46 (A12: 42 and 46 collapse).
-  [92, { pitch: 46, technique: 'halfOpen' }],
-  [91, { pitch: 38, technique: 'rimshot' }],
-  [93, { pitch: 51, technique: 'edge' }],
-  // alphaTab names id 59 "Ride (edge) 2"; the plain ride-2 hit is id 126.
-  [59, { pitch: 59, technique: 'edge' }],
-  [97, { pitch: 49, technique: 'choke' }],
-  [96, { pitch: 52, technique: 'choke' }],
-  [95, { pitch: 55, technique: 'choke' }],
-  [98, { pitch: 57, technique: 'choke' }],
-]);
+/**
+ * Articulation ids with an MHD technique, and the GM key MHD stores for them. The Render Score
+ * adapter (`../render/articulations.ts`) derives its MHD → articulation table from this one.
+ */
+export const TECHNIQUES: ReadonlyMap<number, { pitch: number; technique: DrumTechnique }> = new Map(
+  [
+    // alphaTab's single half-open articulation sounds as GM 46 (A12: 42 and 46 collapse).
+    [92, { pitch: 46, technique: 'halfOpen' }],
+    [91, { pitch: 38, technique: 'rimshot' }],
+    [93, { pitch: 51, technique: 'edge' }],
+    // alphaTab names id 59 "Ride (edge) 2"; the plain ride-2 hit is id 126.
+    [59, { pitch: 59, technique: 'edge' }],
+    [97, { pitch: 49, technique: 'choke' }],
+    [96, { pitch: 52, technique: 'choke' }],
+    [95, { pitch: 55, technique: 'choke' }],
+    [98, { pitch: 57, technique: 'choke' }],
+  ],
+);
 
 /** Plain hits whose id differs from their GM key. */
-const PLAIN_ALIASES: ReadonlyMap<number, number> = new Map([[126, 59]]);
+export const PLAIN_ALIASES: ReadonlyMap<number, number> = new Map([[126, 59]]);
 
 export type PercussionNote =
   | { kind: 'ok'; pitch: number; technique?: DrumTechnique }
