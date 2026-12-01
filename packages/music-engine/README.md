@@ -2,7 +2,7 @@
 
 The alphaTab adapter of MusicHub (MUSIC_ENGINE.md §1–§6, ARCHITECTURE.md §3.1): import and export, MHD ⇄ alphaTab Score, render controller, playback and the playback clock. MHD (`@musichub/music-model`) stays the only persisted music model; alphaTab objects, alphaTab JSON and alphaTab runtime ids are never persisted (AGENT_RULES.md §4).
 
-**Status:** Phase 1 PR 4a (local, not merged): the file importer `importScore`. `toAlphaTab`, `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
+**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (local, not merged): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). The Playback Score (PR 4c), `PlaybackController`, `PlaybackClock` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
 
 ## Import: `importScore()`
 
@@ -24,6 +24,26 @@ if (result.ok) {
 - Never throws and never returns a partial document. Element ids come from `options.generateId` (default: music-model `generateId`); alphaTab ids are never used.
 - The public API exposes no alphaTab type; `fromAlphaTab(score)` is internal.
 - Fixtures: the 14 hand-authored S4 MusicXML files in `fixtures/import/musicxml` (provenance and SHA-256 in `fixtures/import/SOURCES.md`) with exact goldens in `fixtures/import/expected`. Regenerate the goldens deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/import/fixtures.test.ts` and review the diff.
+
+## Render Score: `toAlphaTab()` (internal, PR 4b)
+
+`src/render/to-alphatab.ts` builds the alphaTab **Render Score** of a valid MHD document for notation and hit-testing (MUSIC_ENGINE.md §4.1b, ADR-0002 A5, A27). It returns alphaTab objects, so it is **not exported** from the package entry point (K1); the render controller and playback code that will use it live inside this package (later PRs).
+
+```ts
+const result = toAlphaTab(doc); // internal
+if (result.ok) {
+  result.score; // RenderScore: a fresh alphaTab Score, every track, never used for MIDI
+  result.idMap; // MHD id ↔ alphaTab object, valid for this Score only
+  result.diagnostics; // unsupported, approximated, render-limited, …
+  result.issues; // validateDocument warnings
+} else {
+  result.diagnostics; // invalid-document or unsupported (error); no Score
+}
+```
+
+- Not a Playback Score: tracks keep alphaTab's default MIDI channels 0/0 as placeholders; no channel allocation, implicit repeat start or `midiLoad` hook (PR 4c).
+- Coverage and evidence per MHD field: [COVERAGE.md](COVERAGE.md) (*Render Score*). Goldens: `fixtures/render/expected` (complete serialized alphaTab model without generated ids, diagnostics, issues). Regenerate deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/render/fixtures.test.ts`, run Prettier on the folder and review the diff.
+- The headless SVG render test is Node evidence only, not browser verification. The Strategy B regression oracle (A1) is a separate test-only PR.
 
 ## alphaTab boundary
 
