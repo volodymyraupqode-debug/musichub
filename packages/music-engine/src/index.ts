@@ -10,3 +10,17 @@ export {
   type DiagnosticSeverity,
 } from './diagnostics/diagnostic.js';
 export { importScore, type ImportOptions, type ImportResult } from './import/index.js';
+// The PlaybackController contract (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). Types only: the
+// controller and its alphaTab renderer are created inside this package by the web integration.
+export type {
+  PlaybackController,
+  PlaybackLoadFailure,
+  PlaybackLoadResult,
+  PlaybackLoadStatus,
+  RenderRequest,
+  RenderScoreHandle,
+  ScoreRenderer,
+  TrackMixChange,
+  TrackMixResult,
+  TrackMixState,
+} from './playback/controller-types.js';

@@ -1,0 +1,109 @@
+// Public contract of the PlaybackController and its renderer boundary (MUSIC_ENGINE.md §5;
+// ADR-0002 A30–A32). No alphaTab type appears here: the Render Score crosses the renderer
+// boundary as an opaque handle, and everything else is MHD, `PlaybackClock` or plain data.
+import type { MhdDocument, PlaybackClock, ValidationIssue } from '@musichub/music-model';
+import type { Diagnostic } from '../diagnostics/diagnostic.js';
+
+declare const renderScoreHandle: unique symbol;
+
+/** A Render Score built by music-engine, opaque outside it. Valid for one request only. */
+export type RenderScoreHandle = { readonly [renderScoreHandle]: true };
+
+/** What the controller asks a renderer to show. */
+export type RenderRequest = {
+  /** The MHD document id (the identity the controller's settings follow). */
+  readonly documentId: string;
+  readonly document: MhdDocument;
+  /** The Render Score to render; the player's MIDI is generated from the rendered Score. */
+  readonly score: RenderScoreHandle;
+};
+
+/**
+ * Renders a Render Score (owner decision 1, ADR-0002 A30). The controller never renders itself;
+ * the Phase 1 renderer renders every track, and a later render controller can replace it without
+ * changing the controller's contract. Throwing or rejecting fails the load.
+ */
+export interface ScoreRenderer {
+  render(request: RenderRequest): void | Promise<void>;
+}
+
+/** The controller's load state; the transport state is the clock's (`clock.now().state`). */
+export type PlaybackLoadStatus = 'empty' | 'loading' | 'ready' | 'failed' | 'disposed';
+
+export type PlaybackLoadFailure =
+  /** `validateDocument` or the Render or Playback Score conversion failed; nothing changed. */
+  | 'invalid-document'
+  /** The renderer threw or rejected. */
+  | 'render-failed'
+  /** The Playback MIDI could not be built; the hook emptied the MIDI (fail closed). */
+  | 'playback-failed'
+  /** A later `load` replaced this one before it finished. */
+  | 'superseded'
+  /** The controller was disposed. */
+  | 'disposed';
+
+export type PlaybackLoadResult =
+  | { ok: true; documentId: string; diagnostics: Diagnostic[] }
+  | {
+      ok: false;
+      reason: PlaybackLoadFailure;
+      detail?: string;
+      diagnostics: Diagnostic[];
+      issues: ValidationIssue[];
+    };
+
+/** A session override of one track's mix; an absent field keeps its current value. */
+export type TrackMixChange = { mute?: boolean; solo?: boolean; volume?: number };
+
+export type TrackMixState = {
+  trackId: string;
+  /** Effective values: the session override, otherwise the document mix. */
+  mute: boolean;
+  solo: boolean;
+  /** 0–1. */
+  volume: number;
+  /** False for a track excluded from playback (no MIDI channel). */
+  playable: boolean;
+  /** MHD ids of every track on the same MIDI channels, this one included (P3, P4). */
+  channelSharers: string[];
+};
+
+export type TrackMixResult =
+  /** Applied to the channel; `affectedTrackIds` are all of its sharers (P3, P4). */
+  | { status: 'applied'; affectedTrackIds: string[] }
+  /** The track has no playback channel: kept as a session setting, no channel changed. */
+  | { status: 'excluded'; affectedTrackIds: [] }
+  /** No such track in the loaded document, or nothing is loaded or the controller is disposed. */
+  | { status: 'unknown'; affectedTrackIds: [] };
+
+/**
+ * Plays MHD documents through alphaTab (MUSIC_ENGINE.md §5). Settings follow the MHD document
+ * id: reloading the same id keeps the session mix overrides and the speed, another id resets
+ * them (owner decision 2, ADR-0002 A31).
+ */
+export interface PlaybackController {
+  /** Score position and transport state; stable across loads (a load is a seek to 0). */
+  readonly clock: PlaybackClock;
+  readonly status: PlaybackLoadStatus;
+  /** Playback policy diagnostics of the loaded document, mix conflicts included. */
+  readonly diagnostics: readonly Diagnostic[];
+  /** The session playback speed, 0.25–2. */
+  readonly speed: number;
+  load(document: MhdDocument): Promise<PlaybackLoadResult>;
+  /** Starts or resumes; false when not ready (loading, failed, empty) or the player refused. */
+  play(): boolean;
+  /** alphaTab moves the position back to the start of the current beat on pause. */
+  pause(): void;
+  stop(): void;
+  /** Seeks to a tick of the Render Score's time line; false when not ready or invalid. */
+  seek(tick: number): boolean;
+  /** Throws a RangeError outside 0.25–2. */
+  setSpeed(speed: number): void;
+  /** Session override for a track and every track sharing its channels (P3, P4). */
+  setTrackMix(trackId: string, change: TrackMixChange): TrackMixResult;
+  /** Removes the session overrides of a track and its channel sharers. */
+  clearTrackMix(trackId: string): TrackMixResult;
+  trackMix(trackId: string): TrackMixState | undefined;
+  /** Releases every listener; idempotent. Does not destroy the alphaTab API it was given. */
+  dispose(): void;
+}
