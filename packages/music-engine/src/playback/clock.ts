@@ -64,7 +64,7 @@ export type PositionOutcome =
   | 'held'
   /** Earlier page time than the last accepted position. */
   | 'rejectedOutOfOrder'
-  /** Not a seek, but behind the last accepted position (score time or tick). */
+  /** Not a seek, but earlier in score time than the last accepted position. */
   | 'rejectedStale'
   /** Identical to the last accepted position. */
   | 'rejectedDuplicate'
@@ -143,6 +143,9 @@ export class AudioAnchoredClock implements PlaybackClock {
    * re-anchored at its current value first, so the change causes no jump. Anything but a finite
    * positive number (or `null`) leaves the clock without a rate: the tick then holds. Returns
    * whether a rate is set.
+   *
+   * The caller owns the rate: after every speed change (a seek, which keeps the rate) and tempo
+   * change it supplies the new effective rate. The clock never clears or infers it.
    */
   setTickRate(ticksPerSecond: number | null): boolean {
     const t = this.time();
@@ -187,8 +190,10 @@ export class AudioAnchoredClock implements PlaybackClock {
       return 'rejectedDuplicate';
     }
     const scoreMs = currentTime * speed;
-    // Only a seek moves the audio position back; a later event behind the last one is stale.
-    if (last && !isSeek && (scoreMs < last.scoreMs || currentTick < last.currentTick)) {
+    // Only a seek moves the audio position back; a later event behind the last one is stale. Score
+    // time only: alphaTab derives the tick from the time, and its end-of-score clamp reports a tick
+    // one lower at the same time (endTick + 1 at exactly endTime, then endTick), which is not stale.
+    if (last && !isSeek && scoreMs < last.scoreMs) {
       return 'rejectedStale';
     }
     this.last = { currentTime, currentTick, isSeek, speed, t, scoreMs };

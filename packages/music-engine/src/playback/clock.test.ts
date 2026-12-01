@@ -408,15 +408,57 @@ describe('audio anchoring and corrections', () => {
 });
 
 describe('event ordering', () => {
-  it('a stale event cannot move the clock backwards, by score time or by tick', () => {
+  it('an event earlier in score time is stale and cannot move the clock backwards', () => {
     const c = setup();
     c.rate(0, 1000);
     c.transport(0, 'playing');
     c.pos(100, 100, { currentTick: 200 });
     const before = c.at(150);
     expect(c.pos(150, 90, { currentTick: 200 })).toBe('rejectedStale');
-    expect(c.pos(150, 120, { currentTick: 150 })).toBe('rejectedStale');
+    expect(c.pos(150, 99.9, { currentTick: 300 })).toBe('rejectedStale'); // a higher tick too
     expect(c.at(150)).toEqual(before);
+  });
+
+  it('staleness is judged by score time only: a lower tick is accepted', () => {
+    const later = setup();
+    later.rate(0, 1000);
+    later.transport(0, 'playing');
+    later.pos(100, 100, { currentTick: 200 });
+    expect(later.pos(110, 110, { currentTick: 150 })).toBe('slew'); // later score time
+    expect(later.at(110).tick).toBe(150);
+    const same = setup();
+    same.rate(0, 1000);
+    same.transport(0, 'playing');
+    same.pos(100, 100, { currentTick: 200 });
+    expect(same.pos(110, 100, { currentTick: 199 })).not.toMatch(/^rejected/); // same score time
+    expect(same.at(110).tick).toBe(199);
+  });
+
+  it('out-of-order and duplicate events are still rejected after the score-time rule', () => {
+    const c = setup();
+    c.transport(0, 'playing');
+    c.pos(100, 100, { currentTick: 200 });
+    expect(c.pos(90, 150, { currentTick: 300 })).toBe('rejectedOutOfOrder'); // earlier page time
+    expect(c.pos(100, 100, { currentTick: 200 })).toBe('rejectedDuplicate');
+  });
+
+  it("accepts alphaTab's end clamp: same time, tick endTick + 1 → endTick", () => {
+    // alphaTab 1.9.0: at exactly endTime the tick formula gives endTick + 1; past it the event is
+    // clamped to (endTime, endTick) (alphaTab.core.mjs _createPositionChangedEventArgs).
+    let time = 0;
+    const clock = new AudioAnchoredClock({ time: () => time });
+    clock.setScoreEnd({ ms: 4000.0000000000005, tick: 7680 });
+    clock.setTickRate(1920);
+    clock.setTransport('playing');
+    const at = (t: number, currentTime: number, currentTick: number) => {
+      time = t;
+      return clock.position({ currentTime, currentTick, isSeek: false, speed: 1 });
+    };
+    expect(at(100, 3990, 7661)).toBe('firstAnchor');
+    expect(at(110, 4000.0000000000005, 7681)).not.toMatch(/^rejected/);
+    expect(at(120, 4000.0000000000005, 7680)).not.toMatch(/^rejected/);
+    time = 130;
+    expect(clock.now()).toMatchObject({ ms: 4000.0000000000005, tick: 7680 });
   });
 
   it('a seek may move back; a duplicate seek is ignored', () => {

@@ -53,7 +53,7 @@ if (result.ok) {
 
 ## Playback clock: `AudioAnchoredClock` (internal)
 
-`src/playback/clock.ts` implements music-model's `PlaybackClock` contract (MUSIC_ENGINE.md §5.1, ADR-0004 Addendum 2). It is not exported from the package entry point and imports no alphaTab: the future `PlaybackController` feeds it from alphaTab's player events (`position`, `setTransport`) and supplies the effective tick rate (`setTickRate`, ticks per second at the current speed) and the score end (`setScoreEnd`). The time source is injected. Tests: `src/playback/clock.test.ts` (Node, a fake time source; no browser or audio).
+`src/playback/clock.ts` implements music-model's `PlaybackClock` contract (MUSIC_ENGINE.md §5.1, ADR-0004 Addendum 2). It is not exported from the package entry point and imports no alphaTab: the future `PlaybackController` feeds it from alphaTab's player events (`position`, `setTransport`) and supplies the effective tick rate (`setTickRate`, ticks per second at the current speed; the caller updates it after every speed or tempo change, the clock never clears or infers it) and the score end (`setScoreEnd`). The time source is injected. Tests: `src/playback/clock.test.ts` (Node, a fake time source; no browser or audio).
 
 ## alphaTab boundary
 
