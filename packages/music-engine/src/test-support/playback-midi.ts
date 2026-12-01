@@ -6,8 +6,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as alphaTab from '@coderline/alphatab';
 import type { MhdDocument } from '@musichub/music-model';
+import type { ControllerTarget } from '../playback/controller.js';
 import { rewriteMidiFile } from '../playback/hook.js';
 import type { PlaybackMidi } from '../playback/midi.js';
+import type { RenderTarget } from '../playback/renderer.js';
 import { toPlaybackScore } from '../playback/to-playback-score.js';
 import type { PlaybackBuild } from '../playback/types.js';
 import { toAlphaTab } from '../render/to-alphatab.js';
@@ -240,6 +242,10 @@ export function renderOffline(
     if (!chunk || chunk.length === 0) break;
   }
   synth.destroy();
+  return joinChunks(output);
+}
+
+function joinChunks(output: OfflineOutput): OfflineRender {
   const length = output.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
   const samples = new Float32Array(length);
   let offset = 0;
@@ -260,6 +266,8 @@ export type SteppedSynth = {
    * browser.
    */
   step: (played?: (ms: number) => void) => number;
+  /** Everything played so far. */
+  rendered: () => OfflineRender;
   destroy: () => void;
 };
 
@@ -286,6 +294,7 @@ export function steppedSynth(): SteppedSynth {
       output.samplesPlayed.trigger(frames);
       return ms;
     },
+    rendered: () => joinChunks(output),
     destroy: () => synth.destroy(),
   };
 }
@@ -297,4 +306,85 @@ export function energy(render: OfflineRender, from: number, to: number): number 
   let sum = 0;
   for (let i = start; i < end; i++) sum += (render.samples[i] ?? 0) ** 2;
   return sum;
+}
+
+/**
+ * A stand-in for `AlphaTabApi` in Node: alphaTab's own AlphaSynth (offline output, stepped by the
+ * test) as the player, and `renderScore` doing what `AlphaTabApiBase.renderScore` and
+ * `loadMidiForScore` do for playback in alphaTab 1.9.0, in the same order: generate the MIDI from
+ * the rendered Score, fire `midiLoad`, `player.loadMidiFile` (which stops the player and fires
+ * `midiLoaded` and `readyForPlayback`), then apply the Render Score's transposition pitches.
+ * alphaTab's own `readyForPlayback` volume handler is registered first, as in the API. Not
+ * emulated: drawing, the worker and audio-worklet messaging (events here are synchronous), the
+ * pause handler's seek to the beat start, and the tick shift (the tests use Scores without one).
+ */
+export type OfflineApi = {
+  api: ControllerTarget & RenderTarget;
+  synth: alphaTab.synth.AlphaSynth;
+  midiLoad: EmitterOfT<alphaTab.midi.MidiFile>;
+  step: SteppedSynth['step'];
+  rendered: SteppedSynth['rendered'];
+  /** Tick shift of every MIDI generated (the stand-in does not apply one). */
+  tickShifts: number[];
+  destroy: () => void;
+};
+
+export function offlineApi(): OfflineApi {
+  const stepped = steppedSynth();
+  const synth = stepped.synth;
+  const midiLoad = new EmitterOfT<alphaTab.midi.MidiFile>();
+  const tickShifts: number[] = [];
+  const api: ControllerTarget & RenderTarget & { score: alphaTab.model.Score | null } = {
+    score: null,
+    settings: quietSettings(),
+    player: synth,
+    midiLoad,
+    playerReady: synth.readyForPlayback,
+    midiLoaded: synth.midiLoaded,
+    playerStateChanged: synth.stateChanged,
+    playerPositionChanged: synth.positionChanged,
+    get isReadyForPlayback(): boolean {
+      return synth.isReadyForPlayback;
+    },
+    get tickPosition(): number {
+      return synth.tickPosition;
+    },
+    set tickPosition(value: number) {
+      synth.tickPosition = value;
+    },
+    get playbackSpeed(): number {
+      return synth.playbackSpeed;
+    },
+    set playbackSpeed(value: number) {
+      synth.playbackSpeed = value;
+    },
+    play: (): boolean => synth.play(),
+    pause: (): void => synth.pause(),
+    stop: (): void => synth.stop(),
+    renderScore(score: alphaTab.model.Score): void {
+      if (score === api.score) return;
+      api.score = score;
+      const midi = renderMidi(score, api.settings);
+      tickShifts.push(midi.tickShift);
+      midiLoad.trigger(midi.file);
+      synth.loadMidiFile(midi.file);
+      synth.applyTranspositionPitches(midi.transpositionPitches);
+    },
+  };
+  synth.readyForPlayback.on(() => {
+    for (const track of api.score?.tracks ?? []) {
+      const volume = track.playbackInfo.volume / 16;
+      synth.setChannelVolume(track.playbackInfo.primaryChannel, volume);
+      synth.setChannelVolume(track.playbackInfo.secondaryChannel, volume);
+    }
+  });
+  return {
+    api,
+    synth,
+    midiLoad,
+    step: stepped.step,
+    rendered: stepped.rendered,
+    tickShifts,
+    destroy: stepped.destroy,
+  };
 }

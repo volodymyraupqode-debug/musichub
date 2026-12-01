@@ -343,3 +343,23 @@ Internal `driveClock` in `src/playback/clock-driver.ts`; not exported. The clock
 | Real event stream: tempo change 120 → 60 bpm, speed change 1 → 2, end of the score; prediction before each event under one tick and exact in score ms within a tempo; no rejected event; alphaTab's MIDI division equals the MHD `PPQ` | alphaTab's AlphaSynth with its bundled soundfont on the offline output, stepped by the test (no audio output) | `playback/clock-driver.test.ts` |
 
 **Not verified:** the real `AlphaTabApi` and its worker or audio-worklet event timing, any browser (Chromium, WebKit, Safari, Firefox), sync points and backing tracks, one-time MIDI previews. There is no `PlaybackController`: nothing attaches the driver outside the tests.
+
+## PlaybackController (MUSIC_ENGINE.md §5; ADR-0002 A30–A32)
+
+Internal `createPlaybackController` in `src/playback/controller.ts` with `mix.ts` and `renderer.ts`; the contract types are exported. Evidence levels: **unit** = a fake alphaTab API (MIDI from alphaTab's real generator; the worker's `midiLoaded` and `readyForPlayback` delivered by the test), **offline synth** = alphaTab's AlphaSynth with its bundled soundfont on the offline output, behind `offlineApi`, which reproduces the API's MIDI load order (no audio output). **Browser** and **listening**: none.
+
+| Area | Unit | Offline synth |
+|---|---|---|
+| Renderer boundary: the injected renderer is called with the document id, the document and an opaque Render Score; synchronous and asynchronous renderers; a throw or rejection fails the load | `controller.test.ts` | the all-tracks renderer in every test |
+| Load lifecycle: `loading` until `midiLoaded` and ready; waits for `readyForPlayback`; invalid document changes nothing; superseded and disposed loads; MIDI of a Score without a build fails closed | `controller.test.ts` | fail closed: nothing plays, the clock stays at 0 |
+| Playback MIDI unchanged through the controller (sustain pedal, brush default, repeat order) | — | `controller-offline.test.ts`: note on/off identical to PR 4c's Playback MIDI |
+| Transport: play, pause, stop, seek, speed; refusals (not ready, failed, alphaTab `play()` false, invalid seek and speed) | `controller.test.ts` | play to the end, speed change continuous, stop reset to 0; pause holds, play resumes |
+| Clock: rate and speed from the event; a load is a seek to 0; events of an earlier MIDI and of the new load's stop refused; empty MIDI holds at 0; stable clock object | `controller.test.ts` | the clock follows the player |
+| Settings by document id: same id keeps overrides and speed, removed tracks lose theirs, another id resets; a failed load keeps them | `controller.test.ts` | same id stays muted, another id plays |
+| Channel reset and re-application after every MIDI load (reset before any new mute; pitches re-applied after the reset; the hook's microtask ends with the controller's settings) | `controller.test.ts` | switching documents leaves no channel muted |
+| Shared channels: last track wins for mute and solo with an `engine-policy` warning (percussion channel 9 and a shared melodic channel); volume last track wins without a diagnostic; a session change applies to every sharer; excluded track: no channel operation | `controller.test.ts` | — |
+| Mute, solo and volume in the synthesizer | — | `controller-offline.test.ts`: energy with one track muted, the other soloed and the other at volume 0 agree; both muted is silent |
+| Dispose: listeners removed (stable listener counts over repeated loads), idempotent, no rewrite and no clock movement afterwards | `controller.test.ts` | — |
+| The real `AlphaTabApi` type satisfies the controller and renderer targets; only `DIAGNOSTIC_CODES` and `importScore` are runtime exports | `controller.test.ts` (compile-time and runtime) | — |
+
+**Not verified:** the real `AlphaTabApi` at run time (drawing, worker and audio-worklet messaging and timing, its pause handler's seek to the beat start), any browser (Chromium, WebKit, Safari, Firefox), listening (A18: sustain pedal, mute and solo), loops, count-in, metronome, backing tracks, `exportAudio`, a Render Score with a tick shift through the controller, a renderer that never renders (the load waits until superseded or disposed).

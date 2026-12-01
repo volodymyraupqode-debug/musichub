@@ -60,15 +60,22 @@ export function eventTicksPerSecond(e: Pick<PlayerPosition, 'modifiedTempo'>): n
 
 /**
  * Attaches `clock` to alphaTab's player events. Attach before playback starts (like the
- * `midiLoad` hook): the driver only sees events that happen after it is attached.
+ * `midiLoad` hook): the driver only sees events that happen after it is attached. `accept`, when
+ * given, is asked before each event; an event it refuses does not reach the clock (the
+ * PlaybackController refuses events of an earlier MIDI load).
  */
-export function driveClock(api: ClockDriverTarget, clock: AudioAnchoredClock): ClockDriver {
+export function driveClock(
+  api: ClockDriverTarget,
+  clock: AudioAnchoredClock,
+  options: { accept?: () => boolean } = {},
+): ClockDriver {
+  const accept = options.accept ?? (() => true);
   const outcomes = new Map<PositionOutcome, number>();
   let attached = true;
   let rate: number | null | undefined;
 
   const offLoaded = api.midiLoaded.on((e) => {
-    if (!attached) return;
+    if (!attached || !accept()) return;
     const speed = eventSpeed(e);
     const valid =
       speed !== undefined &&
@@ -79,13 +86,13 @@ export function driveClock(api: ClockDriverTarget, clock: AudioAnchoredClock): C
     clock.setScoreEnd(valid ? { ms: e.endTime * speed, tick: e.endTick } : null);
   });
   const offState = api.playerStateChanged.on((e) => {
-    if (!attached) return;
+    if (!attached || !accept()) return;
     clock.setTransport(
       e.state === synth.PlayerState.Playing ? 'playing' : e.stopped ? 'stopped' : 'paused',
     );
   });
   const offPosition = api.playerPositionChanged.on((e) => {
-    if (!attached) return;
+    if (!attached || !accept()) return;
     const next = eventTicksPerSecond(e);
     if (next !== rate) {
       clock.setTickRate(next);

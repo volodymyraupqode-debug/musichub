@@ -9,6 +9,10 @@
 // - Fail closed (A8.3): without a Playback Score for the rendered Score, or when its MIDI cannot
 //   be built on the Render time axis, the MIDI is emptied and a failure is recorded. The Render
 //   Score's MIDI never plays, and the hook never throws into alphaTab's MIDI load.
+// - `applyChannelState()` re-applies the current Playback Score's transposition pitches and channel
+//   volumes on demand (alphaTab's `resetChannelStates` clears the pitches), and
+//   `afterChannelState` runs after each time the hook applies them itself (the PlaybackController
+//   applies its mute, solo and volume settings there).
 // - Channel state (A8.5): alphaTab applies the Render Score's transposition pitches after
 //   `midiLoad` and the Render tracks' channel volumes on `readyForPlayback`; the hook re-applies
 //   the Playback Score's in a microtask after the load and on `playerReady`. Nothing runs after
@@ -108,12 +112,21 @@ export function channelSharers(build: PlaybackBuild, mhdTrackId: string): string
  * Installs the hook. `playbackFor` returns the Playback build of the rendered Score (the caller
  * keeps that association; a build is valid for its own Render Score only).
  */
+export type PlaybackHook = {
+  state: HookState;
+  /** Re-applies the current Playback Score's transposition pitches and channel volumes. */
+  applyChannelState: () => void;
+  detach: () => void;
+};
+
 export function attachPlaybackScore(
   api: HookTarget,
   playbackFor: (render: alphaTab.model.Score) => PlaybackBuild | undefined,
-): { state: HookState; detach: () => void } {
+  options: { afterChannelState?: () => void } = {},
+): PlaybackHook {
   const state: HookState = { midiLoads: 0, rewritten: 0, failures: [] };
   let current: PlaybackBuild | undefined;
+  let pitches: Map<number, number> | undefined;
   let attached = true;
   const applyVolumes = () => {
     const player = api.player;
@@ -122,12 +135,21 @@ export function attachPlaybackScore(
       player.setChannelVolume(channel, volume);
     }
   };
+  const applyChannelState = () => {
+    if (!attached || !current) return;
+    if (pitches) api.player?.applyTranspositionPitches(pitches);
+    applyVolumes();
+  };
+  const afterChannelState = () => {
+    if (attached && current) options.afterChannelState?.();
+  };
   const offLoad = api.midiLoad.on((file) => {
     state.midiLoads++;
     const failClosed = (reason: string) => {
       state.failures.push(reason);
       file.tracks.splice(0, file.tracks.length);
       current = undefined;
+      pitches = undefined;
     };
     let build: PlaybackBuild | undefined;
     let result: PlaybackMidi;
@@ -148,17 +170,23 @@ export function attachPlaybackScore(
     }
     state.rewritten++;
     current = build;
+    pitches = result.transpositionPitches;
     // A microtask: after the synchronous rest of alphaTab's `loadMidiForScore`, which applies the
     // Render Score's transposition pitches. (Plain ES: the library is built without DOM types.)
     void Promise.resolve().then(() => {
       if (!attached) return;
       api.player?.applyTranspositionPitches(result.transpositionPitches);
       applyVolumes();
+      afterChannelState();
     });
   });
-  const offReady = api.playerReady.on(applyVolumes);
+  const offReady = api.playerReady.on(() => {
+    applyVolumes();
+    afterChannelState();
+  });
   return {
     state,
+    applyChannelState,
     detach: () => {
       attached = false;
       offLoad();
