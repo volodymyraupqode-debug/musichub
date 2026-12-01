@@ -43,7 +43,7 @@ if (result.ok) {
 
 - Not a Playback Score: tracks keep alphaTab's default MIDI channels 0/0 as placeholders; no channel allocation, implicit repeat start or `midiLoad` hook (PR 4c).
 - Coverage and evidence per MHD field: [COVERAGE.md](COVERAGE.md) (*Render Score*). Goldens: `fixtures/render/expected` (complete serialized alphaTab model without generated ids, diagnostics, issues). Regenerate deliberately with `UPDATE_GOLDEN=1 pnpm vitest run src/render/fixtures.test.ts`, run Prettier on the folder and review the diff.
-- The headless SVG render test is Node evidence only, not browser verification. The Strategy B regression oracle (A1) is a separate test-only PR.
+- The headless SVG render test is Node evidence only, not browser verification. The Strategy B regression oracle (A1; test support in `src/test-support/strategy-b`, tests in `src/render/strategy-b.test.ts`) compares the Render Score with alphaTab's own alphaTex import of independently generated alphaTex on the complete serialized model; scope, gaps and the open discrepancy D1: [COVERAGE.md](COVERAGE.md) (*Strategy B oracle*).
 
 ## alphaTab boundary
 
