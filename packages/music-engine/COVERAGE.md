@@ -177,7 +177,7 @@ Losses without notation meaning are reported **once per document** with every af
 | time and key signatures (changes only) | values on every master bar | mapped | — |
 | `tempoChanges` | tempo automations (quarter notes per minute, ratio position) | mapped | — |
 | `tripletFeel` (carried until changed) | per master bar | mapped | — |
-| `repeatStart`, `repeatEnd.count` | `isRepeatStart`, `repeatCount` | mapped; no implicit start (A10 is PR 4c) | — |
+| `repeatStart`, `repeatEnd.count` | `isRepeatStart`, `repeatCount` | mapped; no implicit start (A10 deferred, ADR-0002 A29) | — |
 | `alternateEndings` 1–8 | 32-bit mask | mapped | — |
 | `alternateEndings` 9–32 | mask bits kept | render-limited: alphaTab 1.9.0 draws numbers 1–8 only (`MaxAlternateEndings`; headless SVG checked) | `render-limited`/warning per bar |
 | `alternateEndings` 33–99 | — (alphaTab reads the field as a 32-bit mask everywhere; the MIDI repeat logic would wrap pass 33 onto ending 1) | fails closed: no Score, never dropped, truncated or wrapped | `unsupported`/error per bar (master-bar id, `location.bar`) |

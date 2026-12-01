@@ -1,6 +1,7 @@
 /**
  * @musichub/music-model — MusicHub Document (MHD) v1 model: Zod schemas, types, ids,
- * validation and JSON Schema (MUSIC_ENGINE.md §3, README.md). Pure TypeScript, no DOM.
+ * validation, JSON Schema and shared runtime contracts (MUSIC_ENGINE.md §3, README.md). Pure
+ * TypeScript, no DOM.
  */
 export { MHD_FORMAT, MHD_SCHEMA_VERSION, PPQ } from './constants.js';
 export {
@@ -69,6 +70,12 @@ export {
   type Track,
   type Voice,
 } from './schema/document.js';
+export type {
+  PlaybackClock,
+  PlaybackClockReading,
+  PlaybackClockState,
+  Unsubscribe,
+} from './contracts/playback-clock.js';
 export { DEFAULT_DYNAMIC, effectiveDynamics, type Dynamic } from './derive/dynamics.js';
 export {
   concertKeyAt,
