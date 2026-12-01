@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.25:** §3.6 `PlaybackClock` contract implemented in `music-model` (adds `state`, with `waiting`); §5.1 *Implementation*: the internal `AudioAnchoredClock` in `music-engine` (ADR-0004 Addendum 2) with tick interpolation by a caller-supplied effective rate (owner decision Option B, ADR-0004 Addendum 3). Local, not merged; Node evidence only.
+>
 > **Changelog v0.2.24:** PR 4c merged (PR #35, merge commit `4aa0572`): §4.1c status updated. Evidence and limits unchanged (Node only; the owner's listening check A18 and a browser run are outstanding; A10 deferred, A29).
 >
 > **Changelog v0.2.23:** §4.1c Playback Score contract implemented locally in Phase 1 PR 4c (internal `toPlaybackScore` and `midiLoad` hook module; ADR-0002 A28): channel plan and exclusion, Playback brush default, sustain pedal per whole keyboard track by note-off extension (owner clarification 2026-12-01), A10 deferred with a repeat-order warning (A29). Evidence: Node tests and alphaTab's offline synthesizer; no browser, no listening check. Not merged.
@@ -366,12 +368,16 @@ Further checks: a `drums` track has `percussion: true`; a brush is not longer th
 Interfaces only, so consumers do not depend on alphaTab or Web MIDI:
 
 ```ts
-interface PlaybackClock { now(): { tick: number; ms: number; playing: boolean; speed: number }; onSeek(cb: (ms: number) => void): Unsubscribe }
+type Unsubscribe = () => void;
+type PlaybackClockState = 'stopped' | 'waiting' | 'playing' | 'paused';
+interface PlaybackClock { now(): { tick: number; ms: number; playing: boolean; speed: number; state: PlaybackClockState }; onSeek(cb: (ms: number) => void): Unsubscribe }
 interface LiveNoteSource { onNoteOn(cb: (pitch: number, velocity: number, timeStamp: number) => void): Unsubscribe;
                            onNoteOff(cb: (pitch: number, timeStamp: number) => void): Unsubscribe;
                            onSustain(cb: (down: boolean, timeStamp: number) => void): Unsubscribe }
 // timeStamp: DOMHighResTimeStamp (same time base as performance.now()); Web MIDI MIDIMessageEvent.timeStamp uses it.
 ```
+
+`PlaybackClock` is implemented in `music-model/src/contracts/playback-clock.ts` and exported from the package entry point (Phase 1, local, not merged; §5.1 *Implementation*). `ms` is score time (audio position × speed); `tick` is the player's tick position, tracked separately; `state` adds `waiting` (playing, no audio position yet: the reading holds) to the transport states; `playing` is true while waiting or playing. `LiveNoteSource` is not implemented (Phase 2).
 
 ⚠️ Our playback-order expansion must match alphaTab's MIDI generation exactly, otherwise visuals and audio diverge (risk R6). Mitigation: golden tests compare our note events against `MidiFileGenerator` output for fixture files (note-on count, pitch, tick).
 
@@ -551,6 +557,15 @@ interface PlaybackController {
 - The event frequency and jitter of `playerPositionChanged` are undocumented → spike S6 (PIANO_VISUALIZER §5).
 - *S6 finding (alphaTab 1.9.0, [report](docs/spikes/s6-audio-clock-accuracy.md) §7.3):* `currentTime` is elapsed playback time and does not include `playbackSpeed`; `currentTick` does. Provisional recommendation (S6 report §9.2, not a decision): take the score-time anchor from `currentTick` (or `currentTime × speed` from the playback start), not from `currentTime` directly; to be confirmed in Phase 1. S6 measured alphaTab event timing against the browser's audio-frame clock only, not the audio output (no loopback); the rest of this section is unchanged and the S6 criterion in §10 is not verified. *Superseded on 2026-11-25 by the accepted policy below (ADR-0004 Addendum 2): score time is anchored on `currentTime × playbackSpeed` (continuous across speed changes, because alphaTab rescales `currentTime` and emits a seek); `currentTick` is tracked separately.*
 - Consumers: cursor overlay, Piano Visualizer, Piano Roll playhead, practice-core.
+
+**Implementation (Phase 1, local, not merged; ADR-0004 Addendum 2 and Addendum 3).** `AudioAnchoredClock` in `packages/music-engine/src/playback/clock.ts` implements the contract of §3.6. It is internal (not exported from the package entry point), imports no alphaTab and reads time only from an injected time source; there is no `PlaybackController` yet, so nothing feeds it from a real player.
+
+- **Inputs** (from the future controller): `position({ currentTime, currentTick, isSeek, speed })` for each `playerPositionChanged`, `setTransport('playing' | 'paused' | 'stopped')` for `playerStateChanged`, `setTickRate(ticksPerSecond | null)` and `setScoreEnd({ ms, tick } | null)`. `positionUpdateIntervalMs('webkit' | 'other')` returns 0 or 10; detecting the engine is the caller's job.
+- **Score time** follows the accepted policy below: anchor `currentTime × speed`; interpolation at the speed; a correction under 30 ms (playback time) slewed at 10 % of elapsed playback time, 30 ms or more snapped; holding after play, resume or a seek until the first position, which is applied directly; clamped at the score end.
+- **Tick (owner decision 2026-12-02, Option B, ADR-0004 Addendum 3).** The tick anchor is the event's `currentTick`, never derived from time. Between positions, while playing, it advances by an **effective tick rate supplied by the caller** in score ticks per second of page time at the current playback speed (the caller works it out from the tempo map and the speed; the clock never multiplies it by the speed). Without a valid rate (none, `null`, or anything but a finite positive number) the tick holds at its anchor: the clock never guesses a tempo. Every accepted position resets the tick origin to its `currentTick` (the tick is not slewed); a rate change re-anchors at the current tick first, so it causes no jump. The rate is kept across seeks, loops and speed changes until the caller changes it: after a speed change (a seek) or across a tempo change the caller supplies the new effective rate. The tick is clamped at the score end's tick.
+- **Events.** Positions are rejected when invalid (non-finite values, speed ≤ 0), when their page time is earlier than the last accepted position's (out of order), when they are not a seek but lie behind the last accepted position in score time or tick (stale: only a seek moves the position back), and when all four fields equal the last accepted position (duplicate). A rejected position changes nothing.
+- **`onSeek`** fires with the new `ms` for an explicit seek (including a loop restart, a speed change and alphaTab's pause and stop resets) and for a snapped correction; not for a slewed correction or the first position after waiting.
+- **Evidence and its limits.** `clock.test.ts` (Node, a fake time source): the 17 S6 lifecycle scenarios with the spike's inputs and values (the spike's research "plain snap" scenario checked under the accepted policy, its tick scenario under Option B), exact interpolation arithmetic, the rate rules above, the thresholds at and around 30 ms in playback time, event ordering, the contract. It tests the clock's rules only: no browser, no real `AlphaTabApi`, no audio output. Real Safari, Firefox, Chromium behaviour, physical audio timing, output latency and calibration (Phase 2) are **not verified**, nor whether the caller's tick rate matches alphaTab's tick timeline.
 
 **Accepted S6 clock policy (owner decision 2026-11-25, ADR-0004 Addendum 2).** This is the behaviour Phase 1 implements in `music-engine` and verifies there. The S6 research model (`spikes/s6-audio-clock/src/clock.ts`) is not production code.
 
