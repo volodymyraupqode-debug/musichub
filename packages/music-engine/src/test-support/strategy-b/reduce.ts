@@ -11,6 +11,9 @@ export function reduceToGaps(doc: MhdDocument, gaps: readonly OracleGap[]): MhdD
   const notes = new Set(
     gaps.filter((gap) => gap.kind === 'percussion-custom').flatMap((gap) => gap.mhdIds),
   );
+  const harmonics = new Set(
+    gaps.filter((gap) => gap.kind === 'harmonic').flatMap((gap) => gap.mhdIds),
+  );
   const bars = new Set(gaps.filter((gap) => gap.kind === 'ending').flatMap((gap) => gap.mhdIds));
   for (const masterBar of copy.masterBars) {
     if (!bars.has(masterBar.id) || !masterBar.alternateEndings) continue;
@@ -23,6 +26,12 @@ export function reduceToGaps(doc: MhdDocument, gaps: readonly OracleGap[]): MhdD
       for (const bar of staff.bars) {
         for (const voice of bar.voices) {
           for (const beat of voice.beats) {
+            for (const note of beat.notes) {
+              // A natural harmonic whose own fret alphaTex cannot write keeps the harmonic at the
+              // note's fret (owner decision D1).
+              if (harmonics.has(note.id) && note.effects?.harmonic)
+                delete note.effects.harmonic.fret;
+            }
             if (!beat.notes.some((note) => notes.has(note.id))) continue;
             beat.notes = beat.notes.filter((note) => !notes.has(note.id));
             if (beat.notes.length === 0) beat.rest = true;

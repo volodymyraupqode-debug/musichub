@@ -26,7 +26,7 @@ import type {
 /** A feature this oracle cannot express in alphaTex, so the comparison cannot check it. */
 export type OracleGap = {
   /** Which A-vs-B difference this gap explains (see `compare.ts`). */
-  kind: 'slur' | 'percussion-custom' | 'ending';
+  kind: 'slur' | 'percussion-custom' | 'ending' | 'harmonic';
   mhdIds: string[];
   detail: string;
 };
@@ -669,7 +669,21 @@ function noteTex(note: Note, barIndex: number, context: StaffContext, gaps: Orac
     if (effects.harmonic) {
       const tag = HARMONIC_TEX[effects.harmonic.type];
       const fret = effects.harmonic.fret;
-      props.push(fret !== undefined && tag !== 'nh' ? `${tag} ${num(harmonicNode(fret))}` : tag);
+      if (tag !== 'nh') {
+        props.push(fret !== undefined ? `${tag} ${num(harmonicNode(fret))}` : tag);
+      } else if (fret !== undefined && fret !== note.fret) {
+        // alphaTex `nh` takes no value: alphaTab sets the node from the note's fret.
+        gaps.push({
+          kind: 'harmonic',
+          mhdIds: [note.id],
+          detail: `alphaTex nh has no value; harmonic fret ${fret} differs from the note fret ${String(note.fret)}`,
+        });
+      } else if (note.fret !== undefined) {
+        // Owner decision D1: a natural harmonic without its own fret is at the note's fret; `nh`
+        // lets alphaTab's importer derive the value from that fret. Without any fret no natural
+        // harmonic is written (D1: no value is invented).
+        props.push('nh');
+      }
     }
     if (effects.vibrato) props.push(effects.vibrato === 'wide' ? 'vw' : 'v');
     // alphaTex `tr (fret speed)` is relative to the note's string, so it needs string and fret.

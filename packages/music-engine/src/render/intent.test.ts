@@ -2,6 +2,7 @@
 // expected alphaTab values are worked out by hand in the comments, not with the A22 functions the
 // adapter uses.
 import type * as alphaTab from '@coderline/alphatab';
+import type { Note } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import {
@@ -19,6 +20,7 @@ import { RENDER_INPUTS } from '../test-support/render-inputs.js';
 import { renderHeadless } from '../test-support/render-svg.js';
 import { fromAlphaTab } from '../import/from-alphatab.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
+import { createBuilder } from '../test-support/mhd-builder.js';
 import { endingsMask } from './master-bars.js';
 import { toAlphaTab } from './to-alphatab.js';
 
@@ -485,5 +487,127 @@ describe.each(RENDER_INPUTS)('Render Score boundary: $name', ({ load }) => {
     expect(score.masterBars.map((m) => m.isRepeatStart)).toEqual(
       doc.masterBars.map((m) => m.repeatStart === true),
     );
+  });
+});
+
+describe('natural harmonics without a harmonic fret (owner decision D1)', () => {
+  /** alphaTab `HarmonicType`: None 0, Natural 1, Artificial 2. */
+  const HARMONIC = { None: 0, Natural: 1, Artificial: 2 };
+  const b = createBuilder('HA');
+  const guitar = (notes: Note[]) =>
+    b.document(
+      [b.firstBar()],
+      [
+        b.track(
+          'Guitar',
+          [
+            b.staff([b.bar([notes.map((note) => b.beat([note]))])], {
+              display: { standard: true, tab: true, slash: false, numbered: false },
+              stringed: { tuning: [64, 59, 55, 50, 45, 40], capo: 0, fretCount: 24 },
+            }),
+          ],
+          { instrument: { family: 'guitar', midiProgram: 24, percussion: false } },
+        ),
+      ],
+    );
+
+  it('an explicit harmonic fret wins over the note fret (2 → alphaTab node 2.4)', () => {
+    const doc = guitar([
+      b.note({ string: 1, fret: 12, effects: { harmonic: { type: 'natural', fret: 7 } } }),
+      b.note({ string: 1, fret: 5, effects: { harmonic: { type: 'natural', fret: 2 } } }),
+      b.note({ string: 1, fret: 0 }),
+      b.note({ string: 1, fret: 0 }),
+    ]);
+    const notes = notesOf(convert(doc).score.tracks[0]?.staves[0]?.bars[0]);
+    expect(notes.slice(0, 2).map((n) => [n.harmonicType, n.harmonicValue])).toEqual([
+      [HARMONIC.Natural, 7],
+      [HARMONIC.Natural, 2.4],
+    ]);
+  });
+
+  it('without a harmonic fret the note fret is used: the harmonic sounds above the open string', () => {
+    const doc = guitar([
+      b.note({ string: 1, fret: 5, effects: { harmonic: { type: 'natural' } } }),
+      b.note({ string: 2, fret: 7, effects: { harmonic: { type: 'natural' } } }),
+      b.note({ string: 1, fret: 0 }),
+      b.note({ string: 1, fret: 0 }),
+    ]);
+    const result = convert(doc);
+    const [five, seven] = notesOf(result.score.tracks[0]?.staves[0]?.bars[0]);
+    // The 5th-fret node of open E4 (64) sounds two octaves (24) above the open string: 88.
+    expect([five?.harmonicType, five?.harmonicValue, five?.realValue]).toEqual([
+      HARMONIC.Natural,
+      5,
+      88,
+    ]);
+    // The 7th-fret node of open B3 (59) sounds an octave and a fifth (19) above it: 78.
+    expect([seven?.harmonicType, seven?.harmonicValue, seven?.realValue]).toEqual([
+      HARMONIC.Natural,
+      7,
+      78,
+    ]);
+    expect(features(result.diagnostics)).not.toContain('note.effects.harmonic');
+  });
+
+  it('the fallback is for natural harmonics only: an artificial harmonic without a fret keeps value 0', () => {
+    const doc = guitar([
+      b.note({ string: 1, fret: 5, effects: { harmonic: { type: 'artificial' } } }),
+      b.note({ string: 1, fret: 5, effects: { harmonic: { type: 'pinch' } } }),
+      b.note({ string: 1, fret: 0 }),
+      b.note({ string: 1, fret: 0 }),
+    ]);
+    const [artificial, pinch] = notesOf(convert(doc).score.tracks[0]?.staves[0]?.bars[0]);
+    expect([artificial?.harmonicType, artificial?.harmonicValue]).toEqual([HARMONIC.Artificial, 0]);
+    expect(pinch?.harmonicValue).toBe(0);
+  });
+
+  it('neither a harmonic fret nor a note fret: no value is invented, the harmonic is reported', () => {
+    const piano = b.document(
+      [b.firstBar()],
+      [
+        b.track('Piano', [
+          b.staff([
+            b.bar([
+              [
+                b.beat([b.note({ pitch: 60, effects: { harmonic: { type: 'natural' } } })], {
+                  duration: b.duration(1),
+                }),
+              ],
+            ]),
+          ]),
+        ]),
+      ],
+    );
+    const result = convert(piano);
+    const note = notesOf(result.score.tracks[0]?.staves[0]?.bars[0])[0];
+    const id = piano.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0]?.notes[0]?.id;
+    expect([note?.harmonicType, note?.harmonicValue, note?.realValue]).toEqual([
+      HARMONIC.None,
+      0,
+      60,
+    ]);
+    expect(result.diagnostics.filter((d) => d.feature === 'note.effects.harmonic')).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'all',
+        feature: 'note.effects.harmonic',
+        mhdIds: [id],
+        location: { track: 0, staff: 0, bar: 0, voice: 0, beat: 0, note: 0 },
+        detail:
+          'A natural harmonic needs a harmonic fret or a note fret; this note has neither, so the harmonic is not in the Render Score',
+      },
+    ]);
+  });
+
+  it('regression GA0000000307 (guitar-basic): drawn at the harmonic an octave above the fretted pitch', () => {
+    const input = RENDER_INPUTS.find((candidate) => candidate.name === 'mhd-guitar-basic');
+    if (!input) throw new Error('input missing');
+    const result = convert(input.load());
+    const note = result.idMap.get<alphaTab.model.Note>('GA0000000307');
+    // String 1 (E4, 64) + capo + fret 12; the 12th-fret node adds an octave: real 78, written an
+    // octave up for guitar: display 90 (was 66 / 78 before D1).
+    expect([note?.fret, note?.harmonicValue, note?.harmonicPitch]).toEqual([12, 12, 12]);
+    expect([note?.realValue, note?.displayValue]).toEqual([78, 90]);
   });
 });

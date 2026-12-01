@@ -227,7 +227,9 @@ function curve(points: readonly BendPoint[]): BendPoint[] {
  * adapter's instrument default); alphaTab fills an absent short name from the name; dynamics
  * compare as effective dynamics (A23: marks equal to the carried state are lossless); trailing
  * empty voices are alphaTab placeholders the importer drops; bends and whammy bars compare as
- * curves; ids are excluded; slur endpoints compare by note position and slurs as a set.
+ * curves; ids are excluded; slur endpoints compare by note position and slurs as a set; a natural
+ * harmonic without `harmonic.fret` is at the note's fret (owner decision D1), which the importer
+ * writes explicitly.
  */
 function normalise(doc: MhdDocument, reference: MhdDocument): unknown {
   const copy = structuredClone(doc);
@@ -259,6 +261,14 @@ function normalise(doc: MhdDocument, reference: MhdDocument): unknown {
             for (const note of beat.notes) {
               if (note.effects?.bend)
                 note.effects.bend = curve(note.effects.bend) as typeof note.effects.bend;
+              const harmonic = note.effects?.harmonic;
+              if (
+                harmonic?.type === 'natural' &&
+                harmonic.fret === undefined &&
+                note.fret !== undefined
+              ) {
+                harmonic.fret = note.fret;
+              }
               if (note.effects?.fingering && Object.keys(note.effects.fingering).length === 0) {
                 delete note.effects.fingering;
               }

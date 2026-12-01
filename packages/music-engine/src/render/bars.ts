@@ -420,9 +420,24 @@ function buildNoteEffects(
     note.accentuated = ACCENT_TENUTO as alphaTab.model.AccentuationType;
   }
   if (effects.harmonic) {
-    note.harmonicType = lookup(HARMONIC, effects.harmonic.type) as alphaTab.model.HarmonicType;
-    const fret = effects.harmonic.fret;
-    if (fret !== undefined) note.harmonicValue = HARMONIC_VALUES.get(fret) ?? fret;
+    // Owner decision D1 (2026-12-01): a natural harmonic without `harmonic.fret` is at the note's
+    // fret. An explicit `harmonic.fret` always wins; the fallback is for natural harmonics only.
+    const natural = effects.harmonic.type === 'natural';
+    const fret = effects.harmonic.fret ?? (natural ? mhd.fret : undefined);
+    if (natural && fret === undefined) {
+      // No value is invented: without a fret the harmonic is not in the Render Score.
+      context.unsupported({
+        feature: 'note.effects.harmonic',
+        aspect: 'all',
+        mhdIds: ids,
+        location,
+        detail:
+          'A natural harmonic needs a harmonic fret or a note fret; this note has neither, so the harmonic is not in the Render Score',
+      });
+    } else {
+      note.harmonicType = lookup(HARMONIC, effects.harmonic.type) as alphaTab.model.HarmonicType;
+      if (fret !== undefined) note.harmonicValue = HARMONIC_VALUES.get(fret) ?? fret;
+    }
   }
   if (effects.vibrato)
     note.vibrato = lookup(VIBRATO, effects.vibrato) as alphaTab.model.VibratoType;
