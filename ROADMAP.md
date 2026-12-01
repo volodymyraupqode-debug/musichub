@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. The order follows the required strategy: **web first → music engine before advanced editing → editor before community → mobile after web → AI after initial release.** Durations are rough estimates for a small team (1–2 developers + AI agents). They will be re-estimated after Phase 0. Sprints are 2 weeks.
 >
+> **Changelog v0.2.46:** PR 4b review correction (local, not merged): a document with an alternate ending above 32 fails closed in `toAlphaTab` (no Render Score, error diagnostic per bar); endings 1–32 unchanged (ADR-0002 A27, MUSIC_ENGINE.md §4.1b). No exit criterion or other decision changed.
+>
 > **Changelog v0.2.45:** Phase 1 status: PR 4b (internal `toAlphaTab` Render Score adapter, ADR-0002 A27, MUSIC_ENGINE.md §4.1b) implemented locally, not merged. No Playback Score, channel allocation, implicit repeat start or `midiLoad` hook (PR 4c); Strategy B oracle still outstanding (A1 not complete). MHD v1 not declared stable. No exit criterion or other decision changed.
 >
 > **Changelog v0.2.44:** Phase 1 status: PR 4a merged (PR #31). PR 4b (internal `toAlphaTab` Render Score adapter) authorised with owner decisions ADR-0002 Amendment 13 (A27): Render Score in PR 4b, Playback Score and playback requirements in PR 4c; Strategy B oracle deferred to a separate test-only PR (A1 not complete until it exists); endings 9–32 `render-limited` if not displayable, 33+ reported as unsupported for rendering, never truncated. MHD v1 not declared stable. No exit criterion or other decision changed.

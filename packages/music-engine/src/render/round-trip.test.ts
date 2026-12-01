@@ -16,7 +16,6 @@ import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import { fromAlphaTab } from '../import/from-alphatab.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
-import { endingsDocument } from '../test-support/render-synthetic.js';
 import { defaultClef } from './bars.js';
 import { toAlphaTab } from './to-alphatab.js';
 
@@ -60,6 +59,7 @@ const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
   'synthetic-ottava': ['staff.stringed.fretCount', 'track.color'],
   'synthetic-percussion': ['note.drumTechnique', 'note.pitch', 'track.color'],
   'synthetic-endings-10': ['track.color'],
+  'synthetic-endings-32': ['track.color'],
   'synthetic-slurs': ['track.color', 'track.slurs'],
   'synthetic-articulations': [
     'note.effects.fingering.left',
@@ -285,9 +285,8 @@ function normalise(doc: MhdDocument, reference: MhdDocument): unknown {
   return strip(copy);
 }
 
-const ROUND_TRIP_INPUTS = RENDER_INPUTS.filter(
-  ({ name, kind }) => kind !== 'synthetic' || name !== 'synthetic-endings-34',
-);
+/** Every golden input round-trips (endings above 32 are rejected before conversion, A27). */
+const ROUND_TRIP_INPUTS = RENDER_INPUTS;
 
 describe.each(ROUND_TRIP_INPUTS)(
   'round trip through fromAlphaTab: $name',
@@ -321,18 +320,3 @@ describe.each(ROUND_TRIP_INPUTS)(
     });
   },
 );
-
-describe('round trip of endings above 32', () => {
-  it('cannot reimport a valid document: endings 33+ are not in the Render Score, never wrapped', () => {
-    const rendered = toAlphaTab(endingsDocument(34));
-    if (!rendered.ok) throw new Error('conversion failed');
-    const back = fromAlphaTab(rendered.score, {
-      documentId: DOCUMENT_ID,
-      generateId: sequentialIds('RT'),
-    });
-    // The importer sees a repeat of 34 passes with endings 1–32 only: invalid, so it fails (K6).
-    expect(back.ok).toBe(false);
-    expect(rendered.score.masterBars[1]?.alternateEndings).toBe(-1); // bits 1–32
-    expect(rendered.score.masterBars[2]?.alternateEndings).toBe(0); // ending 34 only
-  });
-});

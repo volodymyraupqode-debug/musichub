@@ -17,6 +17,8 @@ import {
 } from '../test-support/render-synthetic.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
 import { renderHeadless } from '../test-support/render-svg.js';
+import { fromAlphaTab } from '../import/from-alphatab.js';
+import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { endingsMask } from './master-bars.js';
 import { toAlphaTab } from './to-alphatab.js';
 
@@ -265,18 +267,80 @@ describe('alternate endings (A27)', () => {
     expect(svg).not.toContain('10. ');
   });
 
-  it('reports endings 33+ as unsupported for rendering and never puts them into the mask', () => {
-    const { score, diagnostics } = convert(endingsDocument(34));
-    expect(score.masterBars.map((m) => m.alternateEndings)).toEqual([0, -1, 0, 0]);
-    expect(
-      diagnostics
-        .filter((d) => d.feature === 'masterBar.alternateEndings')
-        .map((d) => [d.code, d.location]),
-    ).toEqual([
-      ['render-limited', { bar: 1 }],
-      ['unsupported', { bar: 1 }],
-      ['unsupported', { bar: 2 }],
+  it('endings 1–8: kept and numbered, no diagnostic', () => {
+    const { score, diagnostics } = convert(endingsDocument(8));
+    expect(score.masterBars.map((m) => m.alternateEndings)).toEqual([0, 127, 128, 0]);
+    expect(diagnostics.filter((d) => d.feature === 'masterBar.alternateEndings')).toEqual([]);
+  });
+
+  it('ending 32: kept in bit 32 (never wrapped), render-limited, and read back by the importer', () => {
+    const doc = endingsDocument(32);
+    const result = convert(doc);
+    // Bar 1 holds endings 1–31 (bits 0–30), bar 2 ending 32 (bit 31, alphaTab's int32 form).
+    expect(result.score.masterBars.map((m) => m.alternateEndings)).toEqual([
+      0, 2147483647, -2147483648, 0,
     ]);
+    expect(
+      result.diagnostics
+        .filter((d) => d.feature === 'masterBar.alternateEndings')
+        .map((d) => [d.code, d.severity, d.location, d.mhdIds]),
+    ).toEqual([
+      ['render-limited', 'warning', { bar: 1 }, [doc.masterBars[1]?.id]],
+      ['render-limited', 'warning', { bar: 2 }, [doc.masterBars[2]?.id]],
+    ]);
+    const back = fromAlphaTab(result.score, {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('RT'),
+    });
+    if (!back.ok) throw new Error(JSON.stringify(back.diagnostics));
+    expect(back.document.masterBars[2]?.alternateEndings).toEqual([32]);
+    expect(back.document.masterBars[1]?.alternateEndings).toEqual(
+      Array.from({ length: 31 }, (_, index) => index + 1),
+    );
+  });
+
+  it('ending 33 fails closed: no Score, one error naming the bar and the ending', () => {
+    const doc = endingsDocument(33);
+    const result = toAlphaTab(doc);
+    expect(result.ok).toBe(false);
+    expect('score' in result).toBe(false);
+    expect('idMap' in result).toBe(false);
+    expect(result.diagnostics).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'error',
+        aspect: 'all',
+        feature: 'masterBar.alternateEndings',
+        mhdIds: [doc.masterBars[2]?.id],
+        location: { bar: 2 },
+        detail: expect.stringContaining('Ending 33 is above 32') as string,
+      },
+    ]);
+    expect(result.issues).toEqual([]);
+  });
+
+  it('ending 34 fails closed: every bar with an ending above 32 is named, none is dropped', () => {
+    const doc = endingsDocument(34);
+    const result = toAlphaTab(doc);
+    expect(result.ok).toBe(false);
+    expect('score' in result).toBe(false);
+    expect(result.diagnostics.map((d) => [d.code, d.severity, d.location, d.mhdIds])).toEqual([
+      ['unsupported', 'error', { bar: 1 }, [doc.masterBars[1]?.id]],
+      ['unsupported', 'error', { bar: 2 }, [doc.masterBars[2]?.id]],
+    ]);
+    expect(result.diagnostics[0]?.detail).toContain('Ending 33 is above 32');
+    expect(result.diagnostics[1]?.detail).toContain('Ending 34 is above 32');
+  });
+
+  it('never returns a successful conversion for a document with an ending above 32', () => {
+    for (const highest of [33, 34, 40, 64, 99]) {
+      const result = toAlphaTab(endingsDocument(highest));
+      expect(result.ok, `${highest} passes`).toBe(false);
+      expect(result.diagnostics.every((d) => d.severity === 'error')).toBe(true);
+    }
+    for (const highest of [2, 8, 9, 31, 32]) {
+      expect(toAlphaTab(endingsDocument(highest)).ok, `${highest} passes`).toBe(true);
+    }
   });
 });
 

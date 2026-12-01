@@ -227,7 +227,8 @@ function buildBeatEffects(mhd: Beat, beat: alphaTab.model.Beat): void {
   }
   if (effects.brush) {
     beat.brushType = lookup(BRUSH, effects.brush.direction) as alphaTab.model.BrushType;
-    // An absent MHD span is the engine default: 0 leaves the span to alphaTab.
+    // Adapter rule: an absent MHD span gives alphaTab span 0. alphaTab has no model default (its
+    // MIDI generator then plays the notes without spread); the playback meaning is PR 4c.
     if (effects.brush.duration) {
       const [numerator, denominator] = durationFraction(effects.brush.duration);
       beat.brushDuration = numerator / denominator;

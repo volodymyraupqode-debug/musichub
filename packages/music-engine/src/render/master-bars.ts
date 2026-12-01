@@ -8,6 +8,7 @@ import {
   type MhdDocument,
   type TimeSignature,
 } from '@musichub/music-model';
+import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import type { RenderContext } from './context.js';
 import { DIRECTION, TRIPLET_FEEL, TRIPLET_FEEL_NONE, lookup } from './enums.js';
 
@@ -41,7 +42,8 @@ export function resolvedConcertKeys(doc: MhdDocument): KeySignature[] {
 
 /**
  * alphaTab mask of the endings 1–32. Bit 32 is set with an unsigned shift so that ending 32 is
- * never wrapped onto ending 1; endings above 32 are never put into the mask.
+ * never wrapped onto ending 1. Endings above 32 are never put into the mask; a document with one
+ * is rejected before any Score is built (`endingsAboveMask`).
  */
 export function endingsMask(endings: readonly number[]): number {
   let mask = 0;
@@ -104,27 +106,42 @@ export function buildMasterBars(
 const endingsText = (endings: readonly number[]): string =>
   endings.length === 1 ? `Ending ${endings[0]} is` : `Endings ${endings.join(', ')} are`;
 
-/** A27: endings 9–32 are kept but drawn without their number; endings above 32 cannot be held. */
+/** A27: endings 9–32 are kept but drawn without their number (endings above 32 never get here). */
 function reportEndings(mhd: MasterBar, index: number, context: RenderContext): void {
-  const endings = mhd.alternateEndings ?? [];
-  const unnumbered = endings.filter((n) => n > DRAWN_ENDINGS && n <= MASK_ENDINGS);
-  const outside = endings.filter((n) => n > MASK_ENDINGS);
-  const location = { bar: index };
+  const unnumbered = (mhd.alternateEndings ?? []).filter(
+    (n) => n > DRAWN_ENDINGS && n <= MASK_ENDINGS,
+  );
   if (unnumbered.length > 0) {
     context.renderLimited({
       feature: 'masterBar.alternateEndings',
       mhdIds: [mhd.id],
-      location,
+      location: { bar: index },
       detail: `${endingsText(unnumbered)} kept in the Render Score, but alphaTab 1.9.0 draws ending numbers 1–${DRAWN_ENDINGS} only, so the number is not shown`,
     });
   }
-  if (outside.length > 0) {
-    context.unsupported({
+}
+
+/**
+ * Endings above 32 (A27): alphaTab 1.9.0 has no lossless form for them. `MasterBar.alternateEndings`
+ * is a number that every consumer reads with 32-bit bitwise operations: the MIDI repeat logic tests
+ * `endings & (1 << pass)`, so pass 33 wraps onto ending 1, and any larger value is cut to 32 bits.
+ * Leaving the ending out would drop it silently from a successful conversion. The conversion
+ * therefore fails closed: one `unsupported`/error diagnostic per master bar, and no Score.
+ */
+export function endingsAboveMask(doc: MhdDocument): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  doc.masterBars.forEach((mhd, index) => {
+    const outside = (mhd.alternateEndings ?? []).filter((n) => n > MASK_ENDINGS);
+    if (outside.length === 0) return;
+    diagnostics.push({
+      code: 'unsupported',
+      severity: 'error',
+      aspect: 'all',
       feature: 'masterBar.alternateEndings',
-      aspect: 'notation',
       mhdIds: [mhd.id],
-      location,
-      detail: `${endingsText(outside)} outside alphaTab's 32-bit endings mask, so not in the Render Score (never truncated or wrapped onto another ending)`,
+      location: { bar: index },
+      detail: `${endingsText(outside)} above ${MASK_ENDINGS}: alphaTab 1.9.0 holds endings 1–${MASK_ENDINGS} only (a 32-bit mask), so no Render Score is built rather than dropping or wrapping the ending`,
     });
-  }
+  });
+  return diagnostics;
 }

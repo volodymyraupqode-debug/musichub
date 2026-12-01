@@ -11,7 +11,7 @@ import { builtInArticulations } from './articulations.js';
 import { RenderContext } from './context.js';
 import { checkFermatas, placeFermatas } from './fermatas.js';
 import { checkFinished } from './finished.js';
-import { buildMasterBars, resolvedConcertKeys } from './master-bars.js';
+import { buildMasterBars, endingsAboveMask, resolvedConcertKeys } from './master-bars.js';
 import { buildTrack, linkSlurs } from './tracks.js';
 import type { RenderScore, ToAlphaTabOptions, ToAlphaTabResult } from './types.js';
 
@@ -36,6 +36,9 @@ export function toAlphaTab(input: unknown, options: ToAlphaTabOptions = {}): ToA
       issues,
     };
   }
+  // A27: endings above 32 cannot be held losslessly; fail closed instead of dropping them.
+  const endings = endingsAboveMask(validation.document);
+  if (endings.length > 0) return { ok: false, diagnostics: endings, issues };
   try {
     return build(validation.document, options, issues);
   } catch {

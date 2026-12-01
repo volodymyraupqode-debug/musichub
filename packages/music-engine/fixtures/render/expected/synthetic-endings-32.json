@@ -7,29 +7,18 @@
       "aspect": "notation",
       "feature": "masterBar.alternateEndings",
       "mhdIds": ["EN0000000001"],
-      "detail": "Endings 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 are kept in the Render Score, but alphaTab 1.9.0 draws ending numbers 1–8 only, so the number is not shown",
+      "detail": "Endings 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 are kept in the Render Score, but alphaTab 1.9.0 draws ending numbers 1–8 only, so the number is not shown",
       "location": {
         "bar": 1
       }
     },
     {
-      "code": "unsupported",
-      "severity": "warning",
-      "aspect": "notation",
-      "feature": "masterBar.alternateEndings",
-      "mhdIds": ["EN0000000001"],
-      "detail": "Ending 33 is outside alphaTab's 32-bit endings mask, so not in the Render Score (never truncated or wrapped onto another ending)",
-      "location": {
-        "bar": 1
-      }
-    },
-    {
-      "code": "unsupported",
+      "code": "render-limited",
       "severity": "warning",
       "aspect": "notation",
       "feature": "masterBar.alternateEndings",
       "mhdIds": ["EN0000000002"],
-      "detail": "Ending 34 is outside alphaTab's 32-bit endings mask, so not in the Render Score (never truncated or wrapped onto another ending)",
+      "detail": "Ending 32 is kept in the Render Score, but alphaTab 1.9.0 draws ending numbers 1–8 only, so the number is not shown",
       "location": {
         "bar": 2
       }
@@ -82,10 +71,10 @@
         "displaywidth": -1
       },
       {
-        "alternateendings": -1,
+        "alternateendings": 2147483647,
         "isdoublebar": false,
         "isrepeatstart": false,
-        "repeatcount": 34,
+        "repeatcount": 32,
         "timesignaturenumerator": 4,
         "timesignaturedenominator": 4,
         "timesignaturecommon": false,
@@ -98,7 +87,7 @@
         "displaywidth": -1
       },
       {
-        "alternateendings": 0,
+        "alternateendings": -2147483648,
         "isdoublebar": false,
         "isrepeatstart": false,
         "repeatcount": 0,

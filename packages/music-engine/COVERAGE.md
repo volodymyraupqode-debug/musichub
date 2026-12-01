@@ -144,15 +144,16 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 
 | Evidence | What it shows | Tests |
 |---|---|---|
-| 10 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–10 and 1–34, slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
+| 10 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–8, 1–10 and 1–32 (33, 34 and more: rejected), slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
 | The 4 MHD v1 fixtures of music-model and the 14 S4 MusicXML fixtures imported with `importScore` | the adapter on realistic documents | all of the below |
 | Exact goldens of the complete serialized alphaTab model (`JsonConverter.scoreToJsObject`, generated alphaTab ids removed), diagnostics and validation issues for all 28 inputs (`fixtures/render/expected`) | any change of the built model is visible | `fixtures.test.ts` |
-| Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on 27 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
+| Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on all 28 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
 | Properties on all inputs | sounding pitch, id-map bijection, notated rhythm, determinism, deeply frozen input, fresh Score and fresh objects per call | `properties.test.ts` |
 | Headless SVG rendering with alphaTab's `ScoreRenderer` in Node | no error event; every master bar, beat and note gets bounds; ending numbers 1–8 drawn, 9 and 10 not | `headless-render.test.ts`, `intent.test.ts` |
+| The four adapter rules (default clef, drum-tab lines, brush without span, mixer rounding) | pinned values; drum-tab lines equal alphaTab's own alphaTex importer for the same notes | `defaults.test.ts` |
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
 
-**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is a separate test-only PR (A27). A1 is not complete until that oracle exists.
+**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. Source reading of alphaTab 1.9.0's GP7 writer (not tested here, export PR): it collects ending numbers only while the mask is `> 0`, so a bar with ending 32 (bit 31, a negative int32) would lose all its endings in a GP7 export. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is a separate test-only PR (A27). A1 is not complete until that oracle exists.
 
 ### Status legend
 
@@ -178,7 +179,7 @@ Losses without notation meaning are reported **once per document** with every af
 | `repeatStart`, `repeatEnd.count` | `isRepeatStart`, `repeatCount` | mapped; no implicit start (A10 is PR 4c) | — |
 | `alternateEndings` 1–8 | 32-bit mask | mapped | — |
 | `alternateEndings` 9–32 | mask bits kept | render-limited: alphaTab 1.9.0 draws numbers 1–8 only (`MaxAlternateEndings`; headless SVG checked) | `render-limited`/warning per bar |
-| `alternateEndings` 33–99 | — (never truncated or wrapped onto another ending) | reported | `unsupported`/warning per bar |
+| `alternateEndings` 33–99 | — (alphaTab reads the field as a 32-bit mask everywhere; the MIDI repeat logic would wrap pass 33 onto ending 1) | fails closed: no Score, never dropped, truncated or wrapped | `unsupported`/error per bar (master-bar id, `location.bar`) |
 | `direction`, `section`, `isAnacrusis` | `addDirection`, `Section`, `isAnacrusis` | mapped | — |
 | `fermatas` at an exact tick where a non-grace beat starts | `addFermata(tick)` | mapped (A4) | — |
 | `fermatas` off the tick grid, without a beat, or not attached by alphaTab after `finish()` | — (never moved) | reported | `unsupported`/warning |
@@ -215,6 +216,7 @@ Losses without notation meaning are reported **once per document** with every af
 | `text`, `lyrics` | `text`, `lyrics` | mapped | text removed by alphaTab (song-book mode only): `approximated`/warning |
 | `rest` | a beat without notes | mapped | — |
 | `effects.*` (vibrato, tremolo picking, pick stroke, brush with or without span, tap, slap, pop, fade-in, crescendo) | beat fields | mapped | — |
+| `effects.brush` without `duration` | `brushDuration` 0 | adapter rule (`defaults.test.ts`): alphaTab has no model default; its MIDI generator plays span 0 without spread (playback meaning open for PR 4c) | — |
 | `effects.whammy` | custom whammy points; alphaTab classifies them in `finish()` | mapped; a changed curve is reported | `approximated`/warning |
 
 ### Notes
@@ -240,7 +242,7 @@ Losses without notation meaning are reported **once per document** with every af
 
 ### Round-trip normalisations (not losses)
 
-The importer writes bar 0's clef explicitly (the adapter's default above), takes alphaTab's filled-in short name, writes dynamics only where the effective dynamic changes (A23: lossless), drops alphaTab placeholder voices, gets bends and whammy bars as equivalent curves, and lists slurs in score order of their starts. Endings 33+ cannot round-trip: the reimport is rejected by validation (K6), which shows they were never wrapped onto other endings.
+The importer writes bar 0's clef explicitly (the adapter's default above), takes alphaTab's filled-in short name, writes dynamics only where the effective dynamic changes (A23: lossless), drops alphaTab placeholder voices, gets bends and whammy bars as equivalent curves, and lists slurs in score order of their starts. Ending 32 round-trips (`synthetic-endings-32`); documents with endings above 32 are rejected before conversion.
 
 ### Known alphaTab behaviour seen in the tests (not MHD semantics)
 

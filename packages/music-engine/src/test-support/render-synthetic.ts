@@ -174,7 +174,10 @@ export function percussionDocument(): MhdDocument {
   return b.document(masterBars, [drums]);
 }
 
-/** Endings 1–33 and 34 (A27): 9–32 drawn without numbers, 33 and 34 outside alphaTab's mask. */
+/**
+ * A repeat of `highest` passes: endings 1 … highest − 1 on one bar, `highest` on the next (A27).
+ * Endings 9–32 are drawn without numbers; a document with an ending above 32 is not converted.
+ */
 export function endingsDocument(highest: number): MhdDocument {
   const b = createBuilder('EN');
   const passes = Array.from({ length: highest - 1 }, (_, index) => index + 1) as [
@@ -382,7 +385,7 @@ export const RENDER_SYNTHETIC: Readonly<Record<string, () => MhdDocument>> = {
   ottava: ottavaDocument,
   percussion: percussionDocument,
   'endings-10': () => endingsDocument(10),
-  'endings-34': () => endingsDocument(34),
+  'endings-32': () => endingsDocument(32),
   slurs: slursDocument,
   articulations: articulationsDocument,
   fermatas: fermatasDocument,
