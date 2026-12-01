@@ -1,0 +1,168 @@
+// The `midiLoad` hook (ADR-0002 A7, A8; A28 P6: internal module, no public attach API).
+//
+// alphaTab 1.9.0 always generates MIDI from the rendered Score (`loadMidiForScore`) and fires
+// `midiLoad` synchronously with the `MidiFile` it passes to `player.loadMidiFile` next. The hook
+// replaces that file's content with the Playback Score's MIDI on the Render Score's tick shift;
+// the Render Score keeps the time line (cursor and beat lookup). Changing the payload is not a
+// documented alphaTab feature (A8.1): the hook is tied to alphaTab 1.9.0.
+//
+// - Fail closed (A8.3): without a Playback Score for the rendered Score, or when its MIDI cannot
+//   be built on the Render time axis, the MIDI is emptied and a failure is recorded. The Render
+//   Score's MIDI never plays, and the hook never throws into alphaTab's MIDI load.
+// - Channel state (A8.5): alphaTab applies the Render Score's transposition pitches after
+//   `midiLoad` and the Render tracks' channel volumes on `readyForPlayback`; the hook re-applies
+//   the Playback Score's in a microtask after the load and on `playerReady`. Nothing runs after
+//   `detach`, also not a microtask queued by a load just before it.
+// - Mute, solo and volume (A8.4, P3, P4): through Playback Score tracks resolved by MHD id
+//   (`playbackTracks`); an excluded track has none. alphaTab applies them per MIDI channel, so a
+//   change applies to every track sharing the channel.
+import type * as alphaTab from '@coderline/alphatab';
+import { generatePlaybackMidi, type PlaybackMidi } from './midi.js';
+import { applyPedal, pedalIntervals } from './pedal.js';
+import type { PlaybackBuild } from './types.js';
+
+/** The part of `AlphaTabApi` the hook uses (structural, so tests can drive it). */
+export type HookTarget = {
+  readonly score: alphaTab.model.Score | null;
+  readonly settings: alphaTab.Settings;
+  readonly player: Pick<
+    alphaTab.synth.IAlphaSynth,
+    'applyTranspositionPitches' | 'setChannelVolume'
+  > | null;
+  readonly midiLoad: alphaTab.IEventEmitterOfT<alphaTab.midi.MidiFile>;
+  readonly playerReady: alphaTab.IEventEmitter;
+};
+
+export type HookState = {
+  midiLoads: number;
+  rewritten: number;
+  /** One entry per fail-closed load. */
+  failures: string[];
+};
+
+/**
+ * Replaces the content of the MIDI file alphaTab generated from the Render Score with the Playback
+ * Score's MIDI on the same tick shift, with the sustain pedal of keyboard tracks applied (P5). Throws when the Playback Score needs a larger tick shift,
+ * which a track subset of the Render Score with the same master bars cannot (A8.2).
+ */
+export function rewriteMidiFile(
+  file: alphaTab.midi.MidiFile,
+  build: PlaybackBuild,
+  settings: alphaTab.Settings,
+): PlaybackMidi {
+  const result = generatePlaybackMidi(build.score, settings, file.tickShift);
+  if (result.naturalTickShift > file.tickShift) {
+    throw new Error(
+      `The Playback Score needs tick shift ${result.naturalTickShift}; the Render Score has ${file.tickShift}`,
+    );
+  }
+  // P5: the sustain pedal of every keyboard track, by note-off extension (`pedal.ts`).
+  for (const index of build.keyboardTracks) {
+    const track = build.score.tracks[index];
+    if (!track) continue;
+    const intervals = pedalIntervals(track, result.tickLookup, result.tickShift);
+    for (const midiTrack of result.midi.tracks) applyPedal(midiTrack, index, intervals);
+  }
+  file.tracks.splice(0, file.tracks.length, ...result.midi.tracks);
+  return result;
+}
+
+/** Channel → mix volume as alphaTab's `readyForPlayback` handler sets them (volume / 16). */
+export function channelVolumes(tracks: readonly alphaTab.model.Track[]): Map<number, number> {
+  const volumes = new Map<number, number>();
+  for (const track of tracks) {
+    const volume = track.playbackInfo.volume / 16;
+    volumes.set(track.playbackInfo.primaryChannel, volume);
+    volumes.set(track.playbackInfo.secondaryChannel, volume);
+  }
+  return volumes;
+}
+
+/**
+ * Playback Score tracks to pass to alphaTab's `changeTrackMute`, `changeTrackSolo` and
+ * `changeTrackVolume` for one MHD track: none for an excluded track (A8.4; never its Render track,
+ * whose placeholder channel belongs to another track). alphaTab applies the change to the track's
+ * channels, so every track sharing them is affected too (`channelSharers`).
+ */
+export function playbackTracks(build: PlaybackBuild, mhdTrackId: string): alphaTab.model.Track[] {
+  const track = build.idMap.get<alphaTab.model.Track>(mhdTrackId);
+  return track && build.score.tracks.includes(track) ? [track] : [];
+}
+
+/** MHD ids of every Playback Score track a mute, solo or volume change of `mhdTrackId` reaches. */
+export function channelSharers(build: PlaybackBuild, mhdTrackId: string): string[] {
+  const entry = build.channels.tracks.find((candidate) => candidate.trackId === mhdTrackId);
+  const own = entry?.playback;
+  if (!own) return [];
+  const channels = new Set([own.primary, own.secondary]);
+  return build.channels.tracks
+    .filter(
+      (candidate) =>
+        candidate.playback !== null &&
+        (channels.has(candidate.playback.primary) || channels.has(candidate.playback.secondary)),
+    )
+    .map((candidate) => candidate.trackId);
+}
+
+/**
+ * Installs the hook. `playbackFor` returns the Playback build of the rendered Score (the caller
+ * keeps that association; a build is valid for its own Render Score only).
+ */
+export function attachPlaybackScore(
+  api: HookTarget,
+  playbackFor: (render: alphaTab.model.Score) => PlaybackBuild | undefined,
+): { state: HookState; detach: () => void } {
+  const state: HookState = { midiLoads: 0, rewritten: 0, failures: [] };
+  let current: PlaybackBuild | undefined;
+  let attached = true;
+  const applyVolumes = () => {
+    const player = api.player;
+    if (!attached || !player || !current) return;
+    for (const [channel, volume] of channelVolumes(current.score.tracks)) {
+      player.setChannelVolume(channel, volume);
+    }
+  };
+  const offLoad = api.midiLoad.on((file) => {
+    state.midiLoads++;
+    const failClosed = (reason: string) => {
+      state.failures.push(reason);
+      file.tracks.splice(0, file.tracks.length);
+      current = undefined;
+    };
+    let build: PlaybackBuild | undefined;
+    let result: PlaybackMidi;
+    try {
+      build = api.score ? playbackFor(api.score) : undefined;
+      if (!build) {
+        failClosed('No Playback Score for the rendered Score; the MIDI is emptied');
+        return;
+      }
+      result = rewriteMidiFile(file, build, api.settings);
+    } catch (error) {
+      // A throw here would abort alphaTab's MIDI load before `player.loadMidiFile`, and the player
+      // would keep the previous Score's MIDI.
+      failClosed(
+        `The Playback MIDI could not be built (${error instanceof Error ? error.message : 'unknown error'}); the MIDI is emptied`,
+      );
+      return;
+    }
+    state.rewritten++;
+    current = build;
+    // A microtask: after the synchronous rest of alphaTab's `loadMidiForScore`, which applies the
+    // Render Score's transposition pitches. (Plain ES: the library is built without DOM types.)
+    void Promise.resolve().then(() => {
+      if (!attached) return;
+      api.player?.applyTranspositionPitches(result.transpositionPitches);
+      applyVolumes();
+    });
+  });
+  const offReady = api.playerReady.on(applyVolumes);
+  return {
+    state,
+    detach: () => {
+      attached = false;
+      offLoad();
+      offReady();
+    },
+  };
+}

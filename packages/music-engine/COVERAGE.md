@@ -1,4 +1,4 @@
-# music-engine coverage matrix — import and Render Score (alphaTab 1.9.0)
+# music-engine coverage matrix — import, Render Score and Playback Score (alphaTab 1.9.0)
 
 Two directions, each with its own evidence:
 
@@ -283,4 +283,49 @@ Endings above 32: Strategy A fails closed and Strategy B builds no Score either 
 
 Evidence: `intent.test.ts` (*natural harmonics without a harmonic fret*: explicit fret wins, note-fret fallback, artificial and pinch unchanged, neither fret reported, the GA0000000307 regression), `strategy-b.test.ts` (*owner decision D1*: agreement on the fixture with the value taken from alphaTab's alphaTex import of `nh`, agreement at note frets 5, 7 and 12 and on a pitched note without a fret, the `nh` gap), the `mhd-guitar-basic` golden (`harmonicvalue` 0 → 12) and the round trip (the importer's explicit fret equals the D1 fallback). Not covered by any input: natural harmonics at note frets where alphaTab's importer uses another node value than the adapter's table (14 and 15 → 14.7, 21 and 22 → 21.7, frets without a natural node → 12); the oracle would report such a difference.
 
-**Not covered:** the Playback Score and MIDI (PR 4c: A5 has B build both Scores with the same channel plan), the GP7 round trip and the other export checks of A1's upgrade list, MIDI absence of sustain pedal and fermatas, the alphaTex gaps above, and the conversion diagnostics (checked by the goldens and intent tests, not by B).
+**Not covered (Render Score part):** the Playback Score and MIDI (now covered by the *Playback Score* part below), the GP7 round trip and the other export checks of A1's upgrade list, MIDI absence of sustain pedal and fermatas, the alphaTex gaps above, and the conversion diagnostics (checked by the goldens and intent tests, not by B).
+
+### Strategy B oracle: Playback Score (PR 4c)
+
+`strategyBPlayback` (in `src/test-support/strategy-b/oracle.ts`) builds the Playback Score of the same input independently. It works out which tracks play and their channels from the oracle's own reading of A5/A28 P2–P4 (`strategy-b/channels.ts`), writes those tracks as alphaTex with the Playback brush default (`bu`/`bd` without a value, so alphaTab's importer computes the span), imports the text with alphaTab, and then sets the planned channels on the imported tracks. Tests: `src/render/strategy-b.test.ts` (*Playback Score*).
+
+| What | How it is checked | Result |
+|---|---|---|
+| Complete serialized model, **channels included** (32 inputs: the 28 Render inputs and 4 Playback synthetic documents) | `compareScores(…, 'compare')`, with no field normalised | agree on all 32 |
+| MIDI alphaTab generates from both Scores (note on/off with tick, track, channel, key, velocity; program and tempo events) | `midiEvents` | equal on all 32 |
+| Brush default | B's alphaTex has a bare `bd`/`bu` for Playback and `bd 0` for Render | as specified |
+| Detection | a wrong channel (model path, MHD track id, and the MIDI), a wrong brush span, a track that should have been excluded | each found |
+
+**What alphaTex cannot represent, and what covers it instead:**
+- **Channels.** alphaTex has no channel syntax, so B's channels are the oracle's second reading of the rules, not alphaTab output. The comparison therefore checks the production allocation against that independent re-implementation. `playback/playback-score.test.ts` adds hand-written expectations: 1, 3, 7, 8 and 15 melodic tracks, percussion, sharing and exclusion past the 15-channel capacity, and never channel 9 for 1–40 melodic tracks.
+- **Sustain pedal in the MIDI.** It is applied after generation, and alphaTex has no MIDI pedal. The pedal markers themselves are in both models and are compared. The playback pedal is covered by `playback/pedal.test.ts`, with hand-computed ticks and an offline-synthesizer check.
+- **The `midiLoad` hook** (fail-closed paths, channel state, detach): covered by `playback/hook.test.ts`.
+
+The Render Score part of the oracle is unchanged.
+
+## Playback Score (PR 4c; ADR-0002 A28, A29; MUSIC_ENGINE.md §4.1c)
+
+Internal `toPlaybackScore` and the `midiLoad` hook module in `src/playback/`. Nothing here is exported, and there is no `PlaybackController` or clock.
+
+| Area | Evidence | Tests |
+|---|---|---|
+| Channel plan (P2), percussion on 9 (P3), sharing past capacity (P4), exclusion with an `engine-policy` warning, excluded tracks staying in the Render Score with 0/0, determinism | expectations written by hand for 1, 2 + drums, 3, 7, 8, 15 + drums, 16 and 19 tracks; never channel 9 for 1–40 melodic tracks | `playback/playback-score.test.ts` |
+| Separate Score; Render Score and MHD unchanged; id map | for all 28 Render inputs: the serialized Render Score and the input JSON are identical before and after `toPlaybackScore` | `playback/playback-score.test.ts` |
+| Brush without a span (P1) | Playback 80 / 40 (quarter-note chord of 3 notes / triplet-eighth chord of 2 notes), a given 1/16 span stays 240, Render stays 0 | `playback/playback-score.test.ts` |
+| A10 deferred (A29) | the `\|: 1 2 :\| 3 4 :\|` pattern plays alphaTab's order `0 1 2 1 2 3 4 1 2 1 2 3 4 5`, identical to the Render lookup, with the warning; no warning with an explicit start, for the first repeat end, or for several repeat ends of one ending group; the ambiguous ending-bar case warns without inferring an order | `playback/playback-score.test.ts` |
+| Sustain pedal (P5, whole keyboard track) | ticks worked out by hand: an open pedal released at the end of the last *played* bar with alternate endings and with D.C. al Fine (not the last written bar), every note-on with a note-off and none after the last event; a before-beat grace tick shift (120) applied to pedal ticks; pedal only on the lower staff or only on the upper staff (both staves held), OR of two staves at different times, overlapping intervals across staves and bars, simultaneous conflicting transitions (same result with the staves swapped), two keyboard tracks independent, a guitar track unaffected, invariant 10 rejects a non-keyboard pedal, rules 1–4 with boundaries (a note ending at pedal-down or starting at pedal-up is not held), several intervals, a repeated key (note-off placed before the new note-on at the same tick), each playback pass of a repeat; the canonical grand-staff fixture holds notes of both staves | `playback/pedal.test.ts` |
+| Pedal in offline synthesis | alphaTab's AlphaSynth with its bundled soundfont in Node: an eighth-note C4 under a pedal still sounds at 1.0–1.5 s, and without the pedal it is silent; it decays after pedal-up | `playback/pedal.test.ts` |
+| Repeated key through alphaTab's serialization | the note-off before the new note-on at the same tick survives a `JsonConverter` round trip (alphaTab documents its worker transfer `MidiFileWire` as decoding to the same content; `MidiFileWire` itself is internal and not exercised), the same on repeated builds; offline synthesis of the round-tripped MIDI: the new note sounds and is held. The player MIDI is not written as SMF (it holds MIDI 2.0 bend events, which SMF 1.0 cannot) | `playback/pedal.test.ts` |
+| Hook: Playback MIDI replaces Render MIDI synchronously in `midiLoad`; Render time axis (tick shift caused by a grace note of an excluded track, tempo events, every note-on resolves to its track's Render beat) | fake `AlphaTabApi` with alphaTab's real MIDI generator | `playback/hook.test.ts` |
+| Hook: fail closed (no Playback build, a throw, a larger tick shift), stale state cleared, transposition pitches and channel volumes re-applied in a microtask and on `playerReady`, nothing after `detach` | fake `AlphaTabApi` | `playback/hook.test.ts` |
+| Hook: Playback volumes win over a simulated alphaTab Render volume handler registered first (fails if the hook's `playerReady` restore is removed, checked by a temporary mutation); repeated attach/detach cycles leave no listener; two attachments independent; a second load before the first microtask ends in the second load's state; detach before a queued microtask then re-attach; attaching after a load leaves the loaded Render MIDI until the next load (attach-before-first-load contract) | fake `AlphaTabApi` | `playback/hook.test.ts` |
+| Channel-level mute and solo mechanism (not a playback feature: nothing applies MHD `mixer.mute`/`solo` yet, see below): muting the channels of a Playback track; P4 shared melodic channel muted together; P3 percussion muted together; an excluded track reaches no channel | offline synthesis with `setChannelMute`/`setChannelSolo`, energy per bar | `playback/hook.test.ts` |
+
+**Not verified:**
+- Listening. Offline synthesis renders the same synthesizer alphaTab uses, but nobody heard it: **the owner's listening check of the sustain pedal (A18) and of mute/solo is still required.**
+- A browser run with the real `AlphaTabApi`. No Playwright test was added, because the existing harness lives in the S7 spike and wiring it here would need an attach API that A28 P6 excludes. Playwright WebKit would not be Safari evidence anyway.
+- The `exportAudio` bypass (A8.6), count-in, metronome, playback ranges, looping and backing tracks with the hook.
+- The cost of building two Scores and two MIDI files per load (A5 open question 7).
+- Pedal markings in a pickup bar, where MHD positions refer to the nominal bar length: the order rule is defined, but no fixture or test exercises this case, and no pickup-bar behaviour is assumed.
+- MHD `mixer.mute`/`mixer.solo` in playback: carried into the Playback Score model, not applied (no `PlaybackController` in PR 4c; alphaTab does not apply `isMute`/`isSolo` on load).
+- Real browser lifecycle: all hook lifecycle tests use a fake `AlphaTabApi` in Node; the handler order of the real API is taken from alphaTab 1.9.0's source.

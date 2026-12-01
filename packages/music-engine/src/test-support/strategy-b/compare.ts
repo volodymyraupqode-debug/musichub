@@ -8,6 +8,7 @@
 // Strategy A Score are checked separately against that placeholder (`placeholderChannels`).
 // Every other field of the model is compared.
 import type * as alphaTab from '@coderline/alphatab';
+import * as alphaTabRuntime from '@coderline/alphatab';
 import { serializeScore } from '../alphatab-json.js';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -87,9 +88,11 @@ export function compareScores(
   a: alphaTab.model.Score,
   b: alphaTab.model.Score,
   mhdIdOf?: (object: object) => string | undefined,
+  channels: 'normalise' | 'compare' = 'normalise',
 ): Discrepancy[] {
   const out: Discrepancy[] = [];
-  walk(withoutChannels(serializeScore(a)), withoutChannels(serializeScore(b)), '', out);
+  const prepare = channels === 'normalise' ? withoutChannels : (model: Json) => model;
+  walk(prepare(serializeScore(a)), prepare(serializeScore(b)), '', out);
   if (!mhdIdOf) return out;
   return out.map((discrepancy) => {
     const object = objectAt(a, discrepancy.path);
@@ -121,4 +124,38 @@ export function describe(input: string, discrepancies: readonly Discrepancy[]): 
         `  ${path}${mhdId ? ` (MHD ${mhdId})` : ''}: A=${JSON.stringify(a)} B=${JSON.stringify(b)}`,
     ),
   ].join('\n');
+}
+
+/**
+ * Note, tempo and program events of the MIDI alphaTab's generator makes from a Score (no tick
+ * shift override, no pedal), one line each, in event order. Used to compare the Playback MIDI of
+ * both strategies; the pedal is checked by event-level tests instead (it is applied after
+ * generation and alphaTex has no MIDI pedal).
+ */
+export function midiEvents(score: alphaTab.model.Score): string[] {
+  const file = new alphaTabRuntime.midi.MidiFile();
+  const generator = new alphaTabRuntime.midi.MidiFileGenerator(
+    score,
+    new alphaTabRuntime.Settings(),
+    new alphaTabRuntime.midi.AlphaSynthMidiFileHandler(file),
+  );
+  generator.applyTranspositionPitches = false;
+  generator.generate();
+  return file.events.flatMap((event) => {
+    if (
+      event instanceof alphaTabRuntime.midi.NoteOnEvent ||
+      event instanceof alphaTabRuntime.midi.NoteOffEvent
+    ) {
+      const kind = event instanceof alphaTabRuntime.midi.NoteOnEvent ? 'on' : 'off';
+      return [
+        `${event.tick} ${kind} t${event.track} c${event.channel} k${event.noteKey} v${event.noteVelocity}`,
+      ];
+    }
+    if (event instanceof alphaTabRuntime.midi.TempoChangeEvent)
+      return [`${event.tick} tempo ${event.beatsPerMinute}`];
+    if (event instanceof alphaTabRuntime.midi.ProgramChangeEvent) {
+      return [`${event.tick} program t${event.track} c${event.channel} p${event.program}`];
+    }
+    return [];
+  });
 }

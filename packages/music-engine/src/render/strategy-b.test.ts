@@ -20,10 +20,13 @@ import { writtenAlter, writtenKey, staffDynamics } from '../test-support/strateg
 import {
   compareScores,
   describe as describeDiscrepancies,
+  midiEvents,
   placeholderChannels,
   type Discrepancy,
 } from '../test-support/strategy-b/compare.js';
-import { strategyB } from '../test-support/strategy-b/oracle.js';
+import { strategyB, strategyBPlayback } from '../test-support/strategy-b/oracle.js';
+import { PLAYBACK_SYNTHETIC } from '../test-support/playback-synthetic.js';
+import { toPlaybackScore } from '../playback/to-playback-score.js';
 import { toAlphaTab } from './to-alphatab.js';
 
 /**
@@ -349,11 +352,12 @@ describe('Strategy B oracle: independent semantics (ADR-0002 A22, A23 examples)'
 
 describe('Strategy B oracle: independence from the production implementation', () => {
   const dir = path.resolve(import.meta.dirname, '../test-support/strategy-b');
-  const generation = ['alphatex.ts', 'reduce.ts', 'oracle.ts'];
+  const generation = ['alphatex.ts', 'channels.ts', 'reduce.ts', 'oracle.ts'];
 
   it('the Strategy B generation imports only alphaTab, music-model types and its own files', () => {
     expect(readdirSync(dir).sort()).toEqual([
       'alphatex.ts',
+      'channels.ts',
       'compare.ts',
       'oracle.ts',
       'reduce.ts',
@@ -380,8 +384,121 @@ describe('Strategy B oracle: independence from the production implementation', (
         .replace(/\/\/.*$/gm, '');
       expect(source).not.toMatch(/new alphaTab\.model\./);
       expect(source).not.toMatch(
-        /toAlphaTab|validateDocument|writtenKeySignature|writtenSpelling|effectiveDynamics/,
+        /toAlphaTab|toPlaybackScore|allocateChannels|validateDocument|writtenKeySignature|writtenSpelling|effectiveDynamics/,
       );
     }
+  });
+});
+
+/**
+ * Playback Score (PR 4c; A5, A28). Strategy B builds it from its own channel plan and alphaTex with
+ * the Playback brush default (`bu`/`bd` without a value, computed by alphaTab's importer). The full
+ * serialized models are compared **with** channels: alphaTex cannot hold channels, so B's channels
+ * come from the oracle's second reading of the A5/P2 rules (`strategy-b/channels.ts`), set after
+ * the import. The MIDI alphaTab generates from both Scores is compared too. Not covered by B: the
+ * playback sustain pedal (applied to the MIDI after generation; alphaTex has no MIDI pedal) and the
+ * `midiLoad` hook (covered by `playback/pedal.test.ts` and `playback/hook.test.ts`).
+ */
+const PLAYBACK_INPUTS = [
+  ...RENDER_INPUTS.map(({ name, load }) => ({ name, load })),
+  ...Object.entries(PLAYBACK_SYNTHETIC).map(([name, load]) => ({ name: `playback-${name}`, load })),
+];
+
+function runPlayback(load: () => MhdDocument) {
+  const oracle = strategyBPlayback(load());
+  if (!oracle.ok) throw new Error(`Strategy B failed: ${oracle.reason}`);
+  const production = toPlaybackScore(oracle.expressed);
+  if (!production.ok)
+    throw new Error(`Strategy A failed: ${JSON.stringify(production.diagnostics)}`);
+  const discrepancies = compareScores(
+    production.score,
+    oracle.score,
+    (object) => production.idMap.mhdIdOf(object),
+    'compare',
+  );
+  return { oracle, production, discrepancies };
+}
+
+describe.each(PLAYBACK_INPUTS)('Strategy B oracle, Playback Score: $name', ({ name, load }) => {
+  const { oracle, production, discrepancies } = runPlayback(load);
+
+  it('agrees with Strategy A on the complete serialized model, channels included', () => {
+    expect(describeDiscrepancies(name, discrepancies)).toBe(describeDiscrepancies(name, []));
+  });
+
+  it('alphaTab generates the same MIDI from both Playback Scores (notes, channels, programs, tempo)', () => {
+    expect(midiEvents(production.score)).toEqual(midiEvents(oracle.score));
+  });
+});
+
+describe('Strategy B oracle, Playback Score: coverage and detection', () => {
+  it('covers the 28 Render inputs and the Playback synthetic documents', () => {
+    expect(PLAYBACK_INPUTS.map((input) => input.name)).toEqual(
+      expect.arrayContaining([
+        'playback-brush',
+        'playback-many-tracks',
+        'playback-repeat-after-repeat',
+        'playback-pedal',
+      ]),
+    );
+    expect(PLAYBACK_INPUTS).toHaveLength(32);
+  });
+
+  it('the brush default comes from alphaTab’s importer in B: bare bu/bd for Playback, span 0 for Render', () => {
+    const doc = PLAYBACK_SYNTHETIC['brush']?.();
+    if (!doc) throw new Error('input missing');
+    const playback = strategyBPlayback(doc);
+    const render = strategyB(doc);
+    if (!playback.ok || !render.ok) throw new Error('oracle failed');
+    expect(playback.tex).toMatch(/\{[^}]*\bbd\}/);
+    expect(playback.tex).not.toMatch(/\bbd 0\b/);
+    expect(render.tex).toMatch(/\bbd 0\b/);
+  });
+
+  it('detects a wrong Playback channel (model and MIDI) with path and MHD track id', () => {
+    const doc = PLAYBACK_SYNTHETIC['many-tracks']?.();
+    if (!doc) throw new Error('input missing');
+    const { oracle, production } = runPlayback(() => doc);
+    const track = production.score.tracks[2];
+    if (!track) throw new Error('track missing');
+    track.playbackInfo.primaryChannel = 9;
+    const found = compareScores(
+      production.score,
+      oracle.score,
+      (o) => production.idMap.mhdIdOf(o),
+      'compare',
+    );
+    expect(found).toEqual([
+      { path: 'tracks[2].playbackinfo.primarychannel', a: 9, b: 2, mhdId: doc.tracks[2]?.id },
+    ]);
+    expect(midiEvents(production.score)).not.toEqual(midiEvents(oracle.score));
+  });
+
+  it('detects a wrong Playback brush span', () => {
+    const doc = PLAYBACK_SYNTHETIC['brush']?.();
+    if (!doc) throw new Error('input missing');
+    const { oracle, production } = runPlayback(() => doc);
+    const beat = production.score.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0];
+    if (!beat) throw new Error('beat missing');
+    beat.brushDuration = 0;
+    const found = compareScores(
+      production.score,
+      oracle.score,
+      (o) => production.idMap.mhdIdOf(o),
+      'compare',
+    );
+    expect(found.map((d) => [d.path, d.a, d.b])).toEqual([
+      ['tracks[0].staves[0].bars[0].voices[0].beats[0].brushduration', 0, 80],
+    ]);
+  });
+
+  it('detects a track that should have been excluded from playback', () => {
+    const doc = PLAYBACK_SYNTHETIC['many-tracks']?.();
+    if (!doc) throw new Error('input missing');
+    const { oracle } = runPlayback(() => doc);
+    const everything = toAlphaTab(doc);
+    if (!everything.ok) throw new Error('render failed');
+    const found = compareScores(everything.score, oracle.score, undefined, 'compare');
+    expect(found.some((d) => d.path.startsWith('tracks[18]'))).toBe(true);
   });
 });
