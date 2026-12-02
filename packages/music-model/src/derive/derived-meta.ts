@@ -2,9 +2,8 @@
 // Search and list metadata derived from the canonical document on the client; never stored in
 // MHD and never a second source of truth. Pure and deterministic.
 //
-// `summary.durationMs` needs the played order and the tempo across jumps (the timeline, ADR-0002
-// A33–A34), which does not exist yet, so `deriveMeta` returns everything except it (A35, D1).
-import { validateDocument } from '../validate/validate-document.js';
+// `summary.durationMs` is the timeline's duration (A35 D1; ADR-0002 A33, A34, A36–A41).
+import { buildTimeline } from '../timeline/timeline.js';
 import type { ValidationIssue } from '../validate/issues.js';
 import type { KeySignature, MhdDocument, Staff, Track } from '../schema/document.js';
 
@@ -12,7 +11,7 @@ import type { KeySignature, MhdDocument, Staff, Track } from '../schema/document
 export type DerivedMeta = {
   summary: {
     bars: number;
-    /** Played duration; computed by the timeline (not implemented yet, A35 D1). */
+    /** Played duration in ms: the timeline's played bars and tempo map, no fermata hold (A41). */
     durationMs: number;
     /** bpm of the tempo at bar 0, position [0, 1]. */
     tempo: number;
@@ -42,14 +41,17 @@ export type DerivedTrackMeta = {
   tuning: string | null;
 };
 
-/** DerivedMeta without `summary.durationMs`, which needs the timeline. */
+/**
+ * DerivedMeta without `summary.durationMs` (the PR #38 result type, kept for compatibility:
+ * `deriveMeta` now returns the complete `DerivedMeta`, which is assignable to it).
+ */
 export type DerivedMetaWithoutDuration = {
   summary: Omit<DerivedMeta['summary'], 'durationMs'>;
   tracks: DerivedTrackMeta[];
 };
 
 export type DeriveMetaResult =
-  { ok: true; meta: DerivedMetaWithoutDuration } | { ok: false; issues: ValidationIssue[] };
+  { ok: true; meta: DerivedMeta } | { ok: false; issues: ValidationIssue[] };
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 /** Major tonics for fifths −7…7 (index fifths + 7). */
@@ -117,12 +119,13 @@ function trackMeta(track: Track, position: number): DerivedTrackMeta {
 }
 
 /**
- * The DerivedMeta of a valid document, without `summary.durationMs` (A35). An invalid document
- * (any `error` issue of `validateDocument`) gives its issues and no metadata.
+ * The DerivedMeta of a valid document. An invalid document (any `error` issue of
+ * `validateDocument`), or one whose playback order the timeline cannot build yet
+ * (`timeline-unsupported`), gives its issues and no metadata.
  */
 export function deriveMeta(doc: MhdDocument): DeriveMetaResult {
-  const validation = validateDocument(doc);
-  if (!validation.valid) return { ok: false, issues: validation.issues };
+  const timeline = buildTimeline(doc);
+  if (!timeline.ok) return { ok: false, issues: timeline.issues };
   const first = doc.masterBars[0];
   const tempo = first?.tempoChanges?.find(
     (change) => change.position[0] === 0 && change.position[1] === 1,
@@ -136,6 +139,7 @@ export function deriveMeta(doc: MhdDocument): DeriveMetaResult {
     meta: {
       summary: {
         bars: doc.masterBars.length,
+        durationMs: timeline.timeline.durationMs,
         tempo: tempo.bpm,
         timeSignature: `${first.timeSignature.numerator}/${first.timeSignature.denominator}`,
         keySignature: keySignatureName(first.keySignature),

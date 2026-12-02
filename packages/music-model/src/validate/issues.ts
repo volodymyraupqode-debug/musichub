@@ -38,6 +38,8 @@ export const ISSUE_CODES = {
   alternateEndingCountMismatch: 'alternate-ending-count-mismatch',
   // Invariant 14
   repeatPassWithoutRepeatEnd: 'repeat-pass-without-repeat-end',
+  /** Not a validation rule: the timeline cannot order this valid structure yet (ADR-0002 A37). */
+  timelineUnsupported: 'timeline-unsupported',
   // Invariant 10
   keyboardOnlyHand: 'keyboard-only-hand',
   keyboardOnlyPedal: 'keyboard-only-pedal',

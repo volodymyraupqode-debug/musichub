@@ -70,7 +70,11 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 ## DerivedMeta: `deriveMeta()`
 
-`deriveMeta(doc)` (`src/derive/derived-meta.ts`; API.md §5, ADR-0002 A35) derives the search and list metadata the client sends when saving (Phase 4). It is never stored in the document. A valid document gives `{ ok: true, meta }`, an invalid one `{ ok: false, issues }`. `meta` is DerivedMeta without `summary.durationMs`, which needs the timeline. Bar 0 gives `tempo`, `timeSignature` (`"3/4"`) and `keySignature` (the concert key, `"D major"`, `"Bb minor"`); each track gives its 0-based `position`, name, MHD family, program, `hasTab`/`hasNotation` (any staff) and `stringCount`/`tuning` of its first stringed staff (`"E2 A2 D3 G3 B3 E4"`, lowest string first). `noteName` and `keySignatureName` are the formatting helpers.
+`deriveMeta(doc)` (`src/derive/derived-meta.ts`; API.md §5, ADR-0002 A35) derives the search and list metadata the client sends when saving (Phase 4). It is never stored in the document. A valid document gives `{ ok: true, meta }`, an invalid one `{ ok: false, issues }`. `meta` is the complete DerivedMeta; `summary.durationMs` is the timeline's duration (below). Bar 0 gives `tempo`, `timeSignature` (`"3/4"`) and `keySignature` (the concert key, `"D major"`, `"Bb minor"`); each track gives its 0-based `position`, name, MHD family, program, `hasTab`/`hasNotation` (any staff) and `stringCount`/`tuning` of its first stringed staff (`"E2 A2 D3 G3 B3 E4"`, lowest string first). `noteName` and `keySignatureName` are the formatting helpers.
+
+## Timeline: `buildTimeline()`
+
+`buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played score ticks (`played[].startTick`, the first played bar at 0) are separate; milliseconds count from the audio-time origin at score tick `-leadInTicks` (alphaTab's MIDI lead-in for a before-beat grace at the very start), so `tickToMs(t, 0)` is the lead-in's length and `durationMs` includes it. A valid document whose order is not decided yet (an ending bar that opens the next repeat) gives `timeline-unsupported`. `endingGroups` is the invariant 9 grouping the validator uses.
 
 ## Ids
 

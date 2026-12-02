@@ -18,14 +18,9 @@ import {
 } from '../test-support/builders.js';
 import type { MhdDocument } from '../schema/document.js';
 import { validateDocument } from '../validate/validate-document.js';
-import {
-  deriveMeta,
-  keySignatureName,
-  noteName,
-  type DerivedMetaWithoutDuration,
-} from './derived-meta.js';
+import { deriveMeta, keySignatureName, noteName, type DerivedMeta } from './derived-meta.js';
 
-function meta(doc: MhdDocument): DerivedMetaWithoutDuration {
+function meta(doc: MhdDocument): DerivedMeta {
   const result = deriveMeta(doc);
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
   return result.meta;
@@ -38,6 +33,7 @@ describe('deriveMeta: summary', () => {
     expect(meta(minimalDocument())).toEqual({
       summary: {
         bars: 1,
+        durationMs: 2000, // one 4/4 bar at 120 bpm
         tempo: 120,
         timeSignature: '4/4',
         keySignature: 'C major',
@@ -88,8 +84,14 @@ describe('deriveMeta: summary', () => {
     doc.tracks[0]?.staves[0]?.bars.push(
       bar([beat(2, [note({ string: 1, fret: 0 })], { duration: { value: 2, dots: 1 } })]),
     );
+    // 6/8 = 2880 ticks: 1440 at 96 bpm (937.5 ms), 1440 at 140 bpm; then 3/4 at 180 bpm (1000 ms).
+    expect(meta(doc).summary.durationMs).toBeCloseTo(
+      937.5 + (1440 * 60_000) / (140 * 960) + 1000,
+      9,
+    );
     expect(meta(doc).summary).toEqual({
       bars: 2,
+      durationMs: expect.any(Number),
       tempo: 96,
       timeSignature: '6/8',
       keySignature: 'C minor',

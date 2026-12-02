@@ -22,6 +22,7 @@ import {
   rational,
   type Rational,
 } from './rational.js';
+import { endingGroups } from '../structure/ending-groups.js';
 
 export type ValidationResult = {
   /** True when there is no issue with severity `error`. Warnings do not make a document invalid. */
@@ -445,8 +446,8 @@ function checkAlternateEndings(masterBars: readonly MasterBar[], issues: Collect
  * reaches a played repeat end of its ending group. For each pass p in 1…count − 1, at least one
  * repeat-end bar of the group is played on pass p: it has no alternate endings, or they list p.
  * A group may hold several repeat ends that cover different passes (invariant 9 allows them).
- * This checks pass coverage only; it does not define the playback order of a group with several
- * repeat ends, which is left to the Phase 1 timeline work. A repeat end without alternate endings
+ * This checks pass coverage only; the playback order of such a group is the pass rule of ADR-0002
+ * A36, implemented by the timeline (`src/timeline/`). A repeat end without alternate endings
  * is played on every pass and never forms an ending group, so it always satisfies this rule.
  */
 function checkRepeatPasses(masterBars: readonly MasterBar[], issues: Collector): void {
@@ -471,30 +472,6 @@ function checkRepeatPasses(masterBars: readonly MasterBar[], issues: Collector):
       );
     }
   }
-}
-
-type IndexedBar = { bar: MasterBar; index: number };
-
-function endingGroups(masterBars: readonly MasterBar[]): IndexedBar[][] {
-  const groups: IndexedBar[][] = [];
-  let current: IndexedBar[] = [];
-  const flush = (): void => {
-    if (current.length > 0) groups.push(current);
-    current = [];
-  };
-  masterBars.forEach((bar, index) => {
-    if (!bar.alternateEndings) {
-      flush();
-      return;
-    }
-    // A one-bar repeat section (`|:1. A :|`) opens its own group.
-    if (bar.repeatStart === true && bar.repeatEnd) flush();
-    current.push({ bar, index });
-    // A bar that opens the next repeat (`|2. C |: …`) is the last ending of the current group.
-    if (bar.repeatStart === true && !bar.repeatEnd) flush();
-  });
-  flush();
-  return groups;
 }
 
 /**
