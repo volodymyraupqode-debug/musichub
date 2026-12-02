@@ -263,7 +263,7 @@ describe('repeat order (A10 deferred, A29)', () => {
     expect(build(doc).diagnostics).toEqual([]);
   });
 
-  it('a repeat end whose earlier repeat continues in an ending bar: warning, no order inferred', () => {
+  it('a repeat end whose earlier repeat continues in an ending bar: warning with the A39 MHD order', () => {
     const b = createBuilder('EA');
     const doc = b.document(
       [
@@ -279,6 +279,16 @@ describe('repeat order (A10 deferred, A29)', () => {
     expect(diagnostics.map((d) => [d.code, d.severity, d.location])).toEqual([
       ['unsupported', 'warning', { bar: 3 }],
     ]);
-    expect(diagnostics[0]?.detail).toContain('MHD leaves this order undefined (invariant 14)');
+    // A39: MHD repeats from the bar after the ending group (bar 4, index 3); alphaTab does not.
+    expect(diagnostics[0]?.detail).toContain(
+      'MHD repeats from bar 4, the bar after that ending group (ADR-0002 A39)',
+    );
+    expect(build(doc).score.masterBars.map((m) => m.isRepeatStart)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });

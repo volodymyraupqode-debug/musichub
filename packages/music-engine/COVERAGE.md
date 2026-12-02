@@ -363,3 +363,20 @@ Internal `createPlaybackController` in `src/playback/controller.ts` with `mix.ts
 | The real `AlphaTabApi` type satisfies the controller and renderer targets; only `DIAGNOSTIC_CODES` and `importScore` are runtime exports | `controller.test.ts` (compile-time and runtime) | — |
 
 **Not verified:** the real `AlphaTabApi` at run time (drawing, worker and audio-worklet messaging and timing, its pause handler's seek to the beat start), any browser (Chromium, WebKit, Safari, Firefox), listening (A18: sustain pedal, mute and solo), loops, count-in, metronome, backing tracks, `exportAudio`, a Render Score with a tick shift through the controller, a renderer that never renders (the load waits until superseded or disposed).
+
+## MHD timeline vs alphaTab 1.9.0 (ADR-0002 A36–A41)
+
+The timeline is `music-model`'s (`buildTimeline`); this section records what alphaTab plays for the same documents. Tests: `src/playback/timeline-parity.test.ts` (alphaTab's `MidiFileGenerator` played bar order and its sequencer's MIDI end time; Node only) and `src/playback/playback-score.test.ts` (warnings).
+
+| Structure | MHD timeline | alphaTab 1.9.0 | Playback Score diagnostic |
+|---|---|---|---|
+| Ending groups with several repeat ends, endings out of order, final bracket written first, no repeat start (A36) | pass rule | same order and end time | none |
+| Explicit repeat starts, D.S. al Coda, D.C. al Fine, a tempo carried across a repeat (A34) | MHD order | same order and end time | none |
+| Repeat end without its own start after an earlier repeat (A10 patterns, A37) | invariant 7 | its repeat group restarts at every closing | `unsupported`/warning `masterBar.repeatEnd` (A29) |
+| Ending bar after the group's last repeat end, not listing the final pass (A38) | skipped | played on the final pass | `unsupported`/warning `masterBar.alternateEndings` |
+| Repeat end without its own start after an ending group (A39) | repeats from the bar after the group | not repeated | `unsupported`/warning `masterBar.repeatEnd` (A29, A39 wording) |
+| Tempo change at a fractional tick (A40) | truncated tick | fractional tick (end time 0.1 ms earlier for 1/7 of a bar) | none (open owner decision) |
+| Pickup of tuplets (A40) | exact length truncated once (960) | per-beat truncation (959) | none (open owner decision) |
+| Ending bar that opens the next repeat | refused (`timeline-unsupported`) | the second repeat is not repeated | none (open owner decision) |
+
+**Not verified:** note events, the S5 parity criterion, any browser, and audio.

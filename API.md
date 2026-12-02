@@ -158,7 +158,7 @@ PUT responses:
 
 ```ts
 // Computed by music-model on the client (`deriveMeta`); the server validates the shape only (ARCHITECTURE.md §1.4).
-// Field rules: ADR-0002 A35. `durationMs` comes from the timeline (not implemented yet).
+// Field rules: ADR-0002 A35. `durationMs` comes from the timeline (ADR-0002 A33–A41).
 type DerivedMeta = {
   summary: { bars: number; durationMs: number; tempo: number; timeSignature: string; keySignature: string; trackCount: number };
   tracks: { position: number; name: string; instrumentFamily: string; midiProgram: number;

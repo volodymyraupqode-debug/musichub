@@ -109,3 +109,19 @@ export {
   type ValidationIssue,
 } from './validate/issues.js';
 export { validateDocument, type ValidationResult } from './validate/validate-document.js';
+export { endingGroups, type IndexedBar } from './structure/ending-groups.js';
+export {
+  playbackOrder,
+  type BarPass,
+  type PlaybackOrderResult,
+} from './timeline/playback-order.js';
+export {
+  buildTimeline,
+  msToTick,
+  positionTicks,
+  tickToMs,
+  type PlayedBar,
+  type TempoPoint,
+  type Timeline,
+  type TimelineResult,
+} from './timeline/timeline.js';
