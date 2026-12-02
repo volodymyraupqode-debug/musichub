@@ -3,6 +3,8 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
+> **Changelog v0.2.3:** §4.4 and §5: how alphaTab 1.9.0 colours the attribution (one path with its bar's staff lines), the global-only use of `display.resources.staffLineColor`, and the PROJECT_SPEC §7 colour exception (owner decision 2026-12-03, Option D). T1–T5 values unchanged.
+>
 > **Changelog v0.2.2:** Owner decisions T1–T5 (2026-12-03) recorded: provisional accent (§4.1), the 12-slot track palette with one shade per theme and non-colour track identity (§4.2), neutrals (§4.3), status and notation colours (§4.4), the token architecture (§2), accessibility requirements (§4.5); §5 maps staff lines to their own `color.notation.staffLine`. Decisions only: no token package exists yet.
 >
 > **Changelog v0.2.1:** Q2 resolved. **shadcn/ui** (Tailwind CSS v4 + Radix primitives) is the web component base; React Hook Form for forms; Canvas 2D for visualisations; Three.js not used.
@@ -116,7 +118,7 @@ Slightly cool greys.
 | `color.notation.staffLine` | `#8C929C` |
 
 - **Light paper in both themes** for the first implementation (§1.2 allows light paper inside dark chrome); a dark paper option is later work with `applyTheme`.
-- **Staff lines and the attribution.** alphaTab 1.9.0 fills its "♪ alphaTab.net" attribution with the staff-line colour, so `notation.staffLine` decides the attribution's visibility: it must keep **at least 3:1** against `notation.paper` (audit: `#8C929C` 3.13:1; alphaTab's default `#A5A5A5` 2.46:1).
+- **Staff lines and the attribution.** alphaTab 1.9.0 paints the "♪ alphaTab.net" attribution and the staff lines of the bar that carries it as **one path** in that bar's staff-line colour: `display.resources.staffLineColor`, unless a per-bar `BarStyle` staff-line colour overrides it. There is no independent attribution-colour setting. MusicHub sets `notation.staffLine` only through the global `display.resources.staffLineColor` and never uses per-bar `BarStyle` staff-line colours, so the attribution takes `notation.staffLine`. This is permitted by the colour exception in PROJECT_SPEC §7 (owner decision 2026-12-03, Option D): the attribution's shape, size, geometry and placement stay alphaTab's, and `notation.staffLine` must keep **at least 3:1** against `notation.paper` (audit: `#8C929C` 3.13:1; alphaTab's default `#A5A5A5` 2.46:1).
 - **Cursor and selection** (`color.cursor.beat`, `color.cursor.bar`, `color.selection`) derive from `color.accent.default` with controlled opacity; their exact opacities are set and measured in the implementation.
 - **No extra colours** for percussion, instrument families or the selected track (they use the track colour plus a non-colour indicator) unless a later documented need justifies one.
 - **Deferred to Phase 2:** `color.hand.*`, `color.key.*`, `color.practice.*` (names reserved, no values).
@@ -138,13 +140,13 @@ alphaTab colors/fonts are set through `display.resources` (and per-element styli
 
 | alphaTab resource (verify exact names in spike S1) | Token |
 |---|---|
-| staff lines (`staffLineColor`; also fills the attribution, §4.4) | `color.notation.staffLine` |
+| staff lines (global `staffLineColor` only, no per-bar `BarStyle`; also colours the attribution, §4.4) | `color.notation.staffLine` |
 | bar separators, main glyphs | `color.notation.ink` |
 | secondary glyphs (fingering, annotations) | `color.notation.inkMuted` |
 | score title/subtitle fonts | UI font family |
 | background (container CSS) | `color.notation.paper` |
 
-Cursor and editor selection are our overlay (`color.cursor.beat`, `color.cursor.bar`, `color.selection`, derived from the accent, §4.4). Loop-range highlighting uses alphaTab's Selection API (`highlightPlaybackRange`), styled via CSS where possible. Theme switching triggers a re-render. The "♪ alphaTab.net" attribution stays exactly as alphaTab renders it in both themes (PROJECT_SPEC §7, Q9). Score containers reserve space for it; padding, overflow and scroll containers must not clip it. Ink colors chosen for `display.resources` must keep it legible. Any restyling or relocation needs written maintainer permission.
+Cursor and editor selection are our overlay (`color.cursor.beat`, `color.cursor.bar`, `color.selection`, derived from the accent, §4.4). Loop-range highlighting uses alphaTab's Selection API (`highlightPlaybackRange`), styled via CSS where possible. Theme switching triggers a re-render. The "♪ alphaTab.net" attribution stays exactly as alphaTab renders it in both themes (PROJECT_SPEC §7, Q9); its colour follows `notation.staffLine` through `display.resources.staffLineColor` only, at least 3:1 against the paper (PROJECT_SPEC §7 colour exception, §4.4). Score containers reserve space for it; padding, overflow and scroll containers must not clip it. Any other restyling or relocation needs written maintainer permission.
 
 ## 6. Components (packages/ui)
 
