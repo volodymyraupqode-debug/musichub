@@ -2,7 +2,7 @@
 
 The alphaTab adapter of MusicHub (MUSIC_ENGINE.md §1–§6, ARCHITECTURE.md §3.1): import and export, MHD ⇄ alphaTab Score, render controller, playback and the playback clock. MHD (`@musichub/music-model`) stays the only persisted music model; alphaTab objects, alphaTab JSON and alphaTab runtime ids are never persisted (AGENT_RULES.md §4).
 
-**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (merged, PR #32): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). PR 4c (merged, PR #35): the internal Playback Score and `midiLoad` hook module (ADR-0002 A28, A29). The internal audio-anchored `PlaybackClock` implementation (merged, PR #36; ADR-0004 Addendum 2, Option B tick interpolation) its internal driver from alphaTab's player events, and the internal `PlaybackController` (merged, PR #37; ADR-0002 A30–A32). `PlaybackController` and the exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
+**Status:** Phase 1 PR 4a (merged, PR #31): the file importer `importScore`. PR 4b (merged, PR #32): the internal `toAlphaTab` Render Score adapter (ADR-0002 A27). PR 4c (merged, PR #35): the internal Playback Score and `midiLoad` hook module (ADR-0002 A28, A29). The internal audio-anchored `PlaybackClock` implementation (merged, PR #36; ADR-0004 Addendum 2, Option B tick interpolation) its internal driver from alphaTab's player events, and the internal `PlaybackController` (merged, PR #37; ADR-0002 A30–A32). The public browser entry `createBrowserPlayback` and the asset copy script (local, `phase1/web-alphatab-integration`, not merged; ADR-0004 Addendum 4). The exports follow in later Phase 1 pull requests, within the decisions recorded in ADR-0002 (A1–A26) and ADR-0004. MHD v1 is not declared stable, so nothing here saves documents for users (A24).
 
 ## Import: `importScore()`
 
@@ -60,6 +60,18 @@ if (result.ok) {
 ## PlaybackController (internal factory, public contract)
 
 `createPlaybackController({ api, renderer, time })` (`src/playback/controller.ts`) loads an MHD document through an injected `ScoreRenderer` (`allTracksRenderer` renders every track), plays it through the `midiLoad` hook, exposes the clock, and manages mute, solo and volume by MHD track id (MUSIC_ENGINE.md §5, ADR-0002 A30–A32). The contract types (`PlaybackController`, `ScoreRenderer`, `RenderRequest`, `RenderScoreHandle`, `PlaybackLoadResult`, `TrackMix*`) are exported from the package entry point; the factory takes the alphaTab API and stays internal. Tests: `src/playback/controller.test.ts` (fake API), `src/playback/controller-offline.test.ts` (alphaTab's synthesizer offline).
+
+## Browser playback: `createBrowserPlayback()`
+
+```ts
+import { createBrowserPlayback } from '@musichub/music-engine';
+
+const playback = createBrowserPlayback({ container, assetBaseUrl: '/alphatab/1.9.0/' });
+await playback.controller.load(document); // renders every track, then plays through the Playback Score
+playback.dispose(); // on unmount; idempotent
+```
+
+Browser only (MUSIC_ENGINE.md §5 *Browser playback*, ADR-0004 Addendum 4). The assets come from this package's bin: `musichub-copy-alphatab-assets public/alphatab` copies the pinned alphaTab's worklet script, core, Bravura font and SoundFont into `public/alphatab/1.9.0/`. Tests: `src/browser/*.test.ts` (fake API, no browser); the browser run is `apps/web/e2e/studio-local.spec.ts`.
 
 ## NoteEvents: `buildNoteEvents()`
 

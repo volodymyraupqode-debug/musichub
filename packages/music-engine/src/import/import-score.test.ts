@@ -107,6 +107,7 @@ describe('public API (K1)', () => {
     expect(Object.keys(engine).sort()).toEqual([
       'DIAGNOSTIC_CODES',
       'buildNoteEvents',
+      'createBrowserPlayback',
       'importScore',
     ]);
     expect(engine.DIAGNOSTIC_CODES).toEqual([

@@ -27,3 +27,10 @@ export type {
 // NoteEvents (MUSIC_ENGINE.md §3.5; ADR-0002 A42–A43): alphaTab-compatible note-on events on the
 // music-model timeline. The `NoteEvent` type is music-model's; no alphaTab type is exposed.
 export { buildNoteEvents, type NoteEventsResult } from './playback/note-events.js';
+// Browser playback (owner decisions O1–O4, ADR-0004; MUSIC_ENGINE.md §5 *Browser playback*): the
+// alphaTab browser API and a PlaybackController in one container; no alphaTab type is exposed.
+export {
+  createBrowserPlayback,
+  type BrowserPlayback,
+  type BrowserPlaybackOptions,
+} from './browser/create-browser-playback.js';
