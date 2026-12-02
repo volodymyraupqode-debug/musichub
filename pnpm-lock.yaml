@@ -277,6 +277,9 @@ importers:
       '@musichub/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@musichub/music-engine':
+        specifier: workspace:*
+        version: link:../../packages/music-engine
       '@musichub/music-model':
         specifier: workspace:*
         version: link:../../packages/music-model

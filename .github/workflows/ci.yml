@@ -137,7 +137,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium webkit
       - name: Playwright smoke (no API in this job, expects API unavailable)
         run: pnpm turbo run test:e2e --filter=@musichub/web
         env:
