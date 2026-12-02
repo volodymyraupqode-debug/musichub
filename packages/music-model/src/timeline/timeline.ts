@@ -7,23 +7,17 @@
 // - played: ticks along the playback order (`played[].startTick`), the axis of the tempo map, of
 //   milliseconds and of `durationMs`.
 //
-// Ticks (PPQ 960) are integers. MHD fractions stay exact; a fraction becomes a tick only once, by
-// truncation (A40): a position in a bar is `trunc(position × nominal bar length)` from the bar's
-// integer origin; a pickup bar (A33) lasts the exact length of its longest voice, truncated once.
+// Ticks (PPQ 960) follow alphaTab 1.9.0's own calculations exactly (A40 as revised): bar origins
+// are integer sums of integer bar lengths (no drift); a position in a bar is
+// `nominal × (numerator / denominator)`, fractional where alphaTab keeps the fraction
+// (`ModelUtils.ratioPositionToTick`); a pickup bar (A33) lasts its longest voice laid out as
+// alphaTab's `Voice.finish` does, from per-beat truncated durations. MHD fractions stay exact.
 // Tempo (A34): every played occurrence of a bar applies its tempo changes at their positions
 // (measured against the nominal bar length, also in a pickup bar); otherwise the last tempo played
 // continues. Fermatas add no time (A41).
 import { PPQ } from '../constants.js';
-import type { MasterBar, MhdDocument, TimeSignature } from '../schema/document.js';
+import type { Beat, MasterBar, MhdDocument, TimeSignature } from '../schema/document.js';
 import { ISSUE_CODES, type ValidationIssue } from '../validate/issues.js';
-import {
-  add,
-  barTicks,
-  durationTicks,
-  ZERO,
-  compare,
-  type Rational,
-} from '../validate/rational.js';
 import { validateDocument } from '../validate/validate-document.js';
 import { playbackOrder, type BarPass } from './playback-order.js';
 
@@ -60,36 +54,110 @@ export type TimelineResult =
   | { ok: true; timeline: Timeline }
   | { ok: false; reason: 'invalid-document' | 'unsupported-structure'; issues: ValidationIssue[] };
 
-/** `trunc(a / b)` for non-negative integers. */
-const truncate = (value: Rational): number => Math.trunc(value.numerator / value.denominator);
-
 function nominalLengths(masterBars: readonly MasterBar[]): number[] {
   let signature: TimeSignature = { numerator: 4, denominator: 4 };
   return masterBars.map((bar) => {
     if (bar.timeSignature) signature = bar.timeSignature;
-    return truncate(barTicks(signature));
+    // alphaTab 1.9.0 `MasterBar.calculateDuration(false)`.
+    return signature.numerator * valueToTicks(signature.denominator);
   });
 }
 
-/** A33: the exact length of the pickup bar's longest voice (grace beats take no time). */
-function pickupLength(doc: MhdDocument): Rational {
-  let longest = ZERO;
+/** `x | 0` of alphaTab: truncation of a non-negative number to an integer. */
+const int = (value: number): number => Math.trunc(value);
+
+/** alphaTab 1.9.0 `MidiUtils.valueToTicks`. */
+const valueToTicks = (value: number): number => int(PPQ * (4 / value));
+
+/** A main beat's playback length as alphaTab 1.9.0 computes it (`Beat._calculateDuration`). */
+function beatTicks(beat: Beat): number {
+  let ticks = valueToTicks(beat.duration.value);
+  if (beat.duration.dots === 2) ticks = ticks + int(ticks / 4) * 3;
+  else if (beat.duration.dots === 1) ticks = ticks + int(ticks / 2);
+  const tuplet = beat.duration.tuplet;
+  if (tuplet) ticks = int((ticks * tuplet.normal) / tuplet.actual);
+  return ticks;
+}
+
+/** A grace beat's playback length in alphaTab 1.9.0 (`Beat.updateDurations`). */
+function graceTicks(beat: Beat): number {
+  if (beat.duration.value === 16) return valueToTicks(64);
+  if (beat.duration.value === 32) return valueToTicks(128);
+  return valueToTicks(32);
+}
+
+type Laid = { start: number; length: number };
+
+/**
+ * A voice's length as alphaTab 1.9.0 computes it (`Voice.finish`, `Voice.calculateDuration`): beats
+ * in order with their playback lengths; a before-beat grace group takes its time from the previous
+ * main beat (at the start of the voice it starts before 0), an on-beat group from its own main
+ * beat; the length runs from the first beat's start to the end of the last.
+ */
+function voiceTicks(beats: readonly Beat[]): number {
+  const laid: Laid[] = [];
+  let tick = 0;
+  let group: { beat: Beat; laid: Laid }[] = [];
+  let previousMain: Laid | undefined;
+  for (const beat of beats) {
+    if (beat.grace) {
+      const entry = { start: tick, length: graceTicks(beat) };
+      laid.push(entry);
+      group.push({ beat, laid: entry });
+      tick += entry.length;
+      continue;
+    }
+    const main: Laid = { start: 0, length: beatTicks(beat) };
+    const firstGrace = group[0];
+    const lastGrace = group[group.length - 1];
+    if (firstGrace && lastGrace) {
+      const stolen = lastGrace.laid.start + lastGrace.laid.length - firstGrace.laid.start;
+      if (firstGrace.beat.grace === 'beforeBeat') {
+        if (previousMain) {
+          previousMain.length -= stolen;
+          tick = previousMain.start + previousMain.length;
+        } else {
+          tick = -stolen;
+        }
+        for (const { laid: grace } of group) {
+          grace.start = tick;
+          tick += grace.length;
+        }
+      } else {
+        main.length -= stolen;
+        tick = lastGrace.laid.start + lastGrace.laid.length;
+      }
+    }
+    main.start = tick;
+    laid.push(main);
+    previousMain = main;
+    group = [];
+    tick += main.length;
+  }
+  const first = laid[0];
+  const last = laid[laid.length - 1];
+  return first && last ? last.start + last.length - first.start : 0;
+}
+
+/** A33: the pickup bar lasts as long as its longest voice, in alphaTab 1.9.0's calculation. */
+function pickupLength(doc: MhdDocument): number {
+  let longest = 0;
   for (const track of doc.tracks) {
     for (const staff of track.staves) {
       for (const voice of staff.bars[0]?.voices ?? []) {
-        let length = ZERO;
-        for (const beat of voice.beats)
-          if (!beat.grace) length = add(length, durationTicks(beat.duration));
-        if (compare(length, longest) > 0) longest = length;
+        longest = Math.max(longest, voiceTicks(voice.beats));
       }
     }
   }
   return longest;
 }
 
-/** Tick offset of a position inside a bar (A40). */
+/**
+ * Tick offset of a position inside a bar as alphaTab 1.9.0 computes it
+ * (`ModelUtils.ratioPositionToTick` of the adapter's ratio): fractional where it is not whole.
+ */
 export function positionTicks(position: readonly [number, number], nominal: number): number {
-  return Math.trunc((position[0] * nominal) / position[1]);
+  return nominal * (position[0] / position[1]);
 }
 
 /** The timeline of a valid document. */
@@ -114,7 +182,7 @@ export function buildTimeline(doc: MhdDocument): TimelineResult {
   }
   const nominal = nominalLengths(doc.masterBars);
   const lengths = [...nominal];
-  if (doc.masterBars[0]?.isAnacrusis) lengths[0] = truncate(pickupLength(doc));
+  if (doc.masterBars[0]?.isAnacrusis) lengths[0] = pickupLength(doc);
   const barStartTicks: number[] = [];
   lengths.reduce((start, length, index) => {
     barStartTicks[index] = start;

@@ -375,8 +375,9 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 | Repeat end without its own start after an earlier repeat (A10 patterns, A37) | invariant 7 | its repeat group restarts at every closing | `unsupported`/warning `masterBar.repeatEnd` (A29) |
 | Ending bar after the group's last repeat end, not listing the final pass (A38) | skipped | played on the final pass | `unsupported`/warning `masterBar.alternateEndings` |
 | Repeat end without its own start after an ending group (A39) | repeats from the bar after the group | not repeated | `unsupported`/warning `masterBar.repeatEnd` (A29, A39 wording) |
-| Tempo change at a fractional tick (A40) | truncated tick | fractional tick (end time 0.1 ms earlier for 1/7 of a bar) | none (open owner decision) |
-| Pickup of tuplets (A40) | exact length truncated once (960) | per-beat truncation (959) | none (open owner decision) |
+| Tempo change at a fractional tick (A40 revised) | fractional tick, as alphaTab | same end time | none |
+| Pickup bars: tuplets, triplets, double dots, before-beat and on-beat graces (A33, A40 revised) | alphaTab's per-beat layout (e.g. 959 for seven 7:4 sixteenths, 1080 with a leading eighth grace) | same length (`MasterBar.calculateDuration`) and end time | none |
+| Before-beat grace at the very start (tick shift) | not shifted: played tick 0 = first bar start | MIDI shifted by the grace length (tick lookup unshifted); audio longer by it (62.5 ms for an eighth at 120 bpm) | none (open owner decision) |
 | Ending bar that opens the next repeat | refused (`timeline-unsupported`) | the second repeat is not repeated | none (open owner decision) |
 
 **Not verified:** note events, the S5 parity criterion, any browser, and audio.

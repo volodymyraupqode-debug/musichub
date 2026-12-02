@@ -186,38 +186,93 @@ describe('MHD timeline vs alphaTab 1.9.0', () => {
     ]);
   });
 
-  // A40 as decided (truncate once to integer ticks) is not what alphaTab 1.9.0 does: it keeps a
-  // tempo change's fractional tick (ModelUtils.ratioPositionToTick) and sums a pickup bar's
-  // per-beat truncated durations (MasterBar.calculateDuration). Both differences are pinned here
-  // and reported to the owner; the Playback Score diagnostics do not report them.
-  it('A40: a tempo change at 1/7 of a bar: same order, the timeline truncates the tick (alphaTab does not)', () => {
+  // A40 (revised 2026-12-02): the timeline reproduces alphaTab 1.9.0's tick calculations: a tempo
+  // change keeps its fractional tick (ModelUtils.ratioPositionToTick) and a pickup bar sums its
+  // per-beat truncated lengths, laid out as Voice.finish does (MasterBar.calculateDuration).
+  it('A40: a tempo change at 1/7 of a bar: same order and the same end time', () => {
     const result = compare(documentOf([{}, { tempoChanges: [{ position: [1, 7], bpm: 90 }] }, {}]));
     expect(result.warnings).toEqual([]);
     expect(result.mhd).toBe(result.alphaTab);
-    const ms = (ticks: number, bpm: number) => (ticks * 60_000) / (bpm * 960);
-    const exactTick = 3840 + 3840 / 7; // alphaTab's tempo event tick
-    expect(result.durationMs).toBeCloseTo(ms(3840 + 548, 120) + ms(11520 - 3840 - 548, 90), 9);
-    expect(result.alphaTabEndMs).toBeCloseTo(ms(exactTick, 120) + ms(11520 - exactTick, 90), 9);
+    expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
   });
 
-  it('A40: a pickup of seven 7:4 sixteenths: the timeline gives 960 ticks, alphaTab 959', () => {
+  const septuplet = { value: 16 as const, dots: 0 as const, tuplet: { actual: 7, normal: 4 } };
+  const PICKUPS: [
+    string,
+    (b: ReturnType<typeof createBuilder>) => ReturnType<ReturnType<typeof createBuilder>['beat']>[],
+  ][] = [
+    [
+      'seven 7:4 sixteenths (959)',
+      (b) => Array.from({ length: 7 }, () => b.pitched(60, { duration: septuplet })),
+    ],
+    [
+      'a triplet of eighths',
+      (b) =>
+        Array.from({ length: 3 }, () =>
+          b.pitched(60, { duration: { value: 8, dots: 0, tuplet: { actual: 3, normal: 2 } } }),
+        ),
+    ],
+    ['a double-dotted sixteenth', (b) => [b.pitched(60, { duration: b.duration(16, 2) })]],
+    [
+      'an on-beat grace, then a quarter',
+      (b) => [b.pitched(59, { grace: 'onBeat', duration: b.duration(16) }), b.pitched(60)],
+    ],
+    [
+      'a quarter, a before-beat grace, a quarter',
+      (b) => [
+        b.pitched(57),
+        b.pitched(59, { grace: 'beforeBeat', duration: b.duration(32) }),
+        b.pitched(60),
+      ],
+    ],
+  ];
+
+  it.each(PICKUPS)('A33/A40: a pickup of %s: the timeline matches alphaTab', (_name, beats) => {
     const b = createBuilder('TQ');
-    const septuplet = { value: 16 as const, dots: 0 as const, tuplet: { actual: 7, normal: 4 } };
+    const doc = b.document(
+      [
+        b.firstBar({ isAnacrusis: true }),
+        b.masterBar({ tempoChanges: [{ position: [1, 3], bpm: 100 }] }),
+      ],
+      [b.track('Piano', [b.staff([b.bar([beats(b)]), b.bar([b.quarters(62)])])])],
+    );
+    const timeline = buildTimeline(doc);
+    const render = toAlphaTab(doc);
+    if (!timeline.ok || !render.ok) throw new Error('setup');
+    expect(timeline.timeline.written.barLengthTicks[0]).toBe(
+      render.score.masterBars[0]?.calculateDuration(),
+    );
+    const result = compare(doc);
+    expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
+  });
+
+  // Open (owner decision pending): a before-beat grace at the very start makes alphaTab 1.9.0 shift
+  // every MIDI event by the grace's length (AlphaSynthMidiFileHandler.tickShift); its tick lookup
+  // (the cursor and clock axis) is not shifted. The pickup length matches; the audio is longer.
+  it('the tick shift of a leading before-beat grace is not in the timeline (pinned difference)', () => {
+    const b = createBuilder('TS');
     const doc = b.document(
       [b.firstBar({ isAnacrusis: true }), b.masterBar()],
       [
         b.track('Piano', [
           b.staff([
-            b.bar([Array.from({ length: 7 }, () => b.pitched(60, { duration: septuplet }))]),
+            b.bar([
+              [b.pitched(59, { grace: 'beforeBeat', duration: b.duration(8) }), b.pitched(60)],
+            ]),
             b.bar([b.quarters(62)]),
           ]),
         ]),
       ],
     );
-    const timeline = buildTimeline(doc);
     const render = toAlphaTab(doc);
-    if (!timeline.ok || !render.ok) throw new Error('setup');
-    expect(timeline.timeline.written.barLengthTicks[0]).toBe(960);
-    expect(renderMidi(render.score).lookup.masterBars[1]?.start).toBe(959);
+    if (!render.ok) throw new Error('setup');
+    const midi = renderMidi(render.score);
+    const timeline = buildTimeline(doc);
+    if (!timeline.ok) throw new Error('setup');
+    expect(timeline.timeline.written.barLengthTicks[0]).toBe(1080); // matches alphaTab
+    expect(midi.tickShift).toBe(120);
+    expect(midi.lookup.masterBars.map((bar) => bar.start)).toEqual([0, 1080]); // lookup: unshifted
+    const result = compare(doc);
+    expect(result.alphaTabEndMs - result.durationMs).toBeCloseTo((120 * 60_000) / (120 * 960), 6); // 62.5 ms
   });
 });

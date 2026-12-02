@@ -265,7 +265,7 @@ describe('written and played ticks', () => {
     expect(t.durationMs).toBe(1000 + 2000);
   });
 
-  it('A40: a pickup of seven 7:4 sixteenths is truncated once (960), not per beat (959)', () => {
+  it('A40: a pickup of seven 7:4 sixteenths sums per-beat truncated lengths (959), as alphaTab', () => {
     const septuplet = { value: 16 as const, dots: 0 as const, tuplet: { actual: 7, normal: 4 } };
     const pickup = bar(
       Array.from({ length: 7 }, () => beat(16, [note({ pitch: 60 })], { duration: septuplet })),
@@ -274,14 +274,45 @@ describe('written and played ticks', () => {
       [{ isAnacrusis: true }, {}],
       [track('piano', [pitchStaff([pickup, bar([rest(1)])])])],
     );
-    expect(timelineOf(doc).written.barLengthTicks[0]).toBe(960);
+    const t = timelineOf(doc);
+    expect(t.written.barLengthTicks[0]).toBe(959); // 7 × trunc(240 × 4 / 7) = 7 × 137
+    expect(t.written.barStartTicks).toEqual([0, 959]); // later origins are whole sums, no drift
   });
 
-  it('A40: positions truncate from the exact bar origin, without accumulated error', () => {
-    expect(positionTicks([1, 7], 3840)).toBe(548);
+  it('A40: pickup graces: a leading before-beat grace adds its length, an on-beat grace does not', () => {
+    const before = bar([
+      beat(8, [note({ pitch: 59 })], { grace: 'beforeBeat' }),
+      beat(4, [note({ pitch: 60 })]),
+    ]);
+    const onBeat = bar([
+      beat(8, [note({ pitch: 59 })], { grace: 'onBeat' }),
+      beat(4, [note({ pitch: 60 })]),
+    ]);
+    const pickupOf = (first: ReturnType<typeof bar>) =>
+      timelineOf(
+        documentOf(
+          [{ isAnacrusis: true }, {}],
+          [track('piano', [pitchStaff([first, bar([rest(1)])])])],
+        ),
+      ).written.barLengthTicks[0];
+    expect(pickupOf(before)).toBe(960 + 120); // the grace starts at −120 (alphaTab Voice.finish)
+    expect(pickupOf(onBeat)).toBe(960); // taken from its main beat
+  });
+
+  it('A40: a double-dotted value truncates per step like alphaTab', () => {
+    const dotted = bar([beat(16, [note({ pitch: 60 })], { duration: { value: 16, dots: 2 } })]);
+    const doc = documentOf(
+      [{ isAnacrusis: true }, {}],
+      [track('piano', [pitchStaff([dotted, bar([rest(1)])])])],
+    );
+    expect(timelineOf(doc).written.barLengthTicks[0]).toBe(240 + 60 * 3); // 240 + trunc(240/4) × 3
+  });
+
+  it('A40: positions keep the fraction alphaTab keeps, from integer bar origins', () => {
+    expect(positionTicks([1, 7], 3840)).toBe(3840 * (1 / 7));
     expect(positionTicks([2, 3], 3840)).toBe(2560);
     const t = timelineOf(documentOf([{}, {}, { tempoChanges: [{ position: [1, 7], bpm: 60 }] }]));
-    expect(t.tempo.map((p) => p.tick)).toEqual([0, 2 * 3840 + 548]);
+    expect(t.tempo.map((p) => p.tick)).toEqual([0, 2 * 3840 + 3840 * (1 / 7)]);
   });
 });
 
