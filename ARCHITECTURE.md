@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Consistent with PROJECT_SPEC.md v0.2.
 >
+> **Changelog v0.2.5:** §4: the alphaTab browser integration (owner decisions O1–O6, 2026-12-03; ADR-0004 Addendum 4): assets copied by music-engine's `musichub-copy-alphatab-assets` into the versioned `public/alphatab/1.9.0/`, `createBrowserPlayback` as the only way the web app reaches alphaTab, and the unlinked local-development route `/studio/local`.
+>
 > **Changelog v0.2.4:** Sprint 1 reconciliation: SeaweedFS replaces MinIO for local S3 (ADR-0007); Compose `full` profile moved to Phase 4; PHP 8.4 via `php84` locally.
 >
 > **Changelog v0.2.3:** Q20/Q21: no Learning module or audio-analysis component in v1; extension points documented (Practice module, `practice-core` input-agnostic).
@@ -148,11 +150,11 @@ Tasks `build`, `lint`, `typecheck`, `test`, `test:e2e`, `codegen` (OpenAPI → a
 - **Per-frame work never goes through React.** The score cursor (alphaTab), the visualizer and the piano-roll playhead run their own `requestAnimationFrame` loops and read `PlaybackClock`. React state holds only coarse state (playing/paused, bar number at ≤ 10 Hz).
 - **alphaTab under Turbopack (Next.js 16 default)**, per the alphaTab docs section "Next.js with Turbopack" (since 1.9.0). ADR‑0004 accepted with documented limitations after spike S1 ([docs/spikes/s1-turbopack.md](docs/spikes/s1-turbopack.md)):
   - Do **not** use `@coderline/alphatab-webpack`; Turbopack runs no webpack plugins. `next build --webpack` stays a documented fallback only.
-  - `predev`/`prebuild` script copies `font/`, `soundfont/`, `alphaTab.mjs`, `alphaTab.core.mjs` from the package dist into `public/alphatab/` (git-ignored).
-  - Settings: `core.scriptFile: '/alphatab/alphaTab.mjs'`, `core.fontDirectory: '/alphatab/font/'`, `player.soundFont: '/alphatab/soundfont/sonivox.sf2'` (prefix with `basePath` if used).
+  - `predev`/`prebuild` run music-engine's `musichub-copy-alphatab-assets public/alphatab`, which copies the files the browser loads by URL (`alphaTab.mjs`, `alphaTab.core.mjs`, the Bravura woff2/woff/otf, `sonivox.sf2`, their licence texts) from the pinned alphaTab into the versioned, git-ignored `public/alphatab/1.9.0/` (ADR-0004 Addendum 4). `apps/web` has no alphaTab dependency of its own.
+  - Settings (set by `createBrowserPlayback` from its `assetBaseUrl`, `/alphatab/1.9.0/`): `core.scriptFile: '/alphatab/1.9.0/alphaTab.mjs'`, `core.fontDirectory: '/alphatab/1.9.0/font/'`, `player.soundFont: '/alphatab/1.9.0/soundfont/sonivox.sf2'` (prefix with `basePath` if used).
   - Confirmed by spike S1: Turbopack bundles and starts the alphaTab workers; the audio worklet loads the core from `public/alphatab/` via `core.scriptFile`. Chromium and Playwright WebKit pass automated checks; Safari and Firefox pass manual checks.
   - Cost: alphaTab ships twice, in the bundle and as `public/alphatab/alphaTab.core.mjs` for the worklet (≈ 2.6 MB, ≈ 0.53 MB gzip for 1.9.0 in the spike build), loaded on the first Play. Cache it long only with versioned URLs or revalidation (ADR‑0004).
-  - Production integration (`packages/music-engine`, `apps/web`) follows in Phase 1; until then alphaTab exists only in `spikes/s1-turbopack`.
+  - Production integration (Phase 1, local on `phase1/web-alphatab-integration`, not merged): `apps/web` imports only `@musichub/music-engine`; `createBrowserPlayback({ container, assetBaseUrl })` creates the alphaTab API and the PlaybackController in a client component loaded with `next/dynamic` and `ssr: false`, and `dispose()` runs on unmount (MUSIC_ENGINE.md §5 *Browser playback*). Turbopack bundles alphaTab's workers also through the workspace package (production build, Playwright Chromium and WebKit).
 - **State:**
   - Server state: TanStack Query (generated client).
   - Studio/editor state: a **Zustand** store created in `editor-core` with `zustand/vanilla`, so it works without React in tests and in React Native. It holds the document, selection, undo/redo stacks and panel state. `apps/web` binds it with `useStore(store, selector)`. Every document mutation goes through `editor-core` commands; components never `set()` document data directly.
@@ -160,6 +162,7 @@ Tasks `build`, `lint`, `typecheck`, `test`, `test:e2e`, `codegen` (OpenAPI → a
   - Forms: React Hook Form + Zod resolver.
 - **Local persistence:** IndexedDB stores the working document and the unsynced command log per composition. A Web Lock (`navigator.locks`) per composition allows one editing tab; other tabs open read-only.
 - **Routes (initial):** `/` · `/explore` · `/c/[slug]` · `/u/[username]` · `/library` · `/studio/new` · `/studio/[compositionId]` · `/practice/[compositionId]` · `/settings` · `/auth/*`.
+- **`/studio/local`** (owner decision O5, 2026-12-03): an unlinked local-development viewer (`noindex`): open a local file, `importScore` with a client UUIDv7 (`generateDocumentId`), render every track, Play/Pause/Stop, import diagnostics as text. React state holds coarse state only; the clock state is written into the DOM by a 4 Hz timer. Not a public release: `/legal/notices` and the attribution test must exist before any build is shown to users.
 
 ## 5. API application (apps/api)
 

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "musichub-copy-alphatab-assets public/alphatab",
     "dev": "next dev --port 3000",
+    "prebuild": "musichub-copy-alphatab-assets public/alphatab",
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "eslint .",
@@ -14,6 +16,7 @@
   },
   "dependencies": {
     "@musichub/api-client": "workspace:*",
+    "@musichub/music-engine": "workspace:*",
     "@musichub/music-model": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",

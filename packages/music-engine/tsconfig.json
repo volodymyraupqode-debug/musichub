@@ -1,6 +1,9 @@
 {
   "extends": "@musichub/config/tsconfig/library.json",
   "compilerOptions": {
+    // The alphaTab adapter runs in browsers: DOM types for the browser entry (`src/browser/`,
+    // `createBrowserPlayback({ container: HTMLElement })`, ADR-0004).
+    "lib": ["ES2023", "DOM"],
     // Node types for tests (fixture files, checksums); the build below removes them again.
     "types": ["node"]
   }

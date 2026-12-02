@@ -10,8 +10,12 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "musichub-copy-alphatab-assets": "./scripts/copy-alphatab-assets.mjs"
+  },
   "files": [
-    "dist"
+    "dist",
+    "scripts/copy-alphatab-assets.mjs"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

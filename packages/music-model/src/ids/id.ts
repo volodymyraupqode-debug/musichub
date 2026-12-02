@@ -36,7 +36,8 @@ export function createIdGenerator(randomBytes: RandomBytesSource): () => string 
 
 type WebCrypto = { getRandomValues(bytes: Uint8Array): Uint8Array };
 
-function webCryptoSource(): RandomBytesSource {
+/** The platform Web Crypto API as a random byte source; throws without one. */
+export function webCryptoSource(): RandomBytesSource {
   const webCrypto = (globalThis as { crypto?: WebCrypto }).crypto;
   if (typeof webCrypto?.getRandomValues !== 'function') {
     throw new Error(
