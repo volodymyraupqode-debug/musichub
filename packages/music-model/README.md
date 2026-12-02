@@ -82,7 +82,7 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 ## Ids
 
-- **Document id:** lowercase UUIDv7 (`DocumentIdSchema`), the composition id once synced (DATABASE.md §1, Laravel `Str::uuid7()`), client-generated before. This package does not generate document ids yet.
+- **Document id:** lowercase UUIDv7 (`DocumentIdSchema`), the composition id once synced (DATABASE.md §1, Laravel `Str::uuid7()`), client-generated before: `generateDocumentId()` returns a lowercase UUIDv7 from `Date.now` and `crypto.getRandomValues` (RFC 9562; 48-bit millisecond time, 74 random bits); ids of one generator are strictly increasing (within one millisecond, or when the clock goes back, the random bits are incremented). `createDocumentIdGenerator({ now, randomBytes })` injects the time and random sources (tests, other platforms).
 - **Element ids:** `generateId()` returns 12 base62 characters from `crypto.getRandomValues` (rejection sampling, no modulo bias, no `Math.random`). They are unique within a document, never derived from positions and unchanged by edits or moves; import, copy and paste create new ones. Where Web Crypto is missing (React Native without a polyfill), `generateId()` throws a clear error; `createIdGenerator(source)` builds a generator over a platform source. `isMhdId()` checks the format.
 
 ## Extensions

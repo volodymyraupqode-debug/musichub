@@ -14,6 +14,11 @@ export {
   type RandomBytesSource,
 } from './ids/id.js';
 export {
+  createDocumentIdGenerator,
+  generateDocumentId,
+  type MillisecondTimeSource,
+} from './ids/document-id.js';
+export {
   BarSchema,
   BeatEffectsSchema,
   BeatSchema,
