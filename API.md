@@ -157,7 +157,8 @@ PUT responses:
 | Schema invalid / too new | `422 invalid_document` / `unsupported_schema_version` |
 
 ```ts
-// Computed by music-model on the client; the server validates the shape only (ARCHITECTURE.md §1.4).
+// Computed by music-model on the client (`deriveMeta`); the server validates the shape only (ARCHITECTURE.md §1.4).
+// Field rules: ADR-0002 A35. `durationMs` comes from the timeline (not implemented yet).
 type DerivedMeta = {
   summary: { bars: number; durationMs: number; tempo: number; timeSignature: string; keySignature: string; trackCount: number };
   tracks: { position: number; name: string; instrumentFamily: string; midiProgram: number;
