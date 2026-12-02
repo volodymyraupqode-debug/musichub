@@ -61,6 +61,10 @@ if (result.ok) {
 
 `createPlaybackController({ api, renderer, time })` (`src/playback/controller.ts`) loads an MHD document through an injected `ScoreRenderer` (`allTracksRenderer` renders every track), plays it through the `midiLoad` hook, exposes the clock, and manages mute, solo and volume by MHD track id (MUSIC_ENGINE.md §5, ADR-0002 A30–A32). The contract types (`PlaybackController`, `ScoreRenderer`, `RenderRequest`, `RenderScoreHandle`, `PlaybackLoadResult`, `TrackMix*`) are exported from the package entry point; the factory takes the alphaTab API and stays internal. Tests: `src/playback/controller.test.ts` (fake API), `src/playback/controller-offline.test.ts` (alphaTab's synthesizer offline).
 
+## NoteEvents: `buildNoteEvents()`
+
+`buildNoteEvents(doc)` (`src/playback/note-events.ts`; MUSIC_ENGINE.md §3.5, ADR-0002 A42–A43) returns every MIDI note-on alphaTab 1.9.0 plays for the document's notes as music-model `NoteEvent`s on the canonical timeline, for every track, with diagnostics for ties that the played order breaks, the ignored `Note.velocity` and a played order alphaTab does not follow. Tests: `src/playback/note-events.test.ts`.
+
 ## alphaTab boundary
 
 This is the **only** package that may import `@coderline/alphatab` (pinned to 1.9.0 through the pnpm catalog; ADR-0004). Throw-away spikes in `spikes/*` are the only other exception. ESLint and dependency-cruiser enforce it independently:

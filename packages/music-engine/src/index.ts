@@ -24,3 +24,6 @@ export type {
   TrackMixResult,
   TrackMixState,
 } from './playback/controller-types.js';
+// NoteEvents (MUSIC_ENGINE.md §3.5; ADR-0002 A42–A43): alphaTab-compatible note-on events on the
+// music-model timeline. The `NoteEvent` type is music-model's; no alphaTab type is exposed.
+export { buildNoteEvents, type NoteEventsResult } from './playback/note-events.js';

@@ -104,7 +104,11 @@ describe('importScore failures', () => {
 
 describe('public API (K1)', () => {
   it('exports importScore and the diagnostics types only, never fromAlphaTab', () => {
-    expect(Object.keys(engine).sort()).toEqual(['DIAGNOSTIC_CODES', 'importScore']);
+    expect(Object.keys(engine).sort()).toEqual([
+      'DIAGNOSTIC_CODES',
+      'buildNoteEvents',
+      'importScore',
+    ]);
     expect(engine.DIAGNOSTIC_CODES).toEqual([
       'invalid-document',
       'unsupported',

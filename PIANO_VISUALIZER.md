@@ -38,7 +38,7 @@ Non-goals v1: 3D view, particle effects, video export, gamified leaderboards.
 
 ```ts
 type VisualizerInput = {
-  events: NoteEvent[];             // music-model timeline, playback order (repeats expanded); includes `hand`
+  events: NoteEvent[];             // contract in music-model, built by music-engine on the music-model timeline (MUSIC_ENGINE.md §3.5); playback order; includes `hand`
   tracks: { id: string; color: string; visible: boolean }[];
   clock: PlaybackClock;            // audio-anchored (MUSIC_ENGINE.md §5.1)
   liveInput?: LiveNoteSource;      // MIDI keyboard (midi-engine)
@@ -55,7 +55,7 @@ type VisualizerSettings = {
 };
 ```
 
-**Hands:** `NoteEvent.hand` is resolved by the timeline from `Note.hand ?? Staff.hand ?? default`. The default for a 2-staff keyboard track is upper staff = right, lower = left. For other tracks the hand is undefined and the track color is used. The calibration offset lives in the clock, not in the visualizer.
+**Hands:** `NoteEvent.hand` is resolved by the timeline from `Note.hand ?? Staff.hand ?? default`. The default for a 2-staff keyboard track is upper staff = right, lower = left. Otherwise (a one-staff keyboard track without `hand`, any other track) the hand is `null` and the track color is used (ADR-0002 A42). The calibration offset lives in the clock, not in the visualizer.
 
 ## 3. Rendering
 

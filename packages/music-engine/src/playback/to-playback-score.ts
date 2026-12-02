@@ -97,7 +97,7 @@ export function toPlaybackScore(
  * quarter of the beat's playback duration divided by the number of notes. The Render Score keeps
  * span 0. Set after `finish()`, which fixes `playbackDuration`; `finish()` never reads it back.
  */
-function applyBrushDefault(
+export function applyBrushDefault(
   doc: MhdDocument,
   beatOf: (id: string) => alphaTab.model.Beat | undefined,
 ): void {

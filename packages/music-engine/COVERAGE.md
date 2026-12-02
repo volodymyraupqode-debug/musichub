@@ -382,3 +382,19 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 | Ending bar that opens the next repeat | refused (`timeline-unsupported`) | the second repeat is not repeated | none (open owner decision) |
 
 **Not verified:** note events, the S5 parity criterion, any browser, and audio.
+
+## NoteEvents (ADR-0002 A42–A43; MUSIC_ENGINE.md §3.5)
+
+`buildNoteEvents` in `src/playback/note-events.ts`; tests in `src/playback/note-events.test.ts` (Node only). Because the events come from alphaTab's own MIDI generator, agreement with alphaTab is largely by construction; the comparisons check the attribution to MHD notes, the canonical order and the placement on the timeline.
+
+| Area | Evidence |
+|---|---|
+| Staccato, let ring, palm mute, dead and ghost notes, accents, hammer-on/pull-off, ties, legato slide (no target event), before-beat and on-beat graces, chord, tuplets | note-ons, lengths and keys equal to an independent alphaTab run (`AlphaSynthMidiFileHandler`) |
+| Trill (alternating note and trill keys) and tremolo picking (repeated key) | equal to alphaTab; `subIndex` 0… in note-on order; independent per occurrence |
+| Velocity (dynamic, accents) | equal to alphaTab's note-on velocities; `Note.velocity` ignored, its `playback-ignored` diagnostic kept |
+| Brush | onsets equal to the Playback Score MIDI (P1 span), not the Render span 0 |
+| All 28 Render Score inputs (10 synthetic, 4 MHD fixtures, 14 MusicXML) | every note-on equal to alphaTab; percussion compared without the key (A12) |
+| Percussion key (A12) | MHD GM key (42 + half-open stays 42; alphaTab plays 46) |
+| Hands; all tracks (also one left out of the Playback Score); lead-in (−120 ticks, 0 ms); sustain pedal not lengthening; ties across a repeat return and a D.S. al Fine (diagnostic, written-order lengths); an A29 order (events in MHD order, diagnostic); a refused timeline | hand-written expectations |
+
+**Not verified:** audio, browsers, the independent S5 scenario harness (not ported), tempo-dependent lengths (dead notes, palm mute) when alphaTab's order differs from MHD's.
