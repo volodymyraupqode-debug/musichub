@@ -629,7 +629,11 @@ describe('PlaybackController: boundaries', () => {
     expect(typeof asTarget).toBe('function');
   });
 
-  it('only the contract types are public: no factory, renderer or alphaTab value is exported', () => {
-    expect(Object.keys(entry).sort()).toEqual(['DIAGNOSTIC_CODES', 'importScore']);
+  it('only contract types and the MHD-typed functions are public: no factory, renderer or alphaTab value', () => {
+    expect(Object.keys(entry).sort()).toEqual([
+      'DIAGNOSTIC_CODES',
+      'buildNoteEvents',
+      'importScore',
+    ]);
   });
 });

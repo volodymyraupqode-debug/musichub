@@ -76,6 +76,10 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 `buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played score ticks (`played[].startTick`, the first played bar at 0) are separate; milliseconds count from the audio-time origin at score tick `-leadInTicks` (alphaTab's MIDI lead-in for a before-beat grace at the very start), so `tickToMs(t, 0)` is the lead-in's length and `durationMs` includes it. A valid document whose order is not decided yet (an ending bar that opens the next repeat) gives `timeline-unsupported`. `endingGroups` is the invariant 9 grouping the validator uses.
 
+## NoteEvent contract
+
+`NoteEvent`, `Hand` and `resolveHand` (`src/contracts/note-event.ts`; MUSIC_ENGINE.md §3.5, ADR-0002 A42–A43) define a played note-on: identity `noteId + playIndex + subIndex`, ticks on the timeline's played axis, milliseconds from its audio-time origin, alphaTab's velocity, the MHD GM key for percussion. `resolveHand` is the hand rule (`Note.hand`, `Staff.hand`, the two-staff keyboard default, else `null`). The events themselves are built by `@musichub/music-engine` (`buildNoteEvents`), because they follow alphaTab's MIDI generation.
+
 ## Ids
 
 - **Document id:** lowercase UUIDv7 (`DocumentIdSchema`), the composition id once synced (DATABASE.md §1, Laravel `Str::uuid7()`), client-generated before. This package does not generate document ids yet.

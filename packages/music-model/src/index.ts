@@ -70,6 +70,7 @@ export {
   type Track,
   type Voice,
 } from './schema/document.js';
+export { resolveHand, type Hand, type NoteEvent } from './contracts/note-event.js';
 export type {
   PlaybackClock,
   PlaybackClockReading,
