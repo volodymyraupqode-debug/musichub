@@ -78,6 +78,15 @@ export type {
 } from './contracts/playback-clock.js';
 export { DEFAULT_DYNAMIC, effectiveDynamics, type Dynamic } from './derive/dynamics.js';
 export {
+  deriveMeta,
+  keySignatureName,
+  noteName,
+  type DeriveMetaResult,
+  type DerivedMeta,
+  type DerivedMetaWithoutDuration,
+  type DerivedTrackMeta,
+} from './derive/derived-meta.js';
+export {
   concertKeyAt,
   writtenKeyAt,
   writtenKeyShift,

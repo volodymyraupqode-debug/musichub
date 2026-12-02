@@ -68,6 +68,10 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 `PlaybackClock`, `PlaybackClockReading`, `PlaybackClockState` and `Unsubscribe` (`src/contracts/playback-clock.ts`; MUSIC_ENGINE.md §3.6, §5.1) are interfaces only, with no alphaTab, DOM or audio types. `now()` returns `{ ms, tick, playing, speed, state }`: `ms` is score time (audio position × speed), `tick` the player's tick position tracked separately, `state` one of `stopped`, `waiting` (playing, no audio position yet: the reading holds), `playing`, `paused`, and `playing` is true while waiting or playing. `onSeek` reports explicit seeks and snapped corrections with the new `ms`. The implementation is internal to `@musichub/music-engine`.
 
+## DerivedMeta: `deriveMeta()`
+
+`deriveMeta(doc)` (`src/derive/derived-meta.ts`; API.md §5, ADR-0002 A35) derives the search and list metadata the client sends when saving (Phase 4). It is never stored in the document. A valid document gives `{ ok: true, meta }`, an invalid one `{ ok: false, issues }`. `meta` is DerivedMeta without `summary.durationMs`, which needs the timeline. Bar 0 gives `tempo`, `timeSignature` (`"3/4"`) and `keySignature` (the concert key, `"D major"`, `"Bb minor"`); each track gives its 0-based `position`, name, MHD family, program, `hasTab`/`hasNotation` (any staff) and `stringCount`/`tuning` of its first stringed staff (`"E2 A2 D3 G3 B3 E4"`, lowest string first). `noteName` and `keySignatureName` are the formatting helpers.
+
 ## Ids
 
 - **Document id:** lowercase UUIDv7 (`DocumentIdSchema`), the composition id once synced (DATABASE.md §1, Laravel `Str::uuid7()`), client-generated before. This package does not generate document ids yet.
