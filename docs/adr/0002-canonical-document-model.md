@@ -557,13 +557,13 @@ The original decision, Amendments 1–15 and A1–A32 are unchanged. On 2026-12-
 
 - A pickup bar (`isAnacrusis`, bar 0) lasts as long as its longest voice. Positions inside it (tempo changes, fermatas, pedal markings) are measured against the nominal bar length of the time signature from the bar start, as everywhere else.
 - This is alphaTab 1.9.0's rule (`MasterBar.calculateDuration`), also used by the S5 prototype, so the derived tick axis matches the rendered and played Score (risk R6).
-- *Status:* for the timeline; not implemented yet.
+- *Status (updated 2026-12-02):* implemented in the timeline (`buildTimeline`): the pickup length and the positions in it, with the tick arithmetic of A40 as revised (Amendment 17); local on branch `phase1/timeline-playback-order`, not merged.
 
 ### A34. Tempo across repeats and jumps (T2, approved)
 
 - A bar's tempo changes take effect each time the bar is played. Otherwise the last tempo played continues across repeats and jumps; a jump target does not return to the tempo written before it.
 - This is alphaTab 1.9.0's behaviour (tempo events are emitted for every played occurrence of a bar), so derived milliseconds match playback.
-- *Status:* for the timeline; not implemented yet.
+- *Status (updated 2026-12-02):* implemented in the timeline (`buildTimeline`): every played occurrence re-applies its bar's tempo changes and the last tempo played carries across repeats and jumps (Amendment 17); local on branch `phase1/timeline-playback-order`, not merged.
 
 ### A35. DerivedMeta fields (D1–D4, approved; tuning text and position, approved)
 
@@ -622,7 +622,9 @@ The original decision, Amendments 1–16 and A1–A35 are unchanged; A10 stays d
 
 - Score coordinates are unchanged: written positions and played bars are not shifted, and the first played bar starts at score tick 0. A before-beat grace at the very start lies at its negative score tick (`Voice.finish`).
 - The lead-in (`Timeline.leadInTicks`) is alphaTab's tick shift (`MidiFileGenerator._detectTickShift`): the magnitude of the earliest first-beat start among bar 0's non-empty voices, 0 without one.
-- Audio time has its own origin: 0 ms is score tick `-leadInTicks`, so score tick 0 comes after the lead-in. `tickToMs` and `msToTick` both use this origin, clamped to `[-leadInTicks, totalTicks]` and `[0, durationMs]`; `durationMs` includes the lead-in and equals alphaTab's MIDI end time.
+- Audio time has its own origin: 0 ms is score tick `-leadInTicks`, so score tick 0 comes after the lead-in. `tickToMs` and `msToTick` both use this origin, clamped to `[-leadInTicks, totalTicks]` and `[0, durationMs]`; `durationMs` includes the lead-in and equals alphaTab's MIDI end time in the tested cases (one known exception, the silent tail below).
 - alphaTab's own behaviour is kept: with a pickup the leading grace counts twice (it is in the pickup's length and in the shift); bar 0's own tempo events are written before the shift is detected, so on the score axis they lie `leadInTicks` earlier (bar 0's starting tempo at the audio-time origin).
 - The PlaybackClock and PlaybackController contracts are unchanged: the clock's `ms` is alphaTab's `currentTime × speed`, counted from the start of the MIDI (the audio-time origin), and its `tick` is alphaTab's API tick, which the API shifts back to the score axis (negative during the lead-in).
 - *Implementation status (2026-12-02):* implemented locally on branch `phase1/timeline-playback-order`, not reviewed or merged; tested against alphaTab's tick shift, tick lookup and MIDI end time for a regular first bar, a pickup and a tempo change inside bar 0.
+
+**Known discrepancy: silent tail after a terminal pickup (pre-PR audit 2026-12-02; open, no decision taken).** alphaTab 1.9.0's MIDI ends at its last event. A tempo change positioned after the last note of a pickup bar (positions are measured against the nominal bar length, A33) lies past the pickup's real end; when that pickup is also the last bar played (for example a one-bar pickup document), alphaTab's tempo event comes after the last note and extends its MIDI with a silent tail: a pickup of one quarter at 120 bpm with a change at 1/2 of the 4/4 bar ends at 1000 ms in alphaTab and at 500 ms in the timeline. The timeline does not extend `durationMs` with that tail and has no special case for it; reproducing it needs an owner decision. Every other case tested agrees (among them a let-ring last note and a D.C. al Fine ending in the pickup). This is a documented limitation; S5 parity is not claimed.
