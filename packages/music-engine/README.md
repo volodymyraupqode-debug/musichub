@@ -71,7 +71,7 @@ await playback.controller.load(document); // renders every track, then plays thr
 playback.dispose(); // on unmount; idempotent
 ```
 
-Browser only (MUSIC_ENGINE.md §5 *Browser playback*, ADR-0004 Addendum 4). The assets come from this package's bin: `musichub-copy-alphatab-assets public/alphatab` copies the pinned alphaTab's worklet script, core, Bravura font and SoundFont into `public/alphatab/1.9.0/`. Tests: `src/browser/*.test.ts` (fake API, no browser); the browser run is `apps/web/e2e/studio-local.spec.ts`.
+Browser only (MUSIC_ENGINE.md §5 *Browser playback*, ADR-0004 Addendum 4). The assets come from this package's bin: `musichub-copy-alphatab-assets public/alphatab` copies the pinned alphaTab's worklet script, core, Bravura font and SoundFont with their licence files, and alphaTab's own `LICENSE` and `LICENSE.header` (for `/legal/notices`, ADR-0004 Addendum 5), into `public/alphatab/1.9.0/`. Tests: `src/browser/*.test.ts` (fake API, no browser); the browser run is `apps/web/e2e/studio-local.spec.ts`.
 
 ## NoteEvents: `buildNoteEvents()`
 

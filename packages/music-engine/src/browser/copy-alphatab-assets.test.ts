@@ -16,6 +16,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   ALPHATAB_ASSETS,
+  ALPHATAB_COPIED_FILES,
+  ALPHATAB_LICENSE_FILES,
   EXPECTED_ALPHATAB_VERSION,
   copyAlphaTabAssets,
   resolveAlphaTab,
@@ -60,7 +62,7 @@ describe('copy-alphatab-assets', () => {
     const { dist, version } = resolveAlphaTab();
     const target = copyAlphaTabAssets({ dist, version, outDir: out });
     expect(target).toBe(path.join(out, '1.9.0'));
-    expect(files(out)).toEqual(ALPHATAB_ASSETS.map((file) => `1.9.0/${file}`).sort());
+    expect(files(out)).toEqual(ALPHATAB_COPIED_FILES.map((file) => `1.9.0/${file}`).sort());
     for (const file of ALPHATAB_ASSETS) {
       expect(
         readFileSync(path.join(target, file)).equals(readFileSync(path.join(dist, file))),
@@ -68,6 +70,49 @@ describe('copy-alphatab-assets', () => {
       ).toBe(true);
     }
   });
+
+  it('copies alphaTab LICENSE and LICENSE.header from the pinned package root, byte for byte (N1)', () => {
+    const out = tempDir();
+    const { dist, root, version } = resolveAlphaTab();
+    expect(root).toBe(path.dirname(dist));
+    expect(ALPHATAB_LICENSE_FILES).toEqual(['LICENSE', 'LICENSE.header']);
+    const target = copyAlphaTabAssets({ dist, version, outDir: out });
+    for (const file of ALPHATAB_LICENSE_FILES) {
+      const copied = readFileSync(path.join(target, file));
+      const source = readFileSync(path.join(root, file));
+      expect(copied.equals(source), file).toBe(true);
+      expect(copied.length, file).toBeGreaterThan(0);
+    }
+    // The pinned files are the ones the notices page shows (MPL-2.0 with alphaTab's notice).
+    const license = readFileSync(path.join(target, 'LICENSE'), 'utf8');
+    expect(license.startsWith('alphaTab is licensed under MPL-2.0.')).toBe(true);
+    expect(license).toContain('Mozilla Public License Version 2.0');
+    expect(readFileSync(path.join(target, 'LICENSE.header'), 'utf8')).toContain(
+      'Integrated Libraries:',
+    );
+  });
+
+  it('copies every notice file /legal/notices needs (alphaTab, Bravura, SONiVOX)', () => {
+    for (const file of ['LICENSE', 'LICENSE.header', 'font/Bravura-OFL.txt', 'soundfont/LICENSE']) {
+      expect(ALPHATAB_COPIED_FILES).toContain(file);
+    }
+  });
+
+  it.each(['LICENSE', 'LICENSE.header'])(
+    'fails before writing when the licence file %s is missing from the package root',
+    (missing) => {
+      const out = tempDir();
+      const root = tempDir();
+      const { dist, version } = resolveAlphaTab();
+      for (const file of ALPHATAB_LICENSE_FILES) {
+        if (file !== missing) writeFileSync(path.join(root, file), 'licence');
+      }
+      expect(() => copyAlphaTabAssets({ dist, root, version, outDir: out })).toThrow(
+        `alphaTab licence files missing in ${root}: ${missing}`,
+      );
+      expect(files(out)).toEqual([]);
+    },
+  );
 
   it('serves the files browserSettings points at (relative to the asset base URL)', () => {
     const settings = browserSettings('/alphatab/1.9.0/');
@@ -114,7 +159,7 @@ describe('copy-alphatab-assets', () => {
   it('runs as a command: copies into the argument, and fails with usage without one', () => {
     const out = tempDir();
     execFileSync(process.execPath, [SCRIPT, out], { stdio: 'pipe' });
-    expect(files(out)).toEqual(ALPHATAB_ASSETS.map((file) => `1.9.0/${file}`).sort());
+    expect(files(out)).toEqual(ALPHATAB_COPIED_FILES.map((file) => `1.9.0/${file}`).sort());
     expect(() => execFileSync(process.execPath, [SCRIPT], { stdio: 'pipe' })).toThrow(
       /Usage: musichub-copy-alphatab-assets <out-dir>/,
     );

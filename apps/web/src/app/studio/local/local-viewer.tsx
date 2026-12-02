@@ -2,10 +2,8 @@
 
 import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
-
-/** The copied alphaTab assets (`musichub-copy-alphatab-assets public/alphatab`, O3, O4). */
-const ALPHATAB_ASSETS = '/alphatab/1.9.0/';
 
 type Status = 'idle' | 'importing' | 'loading' | 'ready' | 'failed';
 
@@ -68,7 +66,10 @@ export function LocalViewer() {
       const element = container.current;
       if (!element) return;
       try {
-        instance = createBrowserPlayback({ container: element, assetBaseUrl: ALPHATAB_ASSETS });
+        instance = createBrowserPlayback({
+          container: element,
+          assetBaseUrl: ALPHATAB_ASSET_BASE_URL,
+        });
       } catch (cause) {
         setStatus('failed');
         setError(`Playback could not start: ${message(cause)}`);

@@ -4,7 +4,8 @@
 // alphaTab's render workers into the page; the audio worklet (`alphaTab.mjs`, which imports
 // `alphaTab.core.mjs`), the Bravura font (alphaTab's default sources: woff2, woff, otf) and the
 // SoundFont are fetched from `createBrowserPlayback`'s `assetBaseUrl`, so they are served as
-// static files. Only the files listed below are copied, with their licence texts.
+// static files. Only the files listed below are copied, with their licence texts and alphaTab's
+// own `LICENSE` and `LICENSE.header` from the package root (owner decision N1, `/legal/notices`).
 //
 // alphaTab is resolved from this package (`@musichub/music-engine`), the only package that depends
 // on it, so the app that runs the script needs no alphaTab dependency of its own.
@@ -31,20 +32,32 @@ export const ALPHATAB_ASSETS = Object.freeze([
   'soundfont/LICENSE',
 ]);
 
-/** alphaTab's `dist` directory and version as resolved from this package. */
+/**
+ * alphaTab's own licence files, copied from the package root (next to `dist`) into the root of the
+ * asset directory (owner decision N1): the MPL-2.0 `LICENSE` with alphaTab's copyright notice and
+ * `LICENSE.header` (integrated libraries, attribution). `/legal/notices` renders them.
+ */
+export const ALPHATAB_LICENSE_FILES = Object.freeze(['LICENSE', 'LICENSE.header']);
+
+/** Every file the script writes, relative to `<outDir>/<version>/`. */
+export const ALPHATAB_COPIED_FILES = Object.freeze([...ALPHATAB_ASSETS, ...ALPHATAB_LICENSE_FILES]);
+
+/** alphaTab's `dist` directory, package root and version as resolved from this package. */
 export function resolveAlphaTab() {
   const require = createRequire(import.meta.url);
   const dist = path.dirname(require.resolve('@coderline/alphatab'));
-  const manifest = JSON.parse(readFileSync(path.join(dist, '..', 'package.json'), 'utf8'));
-  return { dist, version: manifest.version };
+  const root = path.dirname(dist);
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  return { dist, root, version: manifest.version };
 }
 
 /**
- * Copies `ALPHATAB_ASSETS` from `dist` into `<outDir>/<version>/`, replacing that directory, and
- * returns it. Fails before writing anything when the version is not the pinned one or a source
- * file is missing.
+ * Copies `ALPHATAB_ASSETS` from `dist` and `ALPHATAB_LICENSE_FILES` from the package `root` (by
+ * default the parent of `dist`) into `<outDir>/<version>/`, replacing that directory, and returns
+ * it. Fails before writing anything when the version is not the pinned one or a source file is
+ * missing.
  */
-export function copyAlphaTabAssets({ dist, version, outDir }) {
+export function copyAlphaTabAssets({ dist, root = path.dirname(dist), version, outDir }) {
   if (version !== EXPECTED_ALPHATAB_VERSION) {
     throw new Error(
       `alphaTab ${String(version)} found, but ${EXPECTED_ALPHATAB_VERSION} is pinned (ADR-0004)`,
@@ -54,12 +67,21 @@ export function copyAlphaTabAssets({ dist, version, outDir }) {
   if (missing.length > 0) {
     throw new Error(`alphaTab assets missing in ${dist}: ${missing.join(', ')}`);
   }
+  const missingLicenses = ALPHATAB_LICENSE_FILES.filter(
+    (file) => !existsSync(path.join(root, file)),
+  );
+  if (missingLicenses.length > 0) {
+    throw new Error(`alphaTab licence files missing in ${root}: ${missingLicenses.join(', ')}`);
+  }
   const target = path.join(outDir, version);
   rmSync(target, { recursive: true, force: true });
   for (const file of ALPHATAB_ASSETS) {
     const destination = path.join(target, file);
     mkdirSync(path.dirname(destination), { recursive: true });
     copyFileSync(path.join(dist, file), destination);
+  }
+  for (const file of ALPHATAB_LICENSE_FILES) {
+    copyFileSync(path.join(root, file), path.join(target, file));
   }
   return target;
 }
