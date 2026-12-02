@@ -4,8 +4,12 @@
 // Two coordinate systems, kept apart:
 // - written: master bar index and its start tick in written order (`written.barStartTicks`),
 //   independent of repeats and jumps;
-// - played: ticks along the playback order (`played[].startTick`), the axis of the tempo map, of
-//   milliseconds and of `durationMs`.
+// - played: score ticks along the playback order (`played[].startTick`; the first played bar starts
+//   at 0), the axis of the tempo map and of `tickToMs`/`msToTick`.
+// Audio time (milliseconds) has its own origin: when bar 0 starts with a before-beat grace, alphaTab
+// shifts its MIDI so that the grace, at a negative score tick, sounds from 0 ms (the lead-in,
+// `leadInTicks`). 0 ms is score tick `-leadInTicks`; score tick 0 comes after the lead-in, and
+// `durationMs` includes it. Score ticks and written positions are never shifted.
 //
 // Ticks (PPQ 960) follow alphaTab 1.9.0's own calculations exactly (A40 as revised): bar origins
 // are integer sums of integer bar lengths (no drift); a position in a bar is
@@ -44,9 +48,15 @@ export type Timeline = {
     barLengthTicks: number[];
   };
   played: PlayedBar[];
-  /** Ascending by tick; the first point is at tick 0. */
+  /**
+   * Ticks of audio before score tick 0 (alphaTab's MIDI tick shift for a before-beat grace at the
+   * very start; 0 without one). The audio-time origin, 0 ms, is at score tick `-leadInTicks`.
+   */
+  leadInTicks: number;
+  /** Ascending by tick; the first point is at the audio-time origin (`-leadInTicks`). */
   tempo: TempoPoint[];
   totalTicks: number;
+  /** From the audio-time origin to the end: the lead-in is included. */
   durationMs: number;
 };
 
@@ -94,7 +104,7 @@ type Laid = { start: number; length: number };
  * main beat (at the start of the voice it starts before 0), an on-beat group from its own main
  * beat; the length runs from the first beat's start to the end of the last.
  */
-function voiceTicks(beats: readonly Beat[]): number {
+function voiceLayout(beats: readonly Beat[]): { firstStart: number; length: number } {
   const laid: Laid[] = [];
   let tick = 0;
   let group: { beat: Beat; laid: Laid }[] = [];
@@ -136,7 +146,9 @@ function voiceTicks(beats: readonly Beat[]): number {
   }
   const first = laid[0];
   const last = laid[laid.length - 1];
-  return first && last ? last.start + last.length - first.start : 0;
+  return first && last
+    ? { firstStart: first.start, length: last.start + last.length - first.start }
+    : { firstStart: 0, length: 0 };
 }
 
 /** A33: the pickup bar lasts as long as its longest voice, in alphaTab 1.9.0's calculation. */
@@ -145,11 +157,29 @@ function pickupLength(doc: MhdDocument): number {
   for (const track of doc.tracks) {
     for (const staff of track.staves) {
       for (const voice of staff.bars[0]?.voices ?? []) {
-        longest = Math.max(longest, voiceTicks(voice.beats));
+        longest = Math.max(longest, voiceLayout(voice.beats).length);
       }
     }
   }
   return longest;
+}
+
+/**
+ * The MIDI lead-in (alphaTab 1.9.0 `MidiFileGenerator._detectTickShift`): the magnitude of the
+ * earliest first-beat start among bar 0's non-empty voices; a before-beat grace group at the very
+ * start begins before tick 0. 0 without one.
+ */
+function leadIn(doc: MhdDocument): number {
+  let earliest = 0;
+  for (const track of doc.tracks) {
+    for (const staff of track.staves) {
+      for (const voice of staff.bars[0]?.voices ?? []) {
+        if (voice.beats.length > 0)
+          earliest = Math.min(earliest, voiceLayout(voice.beats).firstStart);
+      }
+    }
+  }
+  return Math.abs(earliest);
 }
 
 /**
@@ -200,9 +230,16 @@ export function buildTimeline(doc: MhdDocument): TimelineResult {
 
   // A34: tempo changes of every played occurrence, in played order; a stable sort keeps the later
   // one at an equal tick last, so it wins (as alphaTab applies MIDI tempo events in file order).
-  const changes = played.flatMap((bar) =>
+  // alphaTab writes the first played bar's own tempo events before it detects the tick shift, so
+  // they stay unshifted while every other event moves by the lead-in: on the score axis they lie
+  // `leadInTicks` earlier (bar 0's starting tempo at the audio-time origin).
+  const leadInTicks = leadIn(doc);
+  const changes = played.flatMap((bar, index) =>
     (doc.masterBars[bar.bar]?.tempoChanges ?? []).map((change) => ({
-      tick: bar.startTick + positionTicks(change.position, nominal[bar.bar] ?? 0),
+      tick:
+        bar.startTick +
+        positionTicks(change.position, nominal[bar.bar] ?? 0) -
+        (index === 0 ? leadInTicks : 0),
       bpm: change.bpm,
     })),
   );
@@ -222,6 +259,7 @@ export function buildTimeline(doc: MhdDocument): TimelineResult {
   const timeline: Timeline = {
     written: { barStartTicks, barLengthTicks: lengths },
     played,
+    leadInTicks,
     tempo,
     totalTicks,
     durationMs: 0,
@@ -234,9 +272,9 @@ function ticksToMillis(ticks: number, bpm: number): number {
   return (ticks * 60_000) / (bpm * PPQ);
 }
 
-/** Milliseconds at a played-axis tick, clamped to the timeline. */
+/** Milliseconds from the audio-time origin at a score tick, clamped to `[-leadInTicks, totalTicks]`. */
 export function tickToMs(timeline: Timeline, tick: number): number {
-  const clamped = Math.min(Math.max(tick, 0), timeline.totalTicks);
+  const clamped = Math.min(Math.max(tick, -timeline.leadInTicks), timeline.totalTicks);
   let point = timeline.tempo[0];
   for (const candidate of timeline.tempo) {
     if (candidate.tick > clamped) break;
@@ -246,7 +284,10 @@ export function tickToMs(timeline: Timeline, tick: number): number {
   return point.ms + ticksToMillis(clamped - point.tick, point.bpm);
 }
 
-/** Played-axis tick at a millisecond time, clamped to the timeline (not truncated). */
+/**
+ * Played-axis tick at a millisecond time from the audio-time origin, clamped to the timeline (not
+ * truncated): 0 ms is score tick `-leadInTicks`.
+ */
 export function msToTick(timeline: Timeline, ms: number): number {
   const clamped = Math.min(Math.max(ms, 0), timeline.durationMs);
   let point = timeline.tempo[0];

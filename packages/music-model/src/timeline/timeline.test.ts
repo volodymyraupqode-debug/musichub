@@ -402,3 +402,88 @@ describe('tempo map, tick ↔ ms and durationMs', () => {
     expect(JSON.stringify(doc)).toBe(copy);
   });
 });
+
+describe('lead-in: a before-beat grace at the very start (alphaTab tick shift)', () => {
+  const grace = () => beat(8, [note({ pitch: 59 })], { grace: 'beforeBeat' });
+
+  it('a regular first bar: the grace lies before score tick 0; 0 ms is its start', () => {
+    const first = bar([
+      grace(),
+      beat(4, [note({ pitch: 60 })]),
+      beat(4, [note({ pitch: 60 })]),
+      beat(2, [note({ pitch: 60 })]),
+    ]);
+    const t = timelineOf(
+      documentOf([{}, {}], [track('piano', [pitchStaff([first, bar([rest(1)])])])]),
+    );
+    expect(t.leadInTicks).toBe(120);
+    expect(t.written.barStartTicks).toEqual([0, 3840]); // score positions are not shifted
+    expect(t.played.map((b) => b.startTick)).toEqual([0, 3840]);
+    expect(t.tempo[0]).toEqual({ tick: -120, bpm: 120, ms: 0 });
+    expect(tickToMs(t, -120)).toBe(0);
+    expect(tickToMs(t, 0)).toBe(62.5); // score tick 0 after the lead-in
+    expect(t.durationMs).toBe(62.5 + 4000);
+  });
+
+  it('a pickup: the grace is in the pickup length and in the lead-in (counted twice, as alphaTab)', () => {
+    const pickup = bar([grace(), beat(4, [note({ pitch: 60 })])]);
+    const t = timelineOf(
+      documentOf(
+        [{ isAnacrusis: true }, {}],
+        [track('piano', [pitchStaff([pickup, bar([rest(1)])])])],
+      ),
+    );
+    expect(t.leadInTicks).toBe(120);
+    expect(t.written.barLengthTicks[0]).toBe(1080);
+    expect(t.totalTicks).toBe(1080 + 3840);
+    expect(t.durationMs).toBe(((120 + 1080 + 3840) * 60_000) / (120 * 960));
+  });
+
+  it('tickToMs and msToTick share the audio-time origin around the lead-in and tick 0', () => {
+    const first = bar([grace(), beat(1, [note({ pitch: 60 })])]);
+    const t = timelineOf(documentOf([{}], [track('piano', [pitchStaff([first])])]));
+    for (const tick of [-120, -60, -1, 0, 1, 960, 3840])
+      expect(msToTick(t, tickToMs(t, tick))).toBeCloseTo(tick, 9);
+    expect(msToTick(t, 0)).toBe(-120);
+    expect(msToTick(t, 62.5)).toBeCloseTo(0, 9);
+    expect(tickToMs(t, -500)).toBe(0); // clamped to the origin
+    expect(msToTick(t, -5)).toBe(-120);
+    expect(tickToMs(t, 1e9)).toBe(t.durationMs);
+  });
+
+  it("bar 0's own tempo changes stay unshifted in alphaTab, so they lie lead-in ticks earlier", () => {
+    const first = bar([grace(), beat(1, [note({ pitch: 60 })])]);
+    const t = timelineOf(
+      documentOf(
+        [
+          {
+            tempoChanges: [
+              { position: [0, 1], bpm: 120 },
+              { position: [1, 2], bpm: 60 },
+            ],
+          },
+          {},
+        ],
+        [track('piano', [pitchStaff([first, bar([rest(1)])])])],
+      ),
+    );
+    expect(t.tempo.map((p) => [p.tick, p.bpm])).toEqual([
+      [-120, 120],
+      [1920 - 120, 60],
+    ]);
+  });
+
+  it('an on-beat grace at the start, or a grace later in the bar, adds no lead-in', () => {
+    const onBeat = bar([
+      beat(8, [note({ pitch: 59 })], { grace: 'onBeat' }),
+      beat(1, [note({ pitch: 60 })]),
+    ]);
+    expect(timelineOf(documentOf([{}], [track('piano', [pitchStaff([onBeat])])])).leadInTicks).toBe(
+      0,
+    );
+    const later = bar([beat(2, [note({ pitch: 57 })]), grace(), beat(2, [note({ pitch: 60 })])]);
+    expect(timelineOf(documentOf([{}], [track('piano', [pitchStaff([later])])])).leadInTicks).toBe(
+      0,
+    );
+  });
+});

@@ -214,6 +214,10 @@ describe('MHD timeline vs alphaTab 1.9.0', () => {
     ],
     ['a double-dotted sixteenth', (b) => [b.pitched(60, { duration: b.duration(16, 2) })]],
     [
+      'a before-beat grace, then a quarter (with its lead-in)',
+      (b) => [b.pitched(59, { grace: 'beforeBeat', duration: b.duration(8) }), b.pitched(60)],
+    ],
+    [
       'an on-beat grace, then a quarter',
       (b) => [b.pitched(59, { grace: 'onBeat', duration: b.duration(16) }), b.pitched(60)],
     ],
@@ -246,33 +250,47 @@ describe('MHD timeline vs alphaTab 1.9.0', () => {
     expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
   });
 
-  // Open (owner decision pending): a before-beat grace at the very start makes alphaTab 1.9.0 shift
-  // every MIDI event by the grace's length (AlphaSynthMidiFileHandler.tickShift); its tick lookup
-  // (the cursor and clock axis) is not shifted. The pickup length matches; the audio is longer.
-  it('the tick shift of a leading before-beat grace is not in the timeline (pinned difference)', () => {
-    const b = createBuilder('TS');
-    const doc = b.document(
-      [b.firstBar({ isAnacrusis: true }), b.masterBar()],
-      [
-        b.track('Piano', [
-          b.staff([
-            b.bar([
-              [b.pitched(59, { grace: 'beforeBeat', duration: b.duration(8) }), b.pitched(60)],
-            ]),
-            b.bar([b.quarters(62)]),
-          ]),
-        ]),
-      ],
-    );
-    const render = toAlphaTab(doc);
-    if (!render.ok) throw new Error('setup');
-    const midi = renderMidi(render.score);
-    const timeline = buildTimeline(doc);
-    if (!timeline.ok) throw new Error('setup');
-    expect(timeline.timeline.written.barLengthTicks[0]).toBe(1080); // matches alphaTab
-    expect(midi.tickShift).toBe(120);
-    expect(midi.lookup.masterBars.map((bar) => bar.start)).toEqual([0, 1080]); // lookup: unshifted
-    const result = compare(doc);
-    expect(result.alphaTabEndMs - result.durationMs).toBeCloseTo((120 * 60_000) / (120 * 960), 6); // 62.5 ms
-  });
+  // A before-beat grace at the very start: alphaTab 1.9.0 shifts every MIDI event by the grace
+  // length (`_detectTickShift`) except bar 0's own tempo events; its tick lookup (the cursor and clock
+  // axis) is not shifted. The timeline keeps score ticks unshifted (the grace before tick 0) and
+  // counts milliseconds from the start of that lead-in (owner decision 2026-12-02).
+  const LEAD_INS: [string, boolean, Spec[number]][] = [
+    ['a regular first bar', false, {}],
+    ['a pickup (the grace counts twice)', true, {}],
+    [
+      'a tempo change inside bar 0',
+      false,
+      {
+        tempoChanges: [
+          { position: [0, 1], bpm: 120 },
+          { position: [1, 2], bpm: 75 },
+        ],
+      },
+    ],
+  ];
+
+  it.each(LEAD_INS)(
+    'lead-in, %s: same tick shift, bar starts and end time as alphaTab',
+    (_name, pickup, bar0) => {
+      const b = createBuilder('TS');
+      const first = pickup
+        ? [b.pitched(59, { grace: 'beforeBeat', duration: b.duration(8) }), b.pitched(60)]
+        : [b.pitched(59, { grace: 'beforeBeat', duration: b.duration(8) }), ...b.quarters(60)];
+      const doc = b.document(
+        [b.firstBar({ ...(pickup ? { isAnacrusis: true } : {}), ...bar0 }), b.masterBar()],
+        [b.track('Piano', [b.staff([b.bar([first]), b.bar([b.quarters(62)])])])],
+      );
+      const render = toAlphaTab(doc);
+      const timeline = buildTimeline(doc);
+      if (!render.ok || !timeline.ok) throw new Error('setup');
+      const midi = renderMidi(render.score);
+      expect(timeline.timeline.leadInTicks).toBe(midi.tickShift);
+      expect(timeline.timeline.leadInTicks).toBe(120);
+      expect(timeline.timeline.played.map((bar) => bar.startTick)).toEqual(
+        midi.lookup.masterBars.map((bar) => bar.start),
+      );
+      const result = compare(doc);
+      expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
+    },
+  );
 });

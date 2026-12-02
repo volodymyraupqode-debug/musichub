@@ -74,7 +74,7 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 ## Timeline: `buildTimeline()`
 
-`buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played coordinates (`played[].startTick`, the axis of `tickToMs`/`msToTick`) are separate. A valid document whose order is not decided yet (an ending bar that opens the next repeat) gives `timeline-unsupported`. `endingGroups` is the invariant 9 grouping the validator uses.
+`buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played score ticks (`played[].startTick`, the first played bar at 0) are separate; milliseconds count from the audio-time origin at score tick `-leadInTicks` (alphaTab's MIDI lead-in for a before-beat grace at the very start), so `tickToMs(t, 0)` is the lead-in's length and `durationMs` includes it. A valid document whose order is not decided yet (an ending bar that opens the next repeat) gives `timeline-unsupported`. `endingGroups` is the invariant 9 grouping the validator uses.
 
 ## Ids
 

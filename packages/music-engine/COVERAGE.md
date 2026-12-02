@@ -377,7 +377,7 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 | Repeat end without its own start after an ending group (A39) | repeats from the bar after the group | not repeated | `unsupported`/warning `masterBar.repeatEnd` (A29, A39 wording) |
 | Tempo change at a fractional tick (A40 revised) | fractional tick, as alphaTab | same end time | none |
 | Pickup bars: tuplets, triplets, double dots, before-beat and on-beat graces (A33, A40 revised) | alphaTab's per-beat layout (e.g. 959 for seven 7:4 sixteenths, 1080 with a leading eighth grace) | same length (`MasterBar.calculateDuration`) and end time | none |
-| Before-beat grace at the very start (tick shift) | not shifted: played tick 0 = first bar start | MIDI shifted by the grace length (tick lookup unshifted); audio longer by it (62.5 ms for an eighth at 120 bpm) | none (open owner decision) |
+| Before-beat grace at the very start (tick shift) | `leadInTicks` = alphaTab's tick shift; score ticks unshifted (grace before tick 0); 0 ms at score tick `-leadInTicks`; bar 0's own tempo changes `leadInTicks` earlier | same tick shift, same tick lookup bar starts, same MIDI end time (regular first bar, pickup with the grace counted twice, tempo change inside bar 0) | none |
 | Ending bar that opens the next repeat | refused (`timeline-unsupported`) | the second repeat is not repeated | none (open owner decision) |
 
 **Not verified:** note events, the S5 parity criterion, any browser, and audio.
