@@ -7,6 +7,7 @@
 - **Evidence:** [docs/spikes/s1-turbopack.md](../spikes/s1-turbopack.md)
 - **Addendum:** 2026-11-24, spike S6 clock findings, status *Deferred* (no decision), see [Addendum](#addendum-2026-11-24-spike-s6-clock-measurements--status-deferred)
 - **Addendum 2:** 2026-11-25, S6 audio clock fallback accepted by the owner, see [Addendum 2](#addendum-2-2026-11-25-s6-audio-clock-fallback--accepted-owner-decision)
+- **Addendum 4:** 2026-12-03, versioned asset path and package-owned asset copy (owner decisions O3, O4), see [Addendum 4](#addendum-4-2026-12-03-versioned-alphatab-assets-and-the-browser-integration-owner-decisions)
 
 ## Context
 
@@ -103,3 +104,14 @@ Addendum 2 is unchanged. It keeps `currentTick` as a separate anchor because con
 **Update (2026-12-02):** merged as PR #36 (merge commit `91242cb`), including the score-time-only stale rule (`2d6ce21`).
 
 **Tick rate after a speed or tempo change (owner decision, 2026-12-02).** Supplying the updated effective tick rate is the caller's responsibility. A speed change (an alphaTab seek) re-anchors the clock, which holds until the next valid position; the existing rate is retained. The clock never clears the rate automatically and never infers one from the speed, the tempo or missing tempo-map data. The caller supplies the new `ticksPerSecond`, already expressed at the current playback speed, after every speed change and tempo change; the clock does not multiply it by the speed again. Evidence: Node unit tests with a fake time source, including the 17 S6 lifecycle scenarios. **Not verified:** any browser (Chromium, WebKit, real Safari, Firefox), the real `AlphaTabApi`, physical audio-output timing and latency, the CPU cost of the 0 ms interval, and calibration (Phase 2). No `PlaybackController` uses the clock yet.
+
+## Addendum 4 (2026-12-03): versioned alphaTab assets and the browser integration (owner decisions)
+
+The decision above, Addenda 1–3 and the documented limitations are unchanged. On 2026-12-03 the owner approved the Phase 1 browser integration with these decisions (O1–O6 of the preflight report):
+
+- **O3 — asset copy owned by music-engine.** The copy script moves out of the spike into `packages/music-engine` (`scripts/copy-alphatab-assets.mjs`, bin `musichub-copy-alphatab-assets`). It resolves the pinned alphaTab from music-engine, so the consuming app needs no alphaTab dependency, and copies only the files a page loads by URL: `alphaTab.mjs`, `alphaTab.core.mjs`, the Bravura `woff2`, `woff` and `otf` (alphaTab's default font sources) with `Bravura-OFL.txt`, and `sonivox.sf2` with the SoundFont `LICENSE`. It fails before writing when a file is missing or another alphaTab version is installed.
+- **O4 — versioned path.** The assets are served from `/alphatab/<alphaTab version>/`, today `/alphatab/1.9.0/` (`apps/web/public/alphatab/1.9.0/`, git-ignored, also a Turbo build output). This settles the *Caching* limitation's choice: the URL changes with the alphaTab version, so long caching becomes possible for these files. No cache headers are configured yet; that is deployment work.
+- **O2 — public factory.** `createBrowserPlayback({ container, assetBaseUrl })` in music-engine sets `core.scriptFile`, `core.fontDirectory` and `player.soundFont` under `assetBaseUrl`, with `core.useWorkers: true` and `player.outputMode: WebAudioAudioWorklets`, and returns the PlaybackController and `dispose()` (MUSIC_ENGINE.md §5 *Browser playback*).
+- **O5, O6.** The unlinked route `/studio/local` in `apps/web` and `generateDocumentId()` (UUIDv7) in music-model (ARCHITECTURE.md §4).
+
+**Implementation status (2026-12-03).** Implemented locally on branch `phase1/web-alphatab-integration`, not reviewed or merged. In a production build (`next build`, Turbopack) alphaTab's render workers start when alphaTab is imported through `@musichub/music-engine`, and the audio worklet loads `/alphatab/1.9.0/alphaTab.mjs`: Playwright Chromium and Playwright WebKit import, render and play the fixture `mx09-multiple-parts.musicxml` (`apps/web/e2e/studio-local.spec.ts`). **Not verified:** Safari and Firefox (no manual check of this build), audible output, the attribution on a score of more than 10 bars, `/legal/notices`, cache headers. The page is a local development tool and is not shown to users.
