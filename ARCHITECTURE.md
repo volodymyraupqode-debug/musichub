@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Consistent with PROJECT_SPEC.md v0.2.
 >
+> **Changelog v0.2.8:** §4: the web app consumes `@musichub/design-tokens` (token CSS in the root layout, server-rendered `data-theme`, light notation paper context, cursor and selection CSS); local on `phase1/web-design-token-integration`, not merged.
+>
 > **Changelog v0.2.7:** §3.1: `design-tokens` depends on no other package (dependency-cruiser rule `design-tokens-is-a-leaf`; DESIGN_SYSTEM.md §2, T5).
 >
 > **Changelog v0.2.6:** §4: `/legal/notices` (owner decisions N1–N3, 2026-12-03; ADR-0004 Addendum 5): the third-party notices rendered at build time from the copied alphaTab package files, and the geometric Playwright check of the alphaTab attribution; local on `phase1/legal-notices-attribution`, not merged.
@@ -160,6 +162,7 @@ Tasks `build`, `lint`, `typecheck`, `test`, `test:e2e`, `codegen` (OpenAPI → a
   - Confirmed by spike S1: Turbopack bundles and starts the alphaTab workers; the audio worklet loads the core from `public/alphatab/` via `core.scriptFile`. Chromium and Playwright WebKit pass automated checks; Safari and Firefox pass manual checks.
   - Cost: alphaTab ships twice, in the bundle and as `public/alphatab/alphaTab.core.mjs` for the worklet (≈ 2.6 MB, ≈ 0.53 MB gzip for 1.9.0 in the spike build), loaded on the first Play. Cache it long only with versioned URLs or revalidation (ADR‑0004).
   - Production integration (Phase 1, merged, PR #42): `apps/web` imports only `@musichub/music-engine`; `createBrowserPlayback({ container, assetBaseUrl })` creates the alphaTab API and the PlaybackController in a client component loaded with `next/dynamic` and `ssr: false`, and `dispose()` runs on unmount (MUSIC_ENGINE.md §5 *Browser playback*). Turbopack bundles alphaTab's workers also through the workspace package (production build, Playwright Chromium and WebKit).
+- **Design tokens** (DESIGN_SYSTEM.md §2, §4; local on `phase1/web-design-token-integration`, not merged): the root layout imports `@musichub/design-tokens/tokens.css` and `src/app/globals.css`, which uses only token variables (`--mh-color-…`). `<html data-theme>` is rendered on the server from `src/lib/theme.ts` (light until a theme selection policy is decided; no flash, no hydration difference). The score container in `/studio/local` is `.score-paper` with `data-theme="light"`: the notation paper is light in both themes (T4), so the paper, the cursor and the selection use light token values. alphaTab's own ink and staff-line colours are unchanged until music-engine's `applyTheme` sets `display.resources` (later work); no CSS touches alphaTab's SVG.
 - **State:**
   - Server state: TanStack Query (generated client).
   - Studio/editor state: a **Zustand** store created in `editor-core` with `zustand/vanilla`, so it works without React in tests and in React Native. It holds the document, selection, undo/redo stacks and panel state. `apps/web` binds it with `useStore(store, selector)`. Every document mutation goes through `editor-core` commands; components never `set()` document data directly.
