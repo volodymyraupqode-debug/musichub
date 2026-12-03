@@ -77,7 +77,7 @@ const computed = (page: Page, selector: string, property: string) =>
     .first()
     .evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
 
-test('the server renders <html data-theme="light"> with the token stylesheet, without hydration errors', async ({
+test('the server renders <html data-theme="light"> (the no-JS fallback) with the token stylesheet; a light system keeps it, without hydration errors', async ({
   page,
   request,
 }) => {
@@ -86,6 +86,7 @@ test('the server renders <html data-theme="light"> with the token stylesheet, wi
     expect(html, route).toMatch(/<html[^>]* data-theme="light"/);
   }
   const errors = collectErrors(page);
+  await page.emulateMedia({ colorScheme: 'light' });
   for (const route of ['/', '/studio/local', '/legal/notices']) {
     await page.goto(route);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -311,4 +312,54 @@ test('narrow viewport (390 × 844): both themes render the viewer without horizo
     await page.screenshot({ path: shot, fullPage: true });
     await testInfo.attach(`viewer-narrow-${theme}`, { path: shot, contentType: 'image/png' });
   }
+});
+
+// Theme selection (owner decision 2026-12-03): follow the system setting until the theme is a user
+// setting. The inline <head> script applies it before the body is painted.
+for (const system of THEMES) {
+  test(`system ${system}: the first paint already has the ${system} theme, no hydration errors`, async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await page.emulateMedia({ colorScheme: system });
+    // Recorded when the HTML is parsed, before any app script or React hydration runs.
+    await page.addInitScript(() => {
+      document.addEventListener('DOMContentLoaded', () => {
+        (window as unknown as { __firstPaint: unknown }).__firstPaint = {
+          theme: document.documentElement.getAttribute('data-theme'),
+          background: getComputedStyle(document.body).backgroundColor,
+        };
+      });
+    });
+    for (const route of ['/', '/studio/local', '/legal/notices']) {
+      await page.goto(route);
+      const first = await page.evaluate(
+        () => (window as unknown as { __firstPaint: unknown }).__firstPaint,
+      );
+      expect(first, route).toEqual({ theme: system, background: rgb(colors[system]['bg.canvas']) });
+      await expect(page.locator('h1')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', system);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test('follows a change of the system setting while the page is open', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/studio/local');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('body')).toHaveCSS('background-color', rgb(colors.dark['bg.canvas']));
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('without JavaScript the server theme (light) applies', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'dark' });
+  const page = await context.newPage();
+  await page.goto('/legal/notices');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('body')).toHaveCSS('background-color', rgb(colors.light['bg.canvas']));
+  await context.close();
 });

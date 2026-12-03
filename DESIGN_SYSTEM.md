@@ -3,7 +3,7 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
-> **Changelog v0.2.5:** §2: the token package merged (PR #46); the web app consumes its CSS (local, `phase1/web-design-token-integration`, not merged). §1.2: the theme selection policy is open; the app renders the light theme. §4.4: the cursor and selection opacities set and measured in the web implementation (provisional). §5: the notation paper is a light token context.
+> **Changelog v0.2.5:** §2: the token package merged (PR #46); the web app consumes its CSS (local, `phase1/web-design-token-integration`, not merged). §1.2: theme selection follows the system setting (owner decision 2026-12-03). §4.4: the cursor and selection opacities set and measured in the web implementation (provisional). §5: the notation paper is a light token context.
 >
 > **Changelog v0.2.4:** §2: `packages/design-tokens` implemented locally on `phase1/design-tokens-package` (not merged): `tokens.json`, generated `generated/tokens.css` and `src/generated/tokens.ts`, tests; output paths corrected (they were given as `dist/`). No consumer yet.
 >
@@ -18,7 +18,7 @@
 ## 1. Principles
 
 1. **Tool, not toy.** Dense, calm, professional studio UI; the score and visualizer are the hero, chrome recedes.
-2. **Dark-first, light equal.** shadcn/ui theming is mapped to the semantic tokens below (`--background`, `--foreground`, `--primary`… → `color.bg.*`, `color.text.*`, `color.accent.*`). Both themes are first-class; notation paper can stay light inside dark chrome (user setting). **Theme selection (open):** which theme a visitor gets is not decided (the theme is a user setting, DATABASE.md §3, Phase 4; no default or system-preference rule is documented). Until the owner decides, the web app renders `<html data-theme="light">` on the server (`apps/web/src/lib/theme.ts`): no `prefers-color-scheme`, no stored choice, no toggle. The dark theme is complete in the token CSS and tested by setting `data-theme="dark"`.
+2. **Dark-first, light equal.** shadcn/ui theming is mapped to the semantic tokens below (`--background`, `--foreground`, `--primary`… → `color.bg.*`, `color.text.*`, `color.accent.*`). Both themes are first-class; notation paper can stay light inside dark chrome (user setting). **Theme selection (owner decision 2026-12-03): follow the system setting** (`prefers-color-scheme`) until the theme becomes a user setting (DATABASE.md §3, Phase 4); nothing is stored and there is no toggle. The server renders `<html data-theme="light">` (the fallback without JavaScript); an inline `<head>` script (`apps/web/src/lib/theme.ts`) sets `data-theme` from the system setting before the body is painted and follows later system changes.
 3. **Keyboard-first in the studio.** Every editor action has a shortcut and a visible focus state.
 4. **Original identity.** Do not imitate Guitar Pro's layout, icons or colors.
 5. **Tokens only.** Components never hard-code colors, spacing, radii or fonts.
