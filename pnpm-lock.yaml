@@ -277,6 +277,9 @@ importers:
       '@musichub/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@musichub/design-tokens':
+        specifier: workspace:*
+        version: link:../../packages/design-tokens
       '@musichub/music-engine':
         specifier: workspace:*
         version: link:../../packages/music-engine

@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import '@musichub/design-tokens/tokens.css';
+import './globals.css';
+import { DEFAULT_THEME } from '@/lib/theme';
 
 export const metadata: Metadata = {
   title: 'MusicHub',
@@ -8,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme={DEFAULT_THEME}>
       <body>{children}</body>
     </html>
   );

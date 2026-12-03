@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@musichub/api-client": "workspace:*",
+    "@musichub/design-tokens": "workspace:*",
     "@musichub/music-engine": "workspace:*",
     "@musichub/music-model": "workspace:*",
     "next": "catalog:",

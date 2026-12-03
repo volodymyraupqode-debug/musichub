@@ -103,7 +103,7 @@ export function LocalViewer() {
         {status}
       </p>
       {error ? (
-        <p data-testid="viewer-error" role="alert">
+        <p data-testid="viewer-error" role="alert" className="viewer-error">
           {error}
         </p>
       ) : null}
@@ -136,7 +136,9 @@ export function LocalViewer() {
           </ul>
         </details>
       ) : null}
-      <div ref={container} data-testid="score" />
+      {/* The notation paper is light in both app themes (T4): the token stylesheet's light values
+          apply inside it, so the cursor and selection use the light accent on the paper. */}
+      <div ref={container} data-testid="score" className="score-paper" data-theme="light" />
     </section>
   );
 }

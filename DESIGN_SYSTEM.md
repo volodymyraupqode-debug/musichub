@@ -3,6 +3,8 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
+> **Changelog v0.2.5:** §2: the token package merged (PR #46); the web app consumes its CSS (local, `phase1/web-design-token-integration`, not merged). §1.2: light theme by default (owner decision 2026-12-03); no system-preference following, persistence or toggle. §4.4: the cursor and selection opacities set and measured in the web implementation, confirmed by the owner as implementation values (not tokens). §5: the notation paper is a light token context.
+>
 > **Changelog v0.2.4:** §2: `packages/design-tokens` implemented locally on `phase1/design-tokens-package` (not merged): `tokens.json`, generated `generated/tokens.css` and `src/generated/tokens.ts`, tests; output paths corrected (they were given as `dist/`). No consumer yet.
 >
 > **Changelog v0.2.3:** §4.4 and §5: how alphaTab 1.9.0 colours the attribution (one path with its bar's staff lines), the global-only use of `display.resources.staffLineColor`, and the PROJECT_SPEC §7 colour exception (owner decision 2026-12-03, Option D). T1–T5 values unchanged.
@@ -16,14 +18,14 @@
 ## 1. Principles
 
 1. **Tool, not toy.** Dense, calm, professional studio UI; the score and visualizer are the hero, chrome recedes.
-2. **Dark-first, light equal.** shadcn/ui theming is mapped to the semantic tokens below (`--background`, `--foreground`, `--primary`… → `color.bg.*`, `color.text.*`, `color.accent.*`). Both themes are first-class; notation paper can stay light inside dark chrome (user setting).
+2. **Dark-first, light equal.** shadcn/ui theming is mapped to the semantic tokens below (`--background`, `--foreground`, `--primary`… → `color.bg.*`, `color.text.*`, `color.accent.*`). Both themes are first-class; notation paper can stay light inside dark chrome (user setting). **Theme selection (owner decision 2026-12-03): light by default.** The web app renders `<html data-theme="light">` on the server (`apps/web/src/lib/theme.ts`), also without JavaScript; it does not follow `prefers-color-scheme`, stores no choice and has no toggle (the theme becomes a user setting with accounts, DATABASE.md §3, Phase 4). The dark theme is complete in the token CSS and available through `data-theme="dark"` for explicit use and testing.
 3. **Keyboard-first in the studio.** Every editor action has a shortcut and a visible focus state.
 4. **Original identity.** Do not imitate Guitar Pro's layout, icons or colors.
 5. **Tokens only.** Components never hard-code colors, spacing, radii or fonts.
 
 ## 2. Token structure
 
-**Approved architecture (owner decision T5, 2026-12-03; implemented locally on `phase1/design-tokens-package`, not merged; no consumer yet, see `packages/design-tokens/README.md`):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
+**Approved architecture (owner decision T5, 2026-12-03; merged, PR #46; see `packages/design-tokens/README.md`. Consumers: the web app imports `tokens.css` in its root layout (local on `phase1/web-design-token-integration`, not merged); `packages/ui`, `applyTheme` and the Piano Visualizer do not exist yet):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
 
 - `generated/tokens.css` (package export `@musichub/design-tokens/tokens.css`) — CSS custom properties with the prefix `--mh-color-` (e.g. `--mh-color-bg-surface`) for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
 - `src/generated/tokens.ts` (package export `@musichub/design-tokens`, built to `dist/`) — typed object of plain values for React Native and canvas renderers (visualizer, piano roll) and for music-engine's theme adapter.
@@ -121,7 +123,7 @@ Slightly cool greys.
 
 - **Light paper in both themes** for the first implementation (§1.2 allows light paper inside dark chrome); a dark paper option is later work with `applyTheme`.
 - **Staff lines and the attribution.** alphaTab 1.9.0 paints the "♪ alphaTab.net" attribution and the staff lines of the bar that carries it as **one path** in that bar's staff-line colour: `display.resources.staffLineColor`, unless a per-bar `BarStyle` staff-line colour overrides it. There is no independent attribution-colour setting. MusicHub sets `notation.staffLine` only through the global `display.resources.staffLineColor` and never uses per-bar `BarStyle` staff-line colours, so the attribution takes `notation.staffLine`. This is permitted by the colour exception in PROJECT_SPEC §7 (owner decision 2026-12-03, Option D): the attribution's shape, size, geometry and placement stay alphaTab's, and `notation.staffLine` must keep **at least 3:1** against `notation.paper` (audit: `#8C929C` 3.13:1; alphaTab's default `#A5A5A5` 2.46:1).
-- **Cursor and selection** (`color.cursor.beat`, `color.cursor.bar`, `color.selection`) derive from `color.accent.default` with controlled opacity; their exact opacities are set and measured in the implementation.
+- **Cursor and selection** (`color.cursor.beat`, `color.cursor.bar`, `color.selection`) derive from `color.accent.default` with controlled opacity; their exact opacities are set and measured in the implementation. **Web implementation (local, `phase1/web-design-token-integration`; values confirmed by the owner on 2026-12-03 as implementation values, not approved tokens):** in `apps/web/src/app/globals.css`, on the light paper (light accent in both app themes): beat cursor 75 % (≥ 3:1 on the paper and on the bar band; a notehead under it stays visible), bar cursor 15 %, selection 25 % (ink on both ≥ 4.5:1); measured by `apps/web/e2e/theme.spec.ts`. They are web CSS variables (`--mh-web-…`), not yet tokens in `tokens.json`; promoting them to `color.cursor.*` and `color.selection` is a later token change. The beat line is the position cue; the band and the selection are tints only (no non-colour cue for a selected range yet; no range selection feature exists).
 - **No extra colours** for percussion, instrument families or the selected track (they use the track colour plus a non-colour indicator) unless a later documented need justifies one.
 - **Deferred to Phase 2:** `color.hand.*`, `color.key.*`, `color.practice.*` (names reserved, no values).
 
@@ -146,7 +148,7 @@ alphaTab colors/fonts are set through `display.resources` (and per-element styli
 | bar separators, main glyphs | `color.notation.ink` |
 | secondary glyphs (fingering, annotations) | `color.notation.inkMuted` |
 | score title/subtitle fonts | UI font family |
-| background (container CSS) | `color.notation.paper` |
+| background (container CSS; the container is `data-theme="light"`, so every token inside it takes its light value) | `color.notation.paper` |
 
 Cursor and editor selection are our overlay (`color.cursor.beat`, `color.cursor.bar`, `color.selection`, derived from the accent, §4.4). Loop-range highlighting uses alphaTab's Selection API (`highlightPlaybackRange`), styled via CSS where possible. Theme switching triggers a re-render. The "♪ alphaTab.net" attribution stays exactly as alphaTab renders it in both themes (PROJECT_SPEC §7, Q9); its colour follows `notation.staffLine` through `display.resources.staffLineColor` only, at least 3:1 against the paper (PROJECT_SPEC §7 colour exception, §4.4). Score containers reserve space for it; padding, overflow and scroll containers must not clip it. Any other restyling or relocation needs written maintainer permission.
 

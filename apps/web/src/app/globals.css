@@ -1,0 +1,75 @@
+/*
+ * Global application styles. Every colour is a design token from @musichub/design-tokens
+ * (imported in layout.tsx); no colour literal is defined here. The theme is the `data-theme`
+ * attribute on <html> (src/lib/theme.ts).
+ */
+
+:root {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--mh-color-bg-canvas);
+  color: var(--mh-color-text-default);
+}
+
+a {
+  color: var(--mh-color-link-default);
+}
+
+:focus-visible {
+  outline: 2px solid var(--mh-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * Score viewer (alphaTab). The notation paper stays light in both themes (T4): the viewer marks
+ * its score container `data-theme="light"`, so every token inside it (paper, ink, accent for the
+ * cursor and selection) takes its light value whatever the app theme is. alphaTab draws the
+ * notation itself; its ink and staff-line colours are alphaTab settings that the future
+ * music-engine `applyTheme` will set from the notation tokens (DESIGN_SYSTEM.md §5). Nothing here
+ * styles alphaTab's SVG output, and nothing clips the score: the "♪ alphaTab.net" attribution
+ * must stay visible (PROJECT_SPEC.md §7).
+ */
+.score-paper {
+  background-color: var(--mh-color-notation-paper);
+  color: var(--mh-color-notation-ink);
+}
+
+/*
+ * Playback cursor and selection: alphaTab 1.9.0 creates `.at-cursor-bar`, `.at-cursor-beat` and
+ * `.at-selection` elements with their position and size but no colour, so without these rules the
+ * cursor is not painted. Colours derive from the accent (DESIGN_SYSTEM.md §4.4), in the paper's
+ * light context (the light accent, in both app themes); the opacities are
+ * set here and measured by apps/web/e2e/theme.spec.ts (implementation values confirmed by the owner,
+ * 2026-12-03; not design tokens):
+ * - beat cursor: the accent at 75 %, the position indicator: ≥ 3:1 on the paper (3.66) and on the
+ *   bar band it sits in (3.17), while a notehead under the 3 px line stays visible through it;
+ * - bar cursor: the accent at 15 % over the paper (ink on it ≥ 14:1), a supporting band;
+ * - selection: the accent at 25 % over the paper (ink on it ≥ 12:1).
+ */
+.score-paper {
+  --mh-web-cursor-beat: color-mix(in srgb, var(--mh-color-accent-default) 75%, transparent);
+  --mh-web-cursor-bar: color-mix(in srgb, var(--mh-color-accent-default) 15%, transparent);
+  --mh-web-selection: color-mix(in srgb, var(--mh-color-accent-default) 25%, transparent);
+}
+
+.score-paper .at-cursor-beat {
+  background-color: var(--mh-web-cursor-beat);
+}
+
+.score-paper .at-cursor-bar {
+  background-color: var(--mh-web-cursor-bar);
+}
+
+.score-paper .at-selection div {
+  background-color: var(--mh-web-selection);
+}
+
+.viewer-error {
+  color: var(--mh-color-status-danger);
+}
