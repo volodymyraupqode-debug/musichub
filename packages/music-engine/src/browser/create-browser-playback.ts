@@ -4,7 +4,7 @@
 import { createAlphaTabApi, createBrowserPlaybackWith } from './setup.js';
 import type { BrowserPlayback, BrowserPlaybackOptions } from './types.js';
 
-export type { BrowserPlayback, BrowserPlaybackOptions } from './types.js';
+export type { BrowserPlayback, BrowserPlaybackOptions, NotationColors } from './types.js';
 
 /**
  * Creates alphaTab's browser API in `container` and a PlaybackController over it. Browser only;
