@@ -4,6 +4,8 @@
 > Product name: **MusicHub** (approved 2026‑11‑21, Q1 resolved). The earlier working name "Guitar Studio" is retired.
 > Documentation language: English. The root `*.md` files are the source of truth. If two of them disagree, fix the docs before writing code.
 >
+> **Changelog v0.2.13:** §7: the alphaTab attribution's colour may follow alphaTab's public `display.resources.staffLineColor` setting (owner decision 2026-12-03, Option D): shape, size, geometry and placement stay alphaTab's; ≥ 3:1 against the notation paper; no post-processing, overlays, clipping, replacement or per-bar styling of the attribution-bearing bar. All other attribution rules unchanged.
+>
 > **Changelog v0.2.12:** Q22 resolved (SeaweedFS); D1 (ESLint 10), D2 (single TypeScript 6), D3 (PHP 8.4 via `php84`) recorded in §5 and ADR‑0006/0007.
 >
 > **Changelog v0.2.11:** Q22 added (MinIO images discontinued).
@@ -214,7 +216,8 @@ Items from the v0.2 proposal that the Q2 decision did not cover. All are approve
 
 - **alphaTab is MPL‑2.0** (file-level copyleft). It is compatible with a closed-source commercial product if alphaTab files are used unmodified (or modified files are published) and the license notice ships with the app (third-party notices page). Rule: no patching of alphaTab internals (AGENT_RULES.md §4).
 - **alphaTab attribution: kept (Q9 resolved 2026‑11‑21).** alphaTab draws a small "♪ alphaTab.net" mark above the first system on scores with more than 10 bars or more than 2 rendered tracks, and there is no setting to turn it off. MusicHub treats it as a binding usage condition: the README states that removing or hiding it requires maintainer permission. (The alphaTab docs note that MPL‑2.0 itself has no UI-credit clause; we comply with the maintainers' terms regardless.) Rules:
-  - The default mark stays exactly as alphaTab renders it, in every theme, layout and platform (web, `ScoreView` on mobile, public pages).
+  - The default mark stays exactly as alphaTab renders it, in every theme, layout and platform (web, `ScoreView` on mobile, public pages). Its shape, size, geometry and placement are always alphaTab's own.
+  - **Colour exception (owner decision 2026-12-03, Option D).** alphaTab 1.9.0 paints the mark and the staff lines of the bar that carries it as one path in that bar's staff-line colour and offers no separate attribution colour. The mark's colour may therefore change, but **only** through alphaTab's public `display.resources.staffLineColor` setting, and it must keep **at least 3:1** contrast against the notation paper. Not allowed: post-processing of the SVG/canvas, custom overlays, clipping, a replacement or redrawn attribution, and per-bar styling (`BarStyle` staff-line colours) aimed at the attribution-bearing bar. Any other change still needs the written permission below.
   - Never remove, hide, crop, cover, recolor to invisibility, scale away or clip it: no CSS, no overlays, no container sizing that cuts it off, no post-processing of the SVG/canvas.
   - Later, if it conflicts with the design, the owner may ask the alphaTab maintainer for an alternative placement. The proposal is a permanent credit `Notation & playback: alphaTab` in the editor panel or next to the score.
   - The default rendering may change only after **explicit written permission**. That permission is stored in `docs/legal/alphatab-attribution.md` and referenced by an ADR.

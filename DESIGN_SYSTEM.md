@@ -3,6 +3,10 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
+> **Changelog v0.2.3:** §4.4 and §5: how alphaTab 1.9.0 colours the attribution (one path with its bar's staff lines), the global-only use of `display.resources.staffLineColor`, and the PROJECT_SPEC §7 colour exception (owner decision 2026-12-03, Option D). T1–T5 values unchanged.
+>
+> **Changelog v0.2.2:** Owner decisions T1–T5 (2026-12-03) recorded: provisional accent (§4.1), the 12-slot track palette with one shade per theme and non-colour track identity (§4.2), neutrals (§4.3), status and notation colours (§4.4), the token architecture (§2), accessibility requirements (§4.5); §5 maps staff lines to their own `color.notation.staffLine`. Decisions only: no token package exists yet.
+>
 > **Changelog v0.2.1:** Q2 resolved. **shadcn/ui** (Tailwind CSS v4 + Radix primitives) is the web component base; React Hook Form for forms; Canvas 2D for visualisations; Three.js not used.
 >
 > **Approved stack (PROJECT_SPEC §5.1):** shadcn/ui components are generated into `packages/ui` and owned by us (MIT). Tailwind CSS v4 reads the token CSS variables, and Radix supplies accessible behaviour. Mobile uses separate RN components (shadcn/ui is web-only).
@@ -17,18 +21,21 @@
 
 ## 2. Token structure
 
-`packages/design-tokens/tokens.json` (W3C Design Tokens format) → build script emits:
+**Approved architecture (owner decision T5, 2026-12-03; not implemented yet):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
 
-- `dist/tokens.css` — CSS variables for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
-- `dist/tokens.ts` — typed object for React Native and canvas renderers (visualizer, piano roll, alphaTab resources).
+- `dist/tokens.css` — CSS custom properties with the prefix `--mh-color-` (e.g. `--mh-color-bg-surface`) for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
+- `dist/tokens.ts` — typed object of plain values for React Native and canvas renderers (visualizer, piano roll) and for music-engine's theme adapter.
+
+Consumers: the web app (CSS variables), the future `packages/ui`, music-engine's `applyTheme` (plain values from `tokens.ts`) and the future Piano Visualizer. The token package imports neither alphaTab nor music-engine; only music-engine maps token values to alphaTab. Tailwind v4, shadcn/ui, `packages/ui` and Storybook are separate later tasks.
 
 Tiers:
 
 | Tier | Example | Used by |
 |---|---|---|
 | Primitive | `color.gray.900`, `space.4`, `radius.md` | tokens only |
-| Semantic | `color.bg.surface`, `color.text.muted`, `color.accent.default`, `color.border.subtle` | components |
-| Domain | `color.track.1…12`, `color.hand.left/right`, `color.key.pressed`, `color.key.live`, `color.practice.correct/early/late/wrong/missed`, `color.notation.ink`, `color.notation.paper`, `color.cursor.beat`, `color.selection` | studio, visualizer, practice, alphaTab |
+| Semantic | `color.bg.surface`, `color.text.muted`, `color.accent.default`, `color.border.subtle`, `color.status.danger` | components |
+| Music (domain) | `color.track.1…12`, `color.notation.ink`, `color.notation.paper`, `color.notation.staffLine`, `color.cursor.beat`, `color.selection`; Phase 2: `color.hand.left/right`, `color.key.pressed`, `color.key.live`, `color.practice.correct/early/late/wrong/missed` | studio, visualizer, practice, alphaTab |
+| Component | e.g. `color.button.primary.bg` → semantic tokens | `packages/ui` |
 
 ## 3. Foundations
 
@@ -45,9 +52,87 @@ Tiers:
 
 ## 4. Color
 
-- Neutral grays (slightly cool), one **accent** (MusicHub brand color, to be chosen in Phase 1 together with the logo), semantic `success/warning/danger/info`.
-- **Track palette:** 12 distinguishable hues, checked for color-blind separability (deuteranopia/protanopia) and ≥ 3:1 contrast against waterfall background in both themes. Tracks store a palette id (`track.color`), not hex.
-- Text contrast ≥ 4.5:1 (WCAG AA), large text and UI glyphs ≥ 3:1.
+Owner decisions T1–T4 (2026-12-03). Values are decided; the token package that implements them does not exist yet. Contrast and ΔE figures below are **provisional measurements** from the design-token audit's own script (WCAG 2.x relative luminance; Machado 2009 colour-vision simulation at full severity; CIEDE2000); the implementation's tests must reproduce them before they count as evidence.
+
+### 4.1 Accent (T1, provisional)
+
+| Token | Light | Dark |
+|---|---|---|
+| `color.accent.default` | `#4B4FD8` | `#9A9DFF` |
+
+Provisional until the brand and logo are final. Used for primary actions, links, the focus ring, the selection and cursor tints and the `info` status. Audit: 6.16:1 on `#FFFFFF` (white text on it 6.16:1); 7.83:1 on `#0E1014` (`#0E1014` text on it 7.83:1).
+
+### 4.2 Track palette (T2)
+
+| Slot | Name | Light | Dark |
+|---|---|---|---|
+| `track.1` | Bluish green | `#007A5E` | `#3CC9A0` |
+| `track.2` | Purple | `#A43C8C` | `#E08AC8` |
+| `track.3` | Gold | `#7A6200` | `#E8D44D` |
+| `track.4` | Navy | `#23306B` | `#A9B6FF` |
+| `track.5` | Slate | `#4A5568` | `#C7CEDB` |
+| `track.6` | Brown | `#6E4320` | `#D2A37A` |
+| `track.7` | Blue | `#0B5FB0` | `#5AA9F0` |
+| `track.8` | Vermillion | `#C23B0E` | `#FF7F5C` |
+| `track.9` | Teal | `#00646E` | `#8FE3EE` |
+| `track.10` | Orange | `#B35900` | `#F2A33A` |
+| `track.11` | Violet | `#6440B8` | `#B79CFF` |
+| `track.12` | Olive | `#4C6B12` | `#B5D76A` |
+
+- **Stable slot order.** MHD stores the palette id (`track.color` = `track.1` … `track.12`), never a hex value, and the importer assigns slots by track index (`TRACK_COLORS[index % 12]`). A slot's meaning and order are therefore stable; changing a value changes how existing documents look.
+- **One shade per theme.** A single shade cannot be ≥ 3:1 against both a white and a near-black background and still stay apart under colour-vision deficiencies, so each slot has a light-theme and a dark-theme value. Audit: every value ≥ 4.5:1 against its own theme's canvas and surface.
+- **Not fully distinguishable.** The 12 colours are not claimed to be distinguishable under every colour-vision deficiency. Audit (smallest CIEDE2000 distance among the first *n* slots, over normal vision and simulated deutan, protan and tritan vision, both themes): 2 → 17.5, 3 → 13.9, 4 → 10.1, 5 → 9.3, 6 → 7.2, 8 → 3.5, 10 → 1.5, 12 → 0.9. The order puts the most separable colours first.
+- **Never colour alone.** Track identity always has a non-colour cue: the track name, number or label stays available wherever a track colour identifies a track.
+- **Not status colours.** Track colours are never used for success, warning, danger or info.
+
+### 4.3 Neutrals (T3)
+
+Slightly cool greys.
+
+| Token | Light | Dark |
+|---|---|---|
+| `color.bg.canvas` | `#FFFFFF` | `#0E1014` |
+| `color.bg.surface` | `#F6F7F9` | `#171A21` |
+| `color.bg.raised` | `#FFFFFF` | `#1F232C` |
+| `color.border.subtle` | `#E1E4EA` | `#2B303B` |
+| `color.border.strong` | `#7F8797` | `#6B7385` |
+| `color.text.default` | `#16191F` | `#E8EBF0` |
+| `color.text.muted` | `#5A6272` | `#9AA3B2` |
+
+`border.subtle` is decorative only; input and component boundaries use `border.strong` (audit: 3.37:1 light, 3.66:1 dark on `bg.surface`). Audit text contrast on `bg.surface`: default 16.42 / 14.57, muted 5.72 / 6.84.
+
+### 4.4 Status and notation colours (T4)
+
+| Token | Light | Dark |
+|---|---|---|
+| `color.status.success` | `#1A7F37` | `#4AC26B` |
+| `color.status.warning` | `#8A5A00` | `#E3B341` |
+| `color.status.danger` | `#C4302B` | `#FF7B72` |
+| `color.status.info` | `color.accent.default` | `color.accent.default` |
+
+| Token | Value |
+|---|---|
+| `color.notation.paper` | `#FFFFFF` |
+| `color.notation.ink` | `#16191F` |
+| `color.notation.inkMuted` | `#5A6272` |
+| `color.notation.staffLine` | `#8C929C` |
+
+- **Light paper in both themes** for the first implementation (§1.2 allows light paper inside dark chrome); a dark paper option is later work with `applyTheme`.
+- **Staff lines and the attribution.** alphaTab 1.9.0 paints the "♪ alphaTab.net" attribution and the staff lines of the bar that carries it as **one path** in that bar's staff-line colour: `display.resources.staffLineColor`, unless a per-bar `BarStyle` staff-line colour overrides it. There is no independent attribution-colour setting. MusicHub sets `notation.staffLine` only through the global `display.resources.staffLineColor` and never uses per-bar `BarStyle` staff-line colours, so the attribution takes `notation.staffLine`. This is permitted by the colour exception in PROJECT_SPEC §7 (owner decision 2026-12-03, Option D): the attribution's shape, size, geometry and placement stay alphaTab's, and `notation.staffLine` must keep **at least 3:1** against `notation.paper` (audit: `#8C929C` 3.13:1; alphaTab's default `#A5A5A5` 2.46:1).
+- **Cursor and selection** (`color.cursor.beat`, `color.cursor.bar`, `color.selection`) derive from `color.accent.default` with controlled opacity; their exact opacities are set and measured in the implementation.
+- **No extra colours** for percussion, instrument families or the selected track (they use the track colour plus a non-colour indicator) unless a later documented need justifies one.
+- **Deferred to Phase 2:** `color.hand.*`, `color.key.*`, `color.practice.*` (names reserved, no values).
+
+### 4.5 Accessibility requirements
+
+Requirements, not claims of compliance:
+
+- WCAG 2.x contrast: text ≥ 4.5:1 (large text ≥ 3:1); component boundaries and UI glyphs ≥ 3:1.
+- Visible focus indicators on every interactive element (accent-coloured, ≥ 3:1 against the adjacent colours).
+- Track identity has non-colour cues (§4.2).
+- Automated tests in the token package: contrast of every text, boundary and surface pair; the track palette's contrast and CIEDE2000 / colour-vision baselines (the audit figures above, reproduced); `notation.staffLine` ≥ 3:1 on `notation.paper`.
+- Visual review of the light and dark themes.
+- No blanket WCAG-compliance claim until the implemented UI is measured and reviewed.
 
 ## 5. alphaTab theming
 
@@ -55,12 +140,13 @@ alphaTab colors/fonts are set through `display.resources` (and per-element styli
 
 | alphaTab resource (verify exact names in spike S1) | Token |
 |---|---|
-| staff lines, bar separators, main glyphs | `color.notation.ink` |
+| staff lines (global `staffLineColor` only, no per-bar `BarStyle`; also colours the attribution, §4.4) | `color.notation.staffLine` |
+| bar separators, main glyphs | `color.notation.ink` |
 | secondary glyphs (fingering, annotations) | `color.notation.inkMuted` |
 | score title/subtitle fonts | UI font family |
 | background (container CSS) | `color.notation.paper` |
 
-Cursor and editor selection are our overlay (`color.cursor.beat`, `color.selection`). Loop-range highlighting uses alphaTab's Selection API (`highlightPlaybackRange`), styled via CSS where possible. Theme switching triggers a re-render. The "♪ alphaTab.net" attribution stays exactly as alphaTab renders it in both themes (PROJECT_SPEC §7, Q9). Score containers reserve space for it; padding, overflow and scroll containers must not clip it. Ink colors chosen for `display.resources` must keep it legible. Any restyling or relocation needs written maintainer permission.
+Cursor and editor selection are our overlay (`color.cursor.beat`, `color.cursor.bar`, `color.selection`, derived from the accent, §4.4). Loop-range highlighting uses alphaTab's Selection API (`highlightPlaybackRange`), styled via CSS where possible. Theme switching triggers a re-render. The "♪ alphaTab.net" attribution stays exactly as alphaTab renders it in both themes (PROJECT_SPEC §7, Q9); its colour follows `notation.staffLine` through `display.resources.staffLineColor` only, at least 3:1 against the paper (PROJECT_SPEC §7 colour exception, §4.4). Score containers reserve space for it; padding, overflow and scroll containers must not clip it. Any other restyling or relocation needs written maintainer permission.
 
 ## 6. Components (packages/ui)
 
