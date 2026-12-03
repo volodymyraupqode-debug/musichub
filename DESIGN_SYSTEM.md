@@ -3,6 +3,8 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
+> **Changelog v0.2.4:** §2: `packages/design-tokens` implemented locally on `phase1/design-tokens-package` (not merged): `tokens.json`, generated `generated/tokens.css` and `src/generated/tokens.ts`, tests; output paths corrected (they were given as `dist/`). No consumer yet.
+>
 > **Changelog v0.2.3:** §4.4 and §5: how alphaTab 1.9.0 colours the attribution (one path with its bar's staff lines), the global-only use of `display.resources.staffLineColor`, and the PROJECT_SPEC §7 colour exception (owner decision 2026-12-03, Option D). T1–T5 values unchanged.
 >
 > **Changelog v0.2.2:** Owner decisions T1–T5 (2026-12-03) recorded: provisional accent (§4.1), the 12-slot track palette with one shade per theme and non-colour track identity (§4.2), neutrals (§4.3), status and notation colours (§4.4), the token architecture (§2), accessibility requirements (§4.5); §5 maps staff lines to their own `color.notation.staffLine`. Decisions only: no token package exists yet.
@@ -21,10 +23,10 @@
 
 ## 2. Token structure
 
-**Approved architecture (owner decision T5, 2026-12-03; not implemented yet):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
+**Approved architecture (owner decision T5, 2026-12-03; implemented locally on `phase1/design-tokens-package`, not merged; no consumer yet, see `packages/design-tokens/README.md`):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
 
-- `dist/tokens.css` — CSS custom properties with the prefix `--mh-color-` (e.g. `--mh-color-bg-surface`) for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
-- `dist/tokens.ts` — typed object of plain values for React Native and canvas renderers (visualizer, piano roll) and for music-engine's theme adapter.
+- `generated/tokens.css` (package export `@musichub/design-tokens/tokens.css`) — CSS custom properties with the prefix `--mh-color-` (e.g. `--mh-color-bg-surface`) for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
+- `src/generated/tokens.ts` (package export `@musichub/design-tokens`, built to `dist/`) — typed object of plain values for React Native and canvas renderers (visualizer, piano roll) and for music-engine's theme adapter.
 
 Consumers: the web app (CSS variables), the future `packages/ui`, music-engine's `applyTheme` (plain values from `tokens.ts`) and the future Piano Visualizer. The token package imports neither alphaTab nor music-engine; only music-engine maps token values to alphaTab. Tailwind v4, shadcn/ui, `packages/ui` and Storybook are separate later tasks.
 

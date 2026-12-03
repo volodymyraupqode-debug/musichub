@@ -1,6 +1,7 @@
 // Package boundary rules from ARCHITECTURE.md §3.1. Run: `pnpm depcruise`.
 // Packages that do not exist yet are covered so the rules apply as soon as they are created.
-const PURE = '^packages/(music-model|editor-core|practice-core|midi-engine|piano-visualizer)/';
+const PURE =
+  '^packages/(music-model|editor-core|practice-core|midi-engine|piano-visualizer|design-tokens)/';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -78,6 +79,14 @@ module.exports = {
       severity: 'error',
       from: { path: PURE },
       to: { path: 'node_modules/(react|react-dom|next|react-native)/' },
+    },
+    {
+      name: 'design-tokens-is-a-leaf',
+      comment:
+        'design-tokens (DESIGN_SYSTEM.md §2, T5) depends on no other workspace package: no music-engine, no alphaTab.',
+      severity: 'error',
+      from: { path: '^packages/design-tokens/' },
+      to: { path: '^packages/', pathNot: '^packages/(design-tokens|config)/' },
     },
     {
       name: 'music-model-is-a-leaf',

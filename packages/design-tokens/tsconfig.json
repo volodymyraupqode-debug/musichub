@@ -1,0 +1,8 @@
+{
+  "extends": "@musichub/config/tsconfig/library.json",
+  "compilerOptions": {
+    // Node types for the tests (reading tokens.json, the generated files and DESIGN_SYSTEM.md);
+    // the build below removes them again, so library code cannot use Node APIs.
+    "types": ["node"]
+  }
+}
