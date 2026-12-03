@@ -33,4 +33,5 @@ export {
   createBrowserPlayback,
   type BrowserPlayback,
   type BrowserPlaybackOptions,
+  type NotationColors,
 } from './browser/create-browser-playback.js';

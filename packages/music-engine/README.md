@@ -66,7 +66,12 @@ if (result.ok) {
 ```ts
 import { createBrowserPlayback } from '@musichub/music-engine';
 
-const playback = createBrowserPlayback({ container, assetBaseUrl: '/alphatab/1.9.0/' });
+const playback = createBrowserPlayback({
+  container,
+  assetBaseUrl: '/alphatab/1.9.0/',
+  // optional, applied once at creation; the web app passes the light notation tokens
+  notation: { ink: '#16191F', inkMuted: '#5A6272', staffLine: '#8C929C' },
+});
 await playback.controller.load(document); // renders every track, then plays through the Playback Score
 playback.dispose(); // on unmount; idempotent
 ```

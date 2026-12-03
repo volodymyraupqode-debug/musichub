@@ -28,6 +28,8 @@ export type AttributionReport = {
   coveredBy: string | null;
   /** The mark lies inside the score viewer (`[data-testid=score]`). */
   insideViewer: boolean;
+  /** The `fill` of the path that carries the mark (alphaTab's staff-line colour). */
+  fill: string | null;
 };
 
 /**
@@ -80,8 +82,10 @@ export async function inspectAttribution(page: Page): Promise<AttributionReport>
       clippedBy: null as string | null,
       coveredBy: null as string | null,
       insideViewer: false,
+      fill: null as string | null,
     };
     if (!markPath || mark.length === 0) return report;
+    report.fill = markPath.getAttribute('fill');
 
     const matrix = markPath.getScreenCTM();
     if (!matrix) return report;

@@ -1,9 +1,21 @@
 'use client';
 
 import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
+import { colors } from '@musichub/design-tokens';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+
+/**
+ * Notation colours for alphaTab, from the design tokens (owner decisions Q1–Q4, T4). The notation
+ * paper is light in both app themes, so the light values apply whatever the app theme is; they are
+ * set once when alphaTab is created (no runtime re-theming).
+ */
+const NOTATION = {
+  ink: colors.light['notation.ink'],
+  inkMuted: colors.light['notation.inkMuted'],
+  staffLine: colors.light['notation.staffLine'],
+};
 
 type Status = 'idle' | 'importing' | 'loading' | 'ready' | 'failed';
 
@@ -69,6 +81,7 @@ export function LocalViewer() {
         instance = createBrowserPlayback({
           container: element,
           assetBaseUrl: ALPHATAB_ASSET_BASE_URL,
+          notation: NOTATION,
         });
       } catch (cause) {
         setStatus('failed');

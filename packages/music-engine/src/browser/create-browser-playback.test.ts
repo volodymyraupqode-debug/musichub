@@ -17,6 +17,7 @@ import {
   browserSettings,
   createBrowserPlaybackWith,
   type BrowserApi,
+  notationResources,
 } from './setup.js';
 import { EXPECTED_ALPHATAB_VERSION } from '../../scripts/copy-alphatab-assets.mjs';
 
@@ -150,6 +151,98 @@ describe('browserSettings (ADR-0004)', () => {
   });
 });
 
+const NOTATION = { ink: '#16191F', inkMuted: '#5A6272', staffLine: '#8C929C' };
+
+describe('notation colours (owner decisions Q1–Q4)', () => {
+  it('maps the three colours onto all six alphaTab colour resources', () => {
+    expect(notationResources(NOTATION)).toEqual({
+      staffLineColor: '#8C929C',
+      barSeparatorColor: '#16191F',
+      mainGlyphColor: '#16191F',
+      scoreInfoColor: '#16191F',
+      secondaryGlyphColor: '#5A6272',
+      barNumberColor: '#5A6272',
+    });
+  });
+
+  it('puts them in display.resources next to the unchanged core and player settings', () => {
+    const plain = browserSettings(ASSETS);
+    const themed = browserSettings(ASSETS, NOTATION);
+    expect(themed).toEqual({ ...plain, display: { resources: notationResources(NOTATION) } });
+    expect(plain).not.toHaveProperty('display'); // without notation: alphaTab defaults, as before
+  });
+
+  it('accepts lower-case hex digits', () => {
+    expect(
+      notationResources({ ink: '#16191f', inkMuted: '#5a6272', staffLine: '#8c929c' })
+        .staffLineColor,
+    ).toBe('#8c929c');
+  });
+
+  it.each([
+    [
+      'a missing value',
+      { ink: '#16191F', inkMuted: '#5A6272' },
+      /notation\.staffLine must be a #RRGGBB colour, got undefined/,
+    ],
+    [
+      'a short hex',
+      { ...NOTATION, ink: '#000' },
+      /notation\.ink must be a #RRGGBB colour, got "#000"/,
+    ],
+    [
+      'an alpha channel',
+      { ...NOTATION, inkMuted: '#5A6272FF' },
+      /notation\.inkMuted must be a #RRGGBB/,
+    ],
+    ['a colour name', { ...NOTATION, staffLine: 'gray' }, /notation\.staffLine must be a #RRGGBB/],
+    ['no hash', { ...NOTATION, ink: '16191F' }, /notation\.ink must be a #RRGGBB/],
+    ['a number', { ...NOTATION, ink: 0x16191f }, /notation\.ink must be a #RRGGBB/],
+    ['null', null, /notation must be an object/],
+  ])('rejects %s with a TypeError', (_name, notation, message) => {
+    expect(() => notationResources(notation as never)).toThrow(TypeError);
+    expect(() => notationResources(notation as never)).toThrow(message);
+  });
+
+  it('applies the colours to the alphaTab API it creates', () => {
+    const created: alphaTab.json.SettingsJson[] = [];
+    const fake = fakeApi();
+    createBrowserPlaybackWith(
+      { container: CONTAINER, assetBaseUrl: ASSETS, notation: NOTATION },
+      {
+        createApi: (_container, settings) => {
+          created.push(settings);
+          return fake.api;
+        },
+        time: () => 0,
+      },
+    );
+    expect(created).toEqual([browserSettings(ASSETS, NOTATION)]);
+    expect(created[0]?.display?.resources?.staffLineColor).toBe('#8C929C');
+  });
+
+  it('invalid notation fails with a TypeError before any API is created', () => {
+    let created = 0;
+    expect(() =>
+      createBrowserPlaybackWith(
+        {
+          container: CONTAINER,
+          assetBaseUrl: ASSETS,
+          notation: { ...NOTATION, staffLine: '#8C929' },
+        },
+        {
+          createApi: () => {
+            created++;
+            return fakeApi().api;
+          },
+          time: () => 0,
+        },
+      ),
+    ).toThrow(TypeError);
+    expect(created).toBe(0);
+  });
+});
+
 describe('createBrowserPlayback (fake AlphaTabApi)', () => {
   it('creates one API in the container with the settings, and an empty controller', () => {
     const { created, playback, calls } = setup();
@@ -267,6 +360,7 @@ describe('public API (O2)', () => {
 
   it('declares its public types and the public factory without alphaTab', () => {
     for (const file of ['types.ts', 'create-browser-playback.ts']) {
+      // NotationColors and the notation option are declared here too: plain strings, no alphaTab.
       const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
       expect(source, file).not.toContain('@coderline/alphatab');
     }

@@ -12,7 +12,7 @@
 // stops the player, terminates the workers and removes the elements alphaTab added.
 import * as alphaTab from '@coderline/alphatab';
 import type { PlaybackController } from '../playback/controller-types.js';
-import type { BrowserPlayback, BrowserPlaybackOptions } from './types.js';
+import type { BrowserPlayback, BrowserPlaybackOptions, NotationColors } from './types.js';
 import { createPlaybackController, type ControllerTarget } from '../playback/controller.js';
 import type { TimeSource } from '../playback/clock.js';
 import { allTracksRenderer, type RenderTarget } from '../playback/renderer.js';
@@ -23,13 +23,48 @@ export const ALPHATAB_ASSET_VERSION = '1.9.0';
 /** The part of `AlphaTabApi` this module uses. */
 export type BrowserApi = ControllerTarget & RenderTarget & { destroy(): void };
 
-/** The alphaTab settings for an asset directory (ADR-0004; MUSIC_ENGINE.md §5). */
-export function browserSettings(assetBaseUrl: string): alphaTab.json.SettingsJson {
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+const NOTATION_KEYS = ['ink', 'inkMuted', 'staffLine'] as const;
+
+/**
+ * alphaTab's colour resources for the notation colours (owner decisions Q3, 2026-12-03; DESIGN_SYSTEM.md
+ * §5). All six colour resources of alphaTab 1.9.0 are set: staff lines (and with them the
+ * attribution, through the global setting only: PROJECT_SPEC.md §7); bar separators, main glyphs
+ * and score information in ink; secondary glyphs and bar numbers in muted ink. Throws a TypeError
+ * when a value is missing or not `#RRGGBB`.
+ */
+export function notationResources(notation: NotationColors): alphaTab.json.RenderingResourcesJson {
+  if (typeof notation !== 'object' || notation === null) {
+    throw new TypeError('notation must be an object with ink, inkMuted and staffLine colours');
+  }
+  for (const key of NOTATION_KEYS) {
+    const value: unknown = notation[key];
+    if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
+      throw new TypeError(`notation.${key} must be a #RRGGBB colour, got ${JSON.stringify(value)}`);
+    }
+  }
+  return {
+    staffLineColor: notation.staffLine,
+    barSeparatorColor: notation.ink,
+    mainGlyphColor: notation.ink,
+    scoreInfoColor: notation.ink,
+    secondaryGlyphColor: notation.inkMuted,
+    barNumberColor: notation.inkMuted,
+  };
+}
+
+/** The alphaTab settings for an asset directory and optional notation colours (ADR-0004; MUSIC_ENGINE.md §5). */
+export function browserSettings(
+  assetBaseUrl: string,
+  notation?: NotationColors,
+): alphaTab.json.SettingsJson {
   if (typeof assetBaseUrl !== 'string' || assetBaseUrl.trim() === '') {
     throw new TypeError('assetBaseUrl must be a non-empty URL of the alphaTab asset directory');
   }
   const base = assetBaseUrl.endsWith('/') ? assetBaseUrl : `${assetBaseUrl}/`;
+  const resources = notation === undefined ? undefined : notationResources(notation);
   return {
+    ...(resources ? { display: { resources } } : {}),
     core: {
       scriptFile: `${base}alphaTab.mjs`,
       fontDirectory: `${base}font/`,
@@ -52,7 +87,7 @@ export function createBrowserPlaybackWith(
     time: TimeSource;
   },
 ): BrowserPlayback {
-  const settings = browserSettings(options.assetBaseUrl);
+  const settings = browserSettings(options.assetBaseUrl, options.notation);
   const api = dependencies.createApi(options.container, settings);
   let controller: PlaybackController;
   try {
