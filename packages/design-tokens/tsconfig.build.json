@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  // Library code has no Node types: any Node API in src fails the build.
+  "compilerOptions": { "types": [] },
+  "exclude": ["src/**/*.test.ts", "src/test-support/**"]
+}

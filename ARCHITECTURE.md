@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Consistent with PROJECT_SPEC.md v0.2.
 >
+> **Changelog v0.2.7:** §3.1: `design-tokens` depends on no other package (dependency-cruiser rule `design-tokens-is-a-leaf`; DESIGN_SYSTEM.md §2, T5).
+>
 > **Changelog v0.2.6:** §4: `/legal/notices` (owner decisions N1–N3, 2026-12-03; ADR-0004 Addendum 5): the third-party notices rendered at build time from the copied alphaTab package files, and the geometric Playwright check of the alphaTab attribution; local on `phase1/legal-notices-attribution`, not merged.
 >
 > **Changelog v0.2.5:** §4: the alphaTab browser integration (owner decisions O1–O6, 2026-12-03; ADR-0004 Addendum 4): assets copied by music-engine's `musichub-copy-alphatab-assets` into the versioned `public/alphatab/1.9.0/`, `createBrowserPlayback` as the only way the web app reaches alphaTab, and the unlinked local-development route `/studio/local`.
@@ -109,6 +111,7 @@ midi-engine        → music-model
 practice-core      → music-model
 piano-visualizer   → music-model
 ui                 → design-tokens
+design-tokens      → (none: pure, no alphaTab, no music-engine)
 apps/web           → all packages above, api-client
 apps/mobile        → music-model, practice-core, piano-visualizer (geometry), midi-engine (interfaces; native impl in apps/mobile/modules), design-tokens, api-client
 apps/mobile/score-view → music-engine (+ piano-visualizer painter only if MOBILE.md option V1 is chosen)
