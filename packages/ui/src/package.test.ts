@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { cssVariables } from '@musichub/design-tokens';
 import { describe, expect, it } from 'vitest';
+import { alertTitleVariants, alertVariants } from './components/alert.js';
 import { buttonVariants } from './components/button.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -52,17 +53,24 @@ describe('compiled CSS (dist/styles.css, dist/theme.css)', () => {
       'border',
       'input',
       'ring',
+      'info',
+      'success',
+      'warning',
     ]);
     for (const [, , variable] of mappings) expect(known.has(variable ?? '')).toBe(true);
     expect(theme).toMatch(/:root,\s*\[data-theme\]\s*\{/);
   });
 
-  it('has a rule for every class the Button uses, and nothing outside the ui: prefix', () => {
+  it('has a rule for every class the Button and the Alert use, and nothing outside the ui: prefix', () => {
     const classes = new Set<string>();
     for (const variant of ['primary', 'secondary', 'ghost', 'danger'] as const) {
       for (const size of ['sm', 'md'] as const) {
         for (const name of buttonVariants({ variant, size }).split(' ')) classes.add(name);
       }
+    }
+    for (const variant of ['info', 'success', 'warning', 'danger'] as const) {
+      for (const name of alertVariants({ variant }).split(' ')) classes.add(name);
+      for (const name of alertTitleVariants({ variant }).split(' ')) classes.add(name);
     }
     const escape = (name: string) => name.replace(/[:[\](),.]/g, (c) => `\\${c}`);
     for (const name of classes) {

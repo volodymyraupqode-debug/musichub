@@ -10,4 +10,5 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from './components/button.js';
+export { Alert, alertVariants, type AlertProps, type AlertVariant } from './components/alert.js';
 export { cn } from './lib/cn.js';

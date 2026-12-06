@@ -32,6 +32,13 @@
   --ring: var(--mh-color-focus-ring);
 
   /*
+   * Status colours (Alert). Danger is `--destructive` above (status.danger); no second name for it.
+   */
+  --info: var(--mh-color-status-info);
+  --success: var(--mh-color-status-success);
+  --warning: var(--mh-color-status-warning);
+
+  /*
    * Interaction states (owner decision U5): the base colour mixed towards the page foreground,
    * 12 % on hover and 24 % while pressed. On light surfaces this darkens and on dark surfaces it
    * lightens, so the text on the button keeps (or gains) contrast. Measured by the Button stories.

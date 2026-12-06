@@ -81,7 +81,3 @@ body {
 .score-paper .at-selection div {
   background-color: var(--mh-web-selection);
 }
-
-.viewer-error {
-  color: var(--mh-color-status-danger);
-}

@@ -3,13 +3,18 @@
 import '@musichub/design-tokens/tokens.css';
 import '../../dist/styles.css';
 import { createRoot } from 'react-dom/client';
-import { Button } from '../../dist/index.js';
+import { Alert, Button } from '../../dist/index.js';
 
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
-    <Button variant="danger" size="sm">
-      Consumer
-    </Button>,
+    <>
+      <Button variant="danger" size="sm">
+        Consumer
+      </Button>
+      <Alert variant="warning" title="Consumer alert">
+        Plain CSS.
+      </Alert>
+    </>,
   );
 }
