@@ -1,0 +1,47 @@
+/*
+ * @musichub/ui/theme.css — shadcn-compatible semantic colour names mapped onto the MusicHub design
+ * tokens (DESIGN_SYSTEM.md §1.2, §4; owner decision U4). Plain CSS: no Tailwind needed to use it.
+ * Requires @musichub/design-tokens/tokens.css, which defines every --mh-color-* variable for
+ * `:root` / `[data-theme='light']` and `[data-theme='dark']`. No colour value is defined here.
+ *
+ * Declared on `:root` and on every `[data-theme]` element, so an element inside a nested
+ * `data-theme` (e.g. the light notation paper inside the dark app) resolves its own theme's tokens.
+ * Note: shadcn's `accent` is a neutral hover surface, not the MusicHub brand accent; `primary`
+ * carries the brand accent (button.primary.*).
+ */
+:root,
+[data-theme] {
+  --background: var(--mh-color-bg-canvas);
+  --foreground: var(--mh-color-text-default);
+  --card: var(--mh-color-bg-raised);
+  --card-foreground: var(--mh-color-text-default);
+  --popover: var(--mh-color-bg-raised);
+  --popover-foreground: var(--mh-color-text-default);
+  --primary: var(--mh-color-button-primary-bg);
+  --primary-foreground: var(--mh-color-button-primary-fg);
+  --secondary: var(--mh-color-bg-surface);
+  --secondary-foreground: var(--mh-color-text-default);
+  --muted: var(--mh-color-bg-surface);
+  --muted-foreground: var(--mh-color-text-muted);
+  --accent: var(--mh-color-bg-surface);
+  --accent-foreground: var(--mh-color-text-default);
+  --destructive: var(--mh-color-status-danger);
+  --destructive-foreground: var(--mh-color-bg-canvas);
+  --border: var(--mh-color-border-subtle);
+  --input: var(--mh-color-border-strong);
+  --ring: var(--mh-color-focus-ring);
+
+  /*
+   * Interaction states (owner decision U5): the base colour mixed towards the page foreground,
+   * 12 % on hover and 24 % while pressed. On light surfaces this darkens and on dark surfaces it
+   * lightens, so the text on the button keeps (or gains) contrast. Measured by the Button stories.
+   */
+  --primary-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  --primary-active: color-mix(in srgb, var(--primary) 76%, var(--foreground));
+  --secondary-hover: color-mix(in srgb, var(--secondary) 88%, var(--foreground));
+  --secondary-active: color-mix(in srgb, var(--secondary) 76%, var(--foreground));
+  --destructive-hover: color-mix(in srgb, var(--destructive) 88%, var(--foreground));
+  --destructive-active: color-mix(in srgb, var(--destructive) 76%, var(--foreground));
+  --ghost-hover: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --ghost-active: color-mix(in srgb, var(--foreground) 24%, transparent);
+}

@@ -3,6 +3,8 @@
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Packages: `design-tokens` (source of truth), `ui` (web React components). Mobile consumes tokens (MOBILE.md §7).
 > **Changelog v0.2:** added practice feedback tokens, the Practice view and the license column reference (PROJECT_SPEC §5.1).
 >
+> **Changelog v0.2.7:** §6: `packages/ui` foundation with the Button and Storybook (owner decisions U1–U8; local on `phase1/ui-foundation`, not merged). §2, §5: the notation colours merged (PR #48).
+>
 > **Changelog v0.2.6:** §5: the notation colours are applied once, when alphaTab is created, through `createBrowserPlayback`'s `notation` option (owner decisions Q1–Q4, 2026-12-03; local on `phase1/music-engine-apply-theme`, not merged): bar numbers in muted ink, score information in ink, fonts deferred; runtime re-theming (`applyTheme`) is future work. §2 and §4.4: the web integration merged (PR #47).
 >
 > **Changelog v0.2.5:** §2: the token package merged (PR #46); the web app consumes its CSS (local, `phase1/web-design-token-integration`, not merged). §1.2: light theme by default (owner decision 2026-12-03); no system-preference following, persistence or toggle. §4.4: the cursor and selection opacities set and measured in the web implementation, confirmed by the owner as implementation values (not tokens). §5: the notation paper is a light token context.
@@ -27,7 +29,7 @@
 
 ## 2. Token structure
 
-**Approved architecture (owner decision T5, 2026-12-03; merged, PR #46; see `packages/design-tokens/README.md`. Consumers: the web app imports `tokens.css` in its root layout (merged, PR #47) and passes the notation colours to music-engine (local on `phase1/music-engine-apply-theme`, not merged); `packages/ui`, a runtime `applyTheme` and the Piano Visualizer do not exist yet):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
+**Approved architecture (owner decision T5, 2026-12-03; merged, PR #46; see `packages/design-tokens/README.md`. Consumers: the web app imports `tokens.css` in its root layout (merged, PR #47) and passes the notation colours to music-engine (merged, PR #48); `packages/ui` uses the tokens through its CSS theme mapping (local on `phase1/ui-foundation`, not merged; no app consumes it yet); a runtime `applyTheme` and the Piano Visualizer do not exist yet):** a pure package `packages/design-tokens` with `tokens.json` (W3C Design Tokens format) as the single source → build script emits:
 
 - `generated/tokens.css` (package export `@musichub/design-tokens/tokens.css`) — CSS custom properties with the prefix `--mh-color-` (e.g. `--mh-color-bg-surface`) for `:root`, `[data-theme="dark"]`, `[data-theme="light"]`.
 - `src/generated/tokens.ts` (package export `@musichub/design-tokens`, built to `dist/`) — typed object of plain values for React Native and canvas renderers (visualizer, piano roll) and for music-engine's theme adapter.
@@ -142,7 +144,7 @@ Requirements, not claims of compliance:
 
 ## 5. alphaTab theming
 
-alphaTab colors/fonts are set through `display.resources` (and per-element styling since 1.5). **Initial notation configuration (owner decisions Q1–Q4, 2026-12-03; local on `phase1/music-engine-apply-theme`, not merged):** the web app passes the light notation tokens as plain `#RRGGBB` values to `createBrowserPlayback({ …, notation: { ink, inkMuted, staffLine } })`, which sets them in `display.resources` once, when alphaTab is created (music-engine does not depend on the token package). Because the paper is light in both app themes, the notation colours are the same in both. **Runtime theme switching** (an `applyTheme` that changes `display.resources` and re-renders) is future work, for theme-dependent notation colours or a dark paper. Mapping:
+alphaTab colors/fonts are set through `display.resources` (and per-element styling since 1.5). **Initial notation configuration (owner decisions Q1–Q4, 2026-12-03; merged, PR #48):** the web app passes the light notation tokens as plain `#RRGGBB` values to `createBrowserPlayback({ …, notation: { ink, inkMuted, staffLine } })`, which sets them in `display.resources` once, when alphaTab is created (music-engine does not depend on the token package). Because the paper is light in both app themes, the notation colours are the same in both. **Runtime theme switching** (an `applyTheme` that changes `display.resources` and re-renders) is future work, for theme-dependent notation colours or a dark paper. Mapping:
 
 | alphaTab resource (verify exact names in spike S1) | Token |
 |---|---|
@@ -169,6 +171,8 @@ Cursor and editor selection are our overlay (`color.cursor.beat`, `color.cursor.
 Forms (sign-in, settings, composition metadata, comments) use React Hook Form with Zod schemas shared with API validation messages.
 
 Each component: typed props, `forwardRef` (or React 19 `ref` prop), keyboard behaviour per WAI-ARIA, light/dark stories, visual regression test (Storybook + Playwright, introduced in Phase 1).
+
+**Implementation status (owner decisions U1–U8, 2026-12-03; local on `phase1/ui-foundation`, not merged):** `packages/ui` with the **Button** only (primary, secondary, ghost, danger; sm, md). Tailwind CSS v4 compiles the package CSS: `@musichub/ui/styles.css` is plain CSS (utilities prefixed `ui:`, no preflight), so an app needs no Tailwind; `@musichub/ui/theme.css` maps shadcn-compatible names (`--background`, `--primary`, `--destructive`, `--ring`, …) onto `--mh-color-*` on `:root` and every `[data-theme]`. Variant colours: primary `button.primary.*`; secondary `bg.surface` with `border.strong` and `text.default`; ghost transparent with `text.default`; danger `status.danger` with `bg.canvas` text; hover and pressed mix the colour 12 % / 24 % towards the page text colour. Storybook 10.6 lives in `packages/ui/.storybook/` (light/dark toolbar on `data-theme`); the stories run as Vitest Browser tests in Playwright Chromium and WebKit (contrast, keyboard, focus, disabled). No axe audit, no visual-regression baselines yet, no fonts (system stack); see `packages/ui/README.md`.
 
 ## 7. Studio layout
 

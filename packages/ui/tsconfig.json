@@ -1,0 +1,10 @@
+{
+  "extends": "@musichub/config/tsconfig/react-library.json",
+  "compilerOptions": {
+    // Vite client types for CSS imports in stories and the consumer check; the build removes them.
+    "types": ["vite/client", "node"],
+    // Typecheck only (no emit): stories, tests, Storybook and config files live outside src.
+    "rootDir": "."
+  },
+  "include": ["src", ".storybook", "consumer", "*.config.ts"]
+}

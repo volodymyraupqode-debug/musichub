@@ -34,7 +34,8 @@ jobs:
           pnpm codegen
           git diff --exit-code -- packages/api-client/src/generated
       - name: Lint, typecheck, unit tests, build
-        run: pnpm turbo run lint typecheck test build
+        # @musichub/ui's tests run in real browsers: they run in the e2e job, which installs them.
+        run: pnpm turbo run lint typecheck build && pnpm turbo run test --filter='!@musichub/ui'
       - name: Package boundaries
         run: pnpm depcruise
 
@@ -138,6 +139,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium webkit
+      - name: UI component tests (Vitest Browser, Chromium and WebKit; the browsers above)
+        run: pnpm turbo run test --filter=@musichub/ui
       - name: Playwright smoke (no API in this job, expects API unavailable)
         run: pnpm turbo run test:e2e --filter=@musichub/web
         env:
