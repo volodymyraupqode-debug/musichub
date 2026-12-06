@@ -124,11 +124,11 @@ module.exports = {
       to: { path: 'node_modules/next/' },
     },
     {
-      name: 'no-imports-of-ui-yet',
+      name: 'ui-only-consumed-by-web',
       comment:
-        'No package or app consumes packages/ui yet (first UI foundation PR); lift this when an app adopts it with owner approval.',
+        'apps/web is the only consumer of packages/ui (first consumer: /studio/local). No package (design-tokens, music-engine, …) or other app may import it; widen only with owner approval. Imports of @musichub/ui resolve to packages/ui/dist, kept in the graph as leaf modules (options below).',
       severity: 'error',
-      from: { pathNot: '^packages/ui/' },
+      from: { pathNot: '^(packages/ui|apps/web)/' },
       to: { path: '^packages/ui/' },
     },
     {
@@ -140,13 +140,16 @@ module.exports = {
     },
   ],
   options: {
-    doNotFollow: { path: 'node_modules' },
+    // packages/ui/dist stays in the graph as leaf modules too: `@musichub/ui` resolves to it, and
+    // without it the rule ui-only-consumed-by-web could never match an import of the package.
+    doNotFollow: { path: ['node_modules', '^packages/ui/dist/'] },
     exclude: {
       path: [
         '^apps/api/',
         // Our own build output only. node_modules stays in the graph as leaf modules (doNotFollow),
         // otherwise rules on node_modules targets (alphaTab, React, zustand) could never match.
-        '^(apps|packages|spikes)/[^/]+/(dist|\\.next|coverage|playwright-report|test-results|storybook-static|node_modules)/',
+        // packages/ui/dist is not excluded (see doNotFollow).
+        '^(apps|packages|spikes)/(?!ui/dist/)[^/]+/(dist|\\.next|coverage|playwright-report|test-results|storybook-static|node_modules)/',
       ],
     },
     tsPreCompilationDeps: true,

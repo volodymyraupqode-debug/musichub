@@ -19,6 +19,7 @@
     "@musichub/design-tokens": "workspace:*",
     "@musichub/music-engine": "workspace:*",
     "@musichub/music-model": "workspace:*",
+    "@musichub/ui": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

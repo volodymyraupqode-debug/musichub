@@ -2,6 +2,7 @@
 
 import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
+import { Button } from '@musichub/ui';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
@@ -121,15 +122,27 @@ export function LocalViewer() {
         </p>
       ) : null}
       <p>
-        <button type="button" disabled={!ready} onClick={() => controller()?.play()}>
+        {/* The shared Button (@musichub/ui; first consumer): Play is the primary action, Pause and
+            Stop are secondary; the small size keeps the controls on the clock's line. */}
+        <Button size="sm" disabled={!ready} onClick={() => controller()?.play()}>
           Play
-        </button>{' '}
-        <button type="button" disabled={!ready} onClick={() => controller()?.pause()}>
+        </Button>{' '}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!ready}
+          onClick={() => controller()?.pause()}
+        >
           Pause
-        </button>{' '}
-        <button type="button" disabled={!ready} onClick={() => controller()?.stop()}>
+        </Button>{' '}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!ready}
+          onClick={() => controller()?.stop()}
+        >
           Stop
-        </button>{' '}
+        </Button>{' '}
         Clock: <output ref={clockState} data-testid="clock-state" />
       </p>
       {tracks.length > 0 ? (
