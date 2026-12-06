@@ -2,6 +2,27 @@
 
 Audit and plan only: nothing in this report is implemented. Branch `audit/ui-next-component`, from `main` at `aa451a3` (merge of PR #50, the first `@musichub/ui` consumer). Sources: the repository at that commit; measurements were taken by the agent on 2026-12-07 in Playwright Chromium and Playwright WebKit (not Safari) and with the WCAG 2.x contrast formula on the token values. Nothing here is a WCAG audit or a compliance claim.
 
+## Post-audit update (2026-12-07)
+
+Added after the audit; everything below this section is unchanged and remains the snapshot of `aa451a3`. This note records what PR #51 (`9412a15`, merged into `main` as `60a955f` on 2026-12-07) changed. It is not a fresh audit: only the files PR #51 touched and the three status references listed below were re-checked against `main` at `60a955f`.
+
+**Resolved by PR #51 (the cascade-layer fix):**
+
+- The `<Button asChild><a>` link-colour defect (§0, §5.1) is fixed. In both themes the link-button's label now equals its variant's foreground token (primary 1.00:1 before, 6.16:1 light and 7.83:1 dark after; Playwright Chromium and WebKit, WCAG 2.x formula on computed colours).
+- `packages/ui/src/styles.css` now declares `@layer theme, base, components, utilities;`. The compiled CSS previously declared no `base` layer, so an app rule in `@layer base` alone would have been created after `utilities` and still won; the declaration in the package was needed in addition to the app change that §5.1 option (a) describes.
+- `apps/web/src/app/globals.css` now keeps its `a` and `:focus-visible` rules in `@layer base`, below the package's utilities. The global focus ring still has the same values as the Button's (§3 *Global focus ring* row), but the Button's own ring now wins where both apply. In the §2 inventory, the `globals.css` row's "unlayered" therefore applies only to the remaining rules (`color-scheme`, `body`, `.score-paper*`, `.viewer-error`).
+- `apps/web/e2e/ui-cascade.spec.ts` covers what §5.2 listed as a test gap: `<Button asChild><a>` on the production build in both themes (variant colours, label and background differing, contrast, the Button's focus ring), ordinary app links keeping the global link colour and focus ring, and the layer order of the served CSS. `packages/ui/src/package.test.ts` checks the compiled layer order.
+- `ARCHITECTURE.md` §4 (*Shared UI components*) and the `DESIGN_SYSTEM.md` §6 *Consumers* paragraph were updated (first consumer merged, PR #50; the layer relationship documented).
+- The remediation approach (§5.1, §10 item 5) is decided and implemented as described above; §5.1's list of options is kept as written.
+
+**Still stale on `main` at `60a955f`** (the remaining §5.3 items; not fixed in this documentation PR):
+
+- `AGENTS.md`, status line: the first consumer is still "in progress (local: …)".
+- `DESIGN_SYSTEM.md` §2, line 36: the first consumer is still "local on `phase1/web-ui-first-consumer`, not merged".
+- `ROADMAP.md` §Phase 1 status, line 218: the first consumer is still "implemented locally on branch `phase1/web-ui-first-consumer`, not reviewed or merged".
+
+**Unchanged by PR #51:** the UI inventory (§2, except the `globals.css` row as noted above), the reusable patterns and candidates (§3 except the focus-ring note above, §4), the Alert recommendation, its integration target, proposed API, styling responsibilities, tests and contrast figures (§7), the dependency and architecture impact (§8), the dependency boundaries (§1, `.dependency-cruiser.cjs` untouched by PR #51), and the open decisions §10 items 1–4 and 6.
+
 ## 0. Summary
 
 - The application UI is small: three routes, one client component with interactive controls (`/studio/local`), and three shared Buttons. Most patterns occur once.
