@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Consistent with PROJECT_SPEC.md v0.2.
 >
+> **Changelog v0.2.11:** §3.1: `apps/web` is the first consumer of `packages/ui` (local on `phase1/web-ui-first-consumer`, not merged): only `/studio/local`'s Play, Pause and Stop use the shared Button; dependency-cruiser `ui-only-consumed-by-web` replaces `no-imports-of-ui-yet` and keeps `packages/ui/dist` in the graph so imports of the package are seen. §4: the root layout imports `@musichub/ui/styles.css`. `packages/ui` merged (PR #49).
+>
 > **Changelog v0.2.10:** §3.1: `packages/ui` exists (owner decisions U1–U8; local on `phase1/ui-foundation`, not merged): it depends on `design-tokens` only, never on `next`; no package or app imports it yet (dependency-cruiser `ui-no-next`, `no-imports-of-ui-yet`). §4: notation colours merged (PR #48).
 >
 > **Changelog v0.2.9:** §4: the web integration merged (PR #47); the viewer passes the light notation tokens to `createBrowserPlayback`'s `notation` option (owner decisions Q1–Q4; local on `phase1/music-engine-apply-theme`, not merged).
@@ -116,7 +118,7 @@ music-engine       → music-model, @coderline/alphatab
 midi-engine        → music-model
 practice-core      → music-model
 piano-visualizer   → music-model
-ui                 → design-tokens (no next, no alphaTab, no music-engine; nothing imports ui yet)
+ui                 → design-tokens (no next, no alphaTab, no music-engine; only apps/web imports ui)
 design-tokens      → (none: pure, no alphaTab, no music-engine)
 apps/web           → all packages above, api-client
 apps/mobile        → music-model, practice-core, piano-visualizer (geometry), midi-engine (interfaces; native impl in apps/mobile/modules), design-tokens, api-client
@@ -167,6 +169,7 @@ Tasks `build`, `lint`, `typecheck`, `test`, `test:e2e`, `codegen` (OpenAPI → a
   - Cost: alphaTab ships twice, in the bundle and as `public/alphatab/alphaTab.core.mjs` for the worklet (≈ 2.6 MB, ≈ 0.53 MB gzip for 1.9.0 in the spike build), loaded on the first Play. Cache it long only with versioned URLs or revalidation (ADR‑0004).
   - Production integration (Phase 1, merged, PR #42): `apps/web` imports only `@musichub/music-engine`; `createBrowserPlayback({ container, assetBaseUrl })` creates the alphaTab API and the PlaybackController in a client component loaded with `next/dynamic` and `ssr: false`, and `dispose()` runs on unmount (MUSIC_ENGINE.md §5 *Browser playback*). Turbopack bundles alphaTab's workers also through the workspace package (production build, Playwright Chromium and WebKit).
 - **Design tokens** (DESIGN_SYSTEM.md §2, §4; merged, PR #47): the root layout imports `@musichub/design-tokens/tokens.css` and `src/app/globals.css`, which uses only token variables (`--mh-color-…`). `<html data-theme>` is rendered on the server from `src/lib/theme.ts` (light by default, owner decision 2026-12-03: no `prefers-color-scheme`, no stored choice, no toggle; the dark theme through `data-theme="dark"` for explicit use and testing; no flash, no hydration difference). The score container in `/studio/local` is `.score-paper` with `data-theme="light"`: the notation paper is light in both themes (T4), so the paper, the cursor and the selection use light token values. The viewer passes the light notation tokens (`notation.ink`, `notation.inkMuted`, `notation.staffLine`) to `createBrowserPlayback({ notation })`, which sets alphaTab's `display.resources` once at creation (owner decisions Q1–Q4; merged, PR #48); music-engine stays independent of the token package. No runtime re-theming yet; no CSS touches alphaTab's SVG.
+- **Shared UI components** (DESIGN_SYSTEM.md §6; `packages/ui` merged, PR #49; first consumer local on `phase1/web-ui-first-consumer`, not merged): `apps/web` → `@musichub/ui` → `@musichub/design-tokens`. The root layout imports, in this order, `@musichub/design-tokens/tokens.css`, `@musichub/ui/styles.css` (the package's compiled, plain CSS from `dist`, which includes its theme mapping) and `src/app/globals.css`. The app consumes the built package: no Tailwind or PostCSS setup in `apps/web`, no `transpilePackages`, no import of the package's sources. Only `/studio/local` uses it so far (Play primary, Pause and Stop secondary, size sm); every other control is unchanged. dependency-cruiser `ui-only-consumed-by-web` forbids any other package or app to import `packages/ui` (it needs the package built: `@musichub/ui` resolves to `packages/ui/dist`).
 - **State:**
   - Server state: TanStack Query (generated client).
   - Studio/editor state: a **Zustand** store created in `editor-core` with `zustand/vanilla`, so it works without React in tests and in React Native. It holds the document, selection, undo/redo stacks and panel state. `apps/web` binds it with `useStore(store, selector)`. Every document mutation goes through `editor-core` commands; components never `set()` document data directly.

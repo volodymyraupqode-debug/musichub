@@ -2,7 +2,7 @@
 
 MusicHub's web components (DESIGN_SYSTEM.md §6; owner decisions U1–U8, 2026-12-03). React components styled with Tailwind CSS v4, shipped as **compiled, plain CSS**: an app uses them without Tailwind. Colours come only from `@musichub/design-tokens`; the theme is the `data-theme` attribute of an ancestor (light by default, dark with `data-theme="dark"`).
 
-First foundation: the `Button` only. No app consumes the package yet (dependency-cruiser rule `no-imports-of-ui-yet`).
+First foundation: the `Button` only. Consumers: `apps/web` only (its `/studio/local` Play, Pause and Stop controls); dependency-cruiser rule `ui-only-consumed-by-web` forbids any other package or app to import it.
 
 ## Use
 
