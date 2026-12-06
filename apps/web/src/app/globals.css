@@ -17,13 +17,25 @@ body {
   color: var(--mh-color-text-default);
 }
 
-a {
-  color: var(--mh-color-link-default);
-}
+/*
+ * Application baseline element styles, in the cascade layer `base`. @musichub/ui's compiled CSS
+ * declares the layer order `theme, base, components, utilities` (imported before this file in
+ * layout.tsx), so the shared components' and utilities' styles win over these rules: a
+ * `<Button asChild><a>` keeps its variant colours and the Button keeps its own focus ring.
+ * Unlayered rules would win over every layer, so element-level rules that can match a shared
+ * component's element belong here, not below. The rules outside this layer set root properties
+ * (`color-scheme`, the page colours that components override by declaring their own) or style
+ * app-specific classes.
+ */
+@layer base {
+  a {
+    color: var(--mh-color-link-default);
+  }
 
-:focus-visible {
-  outline: 2px solid var(--mh-color-focus-ring);
-  outline-offset: 2px;
+  :focus-visible {
+    outline: 2px solid var(--mh-color-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 /*
