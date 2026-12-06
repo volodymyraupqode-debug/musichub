@@ -46,3 +46,6 @@ peerDependencyRules:
     eslint-plugin-react>eslint: '10'
     eslint-plugin-jsx-a11y>eslint: '10'
     openapi-typescript>typescript: '6'
+
+allowBuilds:
+  esbuild: false

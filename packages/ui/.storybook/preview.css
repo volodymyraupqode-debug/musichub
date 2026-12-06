@@ -1,0 +1,15 @@
+/* Storybook canvas only (not shipped): the page colours of the selected theme from the tokens and
+ * the system font stack (U7). */
+.mh-preview {
+  background-color: var(--mh-color-bg-canvas);
+  color: var(--mh-color-text-default);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  padding: 16px;
+}

@@ -1,0 +1,45 @@
+/*
+ * @musichub/ui/styles.css source (owner decision U4). Compiled by `vite build --config
+ * vite.styles.config.ts` with Tailwind CSS v4 into dist/styles.css, which consumers import as plain
+ * CSS (no Tailwind setup needed). Contains the theme mapping (theme.css) and only the utilities the
+ * components use. No Tailwind preflight: the package never resets a consumer's base styles.
+ * Every utility has the `ui:` prefix (Tailwind variables `--ui-…`) so it cannot collide with a
+ * consumer's classes or with the design tokens' `--mh-…` variables.
+ */
+@import 'tailwindcss/theme.css' layer(theme) prefix(ui);
+@import 'tailwindcss/utilities.css' layer(utilities) prefix(ui);
+@import './theme.css';
+
+@source './components';
+
+/* No Tailwind default palette: every colour is a design token (through theme.css). */
+@theme {
+  --color-*: initial;
+  /* DESIGN_SYSTEM.md §3: radius sm 4, md 8, lg 12; UI font: the system stack for now (U7). */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-active: var(--secondary-active);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-active: var(--destructive-active);
+  --color-ghost-hover: var(--ghost-hover);
+  --color-ghost-active: var(--ghost-active);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-transparent: transparent;
+}

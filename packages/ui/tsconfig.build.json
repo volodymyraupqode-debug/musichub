@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  // The library code only: no stories, tests, Storybook or Node types.
+  "compilerOptions": { "types": [], "rootDir": "src" },
+  "include": ["src"],
+  "exclude": [
+    "src/**/*.stories.tsx",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/test-support/**"
+  ]
+}

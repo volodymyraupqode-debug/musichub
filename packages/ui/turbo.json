@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      // The tests use the built package (dist): build it first instead of inside the test script,
+      // so two Vite builds of this package never run at the same time.
+      "dependsOn": ["build", "^build"]
+    }
+  }
+}

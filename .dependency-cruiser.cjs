@@ -116,6 +116,22 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(ui|design-tokens|config)/' },
     },
     {
+      name: 'ui-no-next',
+      comment:
+        'packages/ui is framework-agnostic React (owner decisions U1–U8): no next imports (alphaTab and music-engine are excluded by the rules above).',
+      severity: 'error',
+      from: { path: '^packages/ui/' },
+      to: { path: 'node_modules/next/' },
+    },
+    {
+      name: 'no-imports-of-ui-yet',
+      comment:
+        'No package or app consumes packages/ui yet (first UI foundation PR); lift this when an app adopts it with owner approval.',
+      severity: 'error',
+      from: { pathNot: '^packages/ui/' },
+      to: { path: '^packages/ui/' },
+    },
+    {
       name: 'no-generated-client-outside-api-client',
       comment: 'Consumers import the api-client public API, not its generated internals.',
       severity: 'error',
@@ -130,7 +146,7 @@ module.exports = {
         '^apps/api/',
         // Our own build output only. node_modules stays in the graph as leaf modules (doNotFollow),
         // otherwise rules on node_modules targets (alphaTab, React, zustand) could never match.
-        '^(apps|packages|spikes)/[^/]+/(dist|\\.next|coverage|playwright-report|test-results|node_modules)/',
+        '^(apps|packages|spikes)/[^/]+/(dist|\\.next|coverage|playwright-report|test-results|storybook-static|node_modules)/',
       ],
     },
     tsPreCompilationDeps: true,

@@ -8,6 +8,7 @@ build/
 .next/
 out/
 coverage/
+storybook-static/
 *.tsbuildinfo
 
 # tooling caches
