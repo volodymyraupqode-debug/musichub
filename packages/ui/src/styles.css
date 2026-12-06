@@ -6,6 +6,15 @@
  * Every utility has the `ui:` prefix (Tailwind variables `--ui-…`) so it cannot collide with a
  * consumer's classes or with the design tokens' `--mh-…` variables.
  */
+/*
+ * Cascade layer order, as in Tailwind's own `tailwindcss` entry (which this file does not import, to
+ * leave out preflight): theme, base, components, utilities. It makes the order part of the compiled
+ * CSS, so a consumer's `@layer base` (application baseline element styles) sorts before this
+ * package's component and utility styles, which therefore win over it. Unlayered consumer CSS still
+ * wins over every layer: consumers keep baseline element rules in `@layer base` (DESIGN_SYSTEM.md §6).
+ */
+@layer theme, base, components, utilities;
+
 @import 'tailwindcss/theme.css' layer(theme) prefix(ui);
 @import 'tailwindcss/utilities.css' layer(utilities) prefix(ui);
 @import './theme.css';

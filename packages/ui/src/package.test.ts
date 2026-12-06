@@ -73,6 +73,20 @@ describe('compiled CSS (dist/styles.css, dist/theme.css)', () => {
     for (const selector of selectors) expect(selector?.startsWith('ui\\:'), selector).toBe(true);
   });
 
+  it('declares the layer order theme, base, components, utilities (consumers style in base)', () => {
+    // Layer order is the order of first appearance (statement or block). Without `base` before
+    // `utilities`, a consumer's `@layer base` would be created after `utilities` and win over it.
+    const order: string[] = [];
+    for (const [, names] of styles.matchAll(/@layer\s+([\w\s,-]+?)\s*[{;]/g)) {
+      for (const name of (names ?? '').split(',').map((part) => part.trim())) {
+        if (name && !order.includes(name)) order.push(name);
+      }
+    }
+    expect(order).toEqual(['properties', 'theme', 'base', 'components', 'utilities']);
+    // The package puts nothing in base or components: it never styles the consumer's elements.
+    expect(styles).not.toMatch(/@layer\s+(base|components)\s*\{/);
+  });
+
   it('has no Tailwind preflight (no base reset of the consumer page)', () => {
     // Preflight would style html, body, headings, lists, buttons… The only universal rule allowed
     // is Tailwind's fallback that initialises its own --tw-* properties without @property support.

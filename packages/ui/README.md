@@ -12,6 +12,8 @@ import '@musichub/design-tokens/tokens.css';
 import '@musichub/ui/styles.css';
 ```
 
+- **Cascade layers:** `styles.css` declares the layer order `theme, base, components, utilities` and writes only `theme` and `utilities`. Put the app's baseline element rules (`a`, `:focus-visible`, …) in `@layer base` so the components win over them; unlayered app CSS overrides every layer (e.g. an unlayered `a { color }` would recolour `<Button asChild><a>`).
+
 ```tsx
 import { Button } from '@musichub/ui';
 
