@@ -9,7 +9,7 @@ import { afterAll, expect, test } from 'vitest';
 const outDir = mkdtempSync(path.join(tmpdir(), 'musichub-ui-consumer-'));
 afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
-test('a Vite production build of a consumer without Tailwind contains the Button and its CSS', async () => {
+test('a Vite production build of a consumer without Tailwind contains the Button, the Alert and their CSS', async () => {
   await build({
     root: path.join(import.meta.dirname, 'app'),
     configFile: false,
@@ -29,7 +29,10 @@ test('a Vite production build of a consumer without Tailwind contains the Button
   expect(css).toContain('--mh-color-bg-canvas'); // the design tokens
   expect(css).toContain('--destructive:'); // the theme mapping
   expect(css).toMatch(/\.ui\\:bg-destructive\{background-color:var\(--destructive\)\}/);
+  expect(css).toContain('--warning:'); // the status mapping of the Alert
+  expect(css).toMatch(/\.ui\\:border-warning\{border-color:var\(--warning\)\}/);
   expect(css).not.toMatch(/@tailwind|@apply|@theme|@source/);
   expect(js).toContain('data-variant');
   expect(js).toContain('Consumer');
+  expect(js).toContain('Consumer alert');
 });

@@ -2,7 +2,7 @@
 
 import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
-import { Button } from '@musichub/ui';
+import { Alert, Button } from '@musichub/ui';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
@@ -117,9 +117,9 @@ export function LocalViewer() {
         {status}
       </p>
       {error ? (
-        <p data-testid="viewer-error" role="alert" className="viewer-error">
+        <Alert variant="danger" data-testid="viewer-error">
           {error}
-        </p>
+        </Alert>
       ) : null}
       <p>
         {/* The shared Button (@musichub/ui; first consumer): Play is the primary action, Pause and
