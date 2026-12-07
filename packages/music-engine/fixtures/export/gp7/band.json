@@ -1,0 +1,118 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "staff.stringed",
+      "mhdIds": ["EX0000000114", "EX0000000113"],
+      "location": {
+        "track": 3,
+        "staff": 0
+      },
+      "detail": "Track \"Piano\" is left out of the Guitar Pro file: alphaTab 1.9.0's GP7 writer gives a staff without strings a guitar tuning and guitar fingering it does not have"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "track.slurs",
+      "mhdIds": ["EX0000000044", "EX0000000002", "EX0000000004"],
+      "location": {
+        "track": 0
+      },
+      "detail": "The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "track.slurs",
+      "mhdIds": ["EX0000000045", "EX0000000005", "EX0000000006"],
+      "location": {
+        "track": 0
+      },
+      "detail": "The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "track.slurs",
+      "mhdIds": ["EX0000000046", "EX0000000009", "EX0000000005"],
+      "location": {
+        "track": 0
+      },
+      "detail": "The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.tenuto",
+      "mhdIds": ["EX0000000008"],
+      "detail": "alphaTab holds one accentuation per note; the accent is kept and the tenuto is not shown",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 1,
+        "voice": 0,
+        "beat": 2,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["EX0000000070"],
+      "detail": "alphaTab has one half-open hi-hat articulation (92, GM 46); GM 42 + halfOpen uses it (ADR-0002 A12)",
+      "location": {
+        "track": 2,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      }
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "masterBar.fermatas",
+      "mhdIds": ["EX0000000001"],
+      "detail": "No beat starts at the fermata at [1, 8] (tick 480); alphaTab cannot draw it, so it is not placed",
+      "location": {
+        "bar": 1
+      }
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["EX0000000047", "EX0000000069", "EX0000000092"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["EX0000000024", "EX0000000043", "EX0000000068"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [
+    {
+      "code": "fermata-not-on-beat",
+      "path": ["masterBars", 1, "fermatas", 0, "position"],
+      "message": "No beat of any voice starts at the fermata position",
+      "severity": "warning"
+    }
+  ],
+  "bytes": 4001
+}

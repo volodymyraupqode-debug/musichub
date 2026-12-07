@@ -1,0 +1,59 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "staff.stringed",
+      "mhdIds": ["BCT400000000", "BCS400000000"],
+      "location": {
+        "track": 3,
+        "staff": 0
+      },
+      "detail": "Track \"Keys\" is left out of the Guitar Pro file: alphaTab 1.9.0's GP7 writer gives a staff without strings a guitar tuning and guitar fingering it does not have"
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["BC3040000000"],
+      "detail": "alphaTab has one half-open hi-hat articulation (92, GM 46); GM 42 + halfOpen uses it (ADR-0002 A12)",
+      "location": {
+        "track": 2,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0,
+        "note": 1
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["BCT100000000", "BCT200000000", "BCT300000000"],
+      "detail": "alphaTab holds volume and pan in 17 steps (0–16); the values are rounded to the nearest step"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["BCT100000000", "BCT200000000", "BCT300000000"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["BCS100000000", "BCS200000000"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 4703
+}

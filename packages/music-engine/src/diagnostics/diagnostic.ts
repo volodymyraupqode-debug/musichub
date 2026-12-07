@@ -5,7 +5,7 @@
  * they are returned separately.
  */
 
-/** A2 codes plus the importer codes approved in A26 (K7). */
+/** A2 codes, the importer codes approved in A26 (K7) and the export code of A47. */
 export const DIAGNOSTIC_CODES = [
   // A2
   'invalid-document',
@@ -19,6 +19,8 @@ export const DIAGNOSTIC_CODES = [
   'unsupported-format',
   'load-failed',
   'limit-exceeded',
+  // ADR-0002 A47 (export): alphaTab's GP7 writer failed; no file is produced.
+  'export-failed',
 ] as const;
 
 export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];

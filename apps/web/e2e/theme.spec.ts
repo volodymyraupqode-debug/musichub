@@ -2,6 +2,7 @@ import path from 'node:path';
 import { colors, type ThemeName } from '@musichub/design-tokens';
 import { expect, test, type Page } from '@playwright/test';
 import { expectAttributionVisible, inspectAttribution } from './support/attribution';
+import { waitForScoreSettled } from './support/score-settled';
 
 // Design tokens in the web app (DESIGN_SYSTEM.md §2, §4; T1–T5): the generated token stylesheet,
 // the light and dark themes on <html data-theme>, the light notation paper in both themes, and the
@@ -134,6 +135,7 @@ async function openFixture(page: Page) {
   await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
     timeout: 30_000,
   });
+  await waitForScoreSettled(page);
   await expect
     .poll(async () => (await inspectAttribution(page)).outlines, { timeout: 30_000 })
     .toBeGreaterThan(0);

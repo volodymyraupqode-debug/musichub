@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["IM0000000001"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    }
+  ],
+  "issues": [],
+  "bytes": 2872
+}

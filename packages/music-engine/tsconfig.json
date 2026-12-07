@@ -3,7 +3,9 @@
   "compilerOptions": {
     // The alphaTab adapter runs in browsers: DOM types for the browser entry (`src/browser/`,
     // `createBrowserPlayback({ container: HTMLElement })`, ADR-0004).
-    "lib": ["ES2023", "DOM"],
+    // ESNext.Disposable: alphaTab's public IScrollHandler extends Disposable (`[Symbol.dispose]`);
+    // alphaTab polyfills `Symbol.dispose` at load where a browser lacks it.
+    "lib": ["ES2023", "DOM", "ESNext.Disposable"],
     // Node types for tests (fixture files, checksums); the build below removes them again.
     "types": ["node"]
   }

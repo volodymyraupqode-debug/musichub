@@ -10,6 +10,10 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.42:** §5 *Browser playback*: page scrolling (local on `phase1/gp7-export`, not merged): `createBrowserPlayback` installs a custom scroll handler (alphaTab's public `customScrollHandler`), so loading a score no longer scrolls the page; cursor-following while playing is unchanged.
+>
+> **Changelog v0.2.41:** §4.4 *GP7 export* (owner decisions D1–D8, ADR-0002 Amendment 19, A44–A48; local on `phase1/gp7-export`, not merged): public `exportGp7`, the export channel plan, tracks with a staff without strings left out (K11 cause found in `GpifWriter`), slurs left out (the GP7 writer writes no note slurs; the serializer crash isolated), ending 32 fails, the new code `export-failed`, fixtures and the manual Guitar Pro checklist. §2.2: the GP7 claim qualified. §4.1a: `export-failed` in the code list. §4.3: the GP7 row. Independent GP7 verification not done.
+>
 > **Changelog v0.2.40:** §5 *Browser playback*: the optional `notation` colours of `createBrowserPlayback`, applied once at creation through `display.resources` (owner decisions Q1–Q4, 2026-12-03); local on `phase1/music-engine-apply-theme`, not merged.
 >
 > **Changelog v0.2.39:** §5 *Browser playback*: the asset copy also copies alphaTab's `LICENSE` and `LICENSE.header` from the pinned package root (owner decision N1, ADR-0004 Addendum 5) for `/legal/notices`; local on `phase1/legal-notices-attribution`, not merged.
@@ -119,7 +123,7 @@ Sources: alphatab.net docs (v1.9.0), GitHub `CoderLine/alphaTab` `develop` branc
 
 | Capability | Status | Evidence |
 |---|---|---|
-| Guitar Pro 7+ `.gp` | ✅ | `exporter/Gp7Exporter.ts`; 1.9: output opens in GP7 and GP8 |
+| Guitar Pro 7+ `.gp` | ✅ | `exporter/Gp7Exporter.ts`; 1.9: output opens in GP7 and GP8 (alphaTab's claim, not verified by MusicHub; for the limits found in MusicHub's export see §4.4) |
 | alphaTex | ✅ | `exporter/AlphaTexExporter.ts` (since 1.7) |
 | MIDI (SMF type 0/1) | ✅ | `midi/MidiFileGenerator.ts`, `MidiFile.toBinary(): Uint8Array`, `MidiFileFormat`; `api.downloadMidi()` |
 | Audio | ✅ | `api.exportAudio(options): Promise<IAudioExporter>` (since 1.6); `render(ms)` chunks with `samples: Float32Array`, stereo, 32‑bit float; options incl. `sampleRate`, `masterVolume`, `metronomeVolume`, `playbackRange`, `trackVolume`, `trackTranspositionPitches`, `soundFonts`, `useSyncPoints`. WAV encoding is ours. |
@@ -473,7 +477,8 @@ type ImportResult =
 type Diagnostic = {
   code: 'invalid-document' | 'unsupported' | 'approximated' | 'render-limited' | 'playback-ignored'
       | 'engine-policy' | 'extension-ignored'                     // A2
-      | 'unsupported-format' | 'load-failed' | 'limit-exceeded'; // importer codes (A26 K7)
+      | 'unsupported-format' | 'load-failed' | 'limit-exceeded'  // importer codes (A26 K7)
+      | 'export-failed';                                          // GP7 export (A47)
   severity: 'info' | 'warning' | 'error';
   aspect: 'notation' | 'playback' | 'export' | 'all';            // single-valued (A2)
   feature: string;            // schema-level MHD path, e.g. `beat.dynamic`, `note.effects.fingering.left`
@@ -570,12 +575,43 @@ type Diagnostic = {
 | Export | Phase | Implementation |
 |---|---|---|
 | `.mhd.json` | 1 (not offered to users before the owner declares MHD v1 stable, §3.4) | native |
-| Guitar Pro `.gp` | 1 | `Gp7Exporter` |
+| Guitar Pro `.gp` | 1 (`exportGp7`, §4.4; `/studio/local` download, local) | `Gp7Exporter` |
 | MIDI `.mid` | 1 | `MidiFileGenerator` + `MidiFile.toBinary()` |
 | alphaTex `.atex` | 1 | `AlphaTexExporter` |
 | WAV | 2 | `exportAudio` → 44.1 kHz stereo float32 → 16‑bit PCM WAV encoder (ours) |
 | PDF / PNG print | later | browser print of SVG output; investigate later |
 | MusicXML | post‑v1 (Q3 resolved) | own exporter from MHD required |
+
+### 4.4 GP7 export (`exportGp7`; Phase 1, ADR-0002 Amendment 19, A44–A48; local on `phase1/gp7-export`, not merged)
+
+```ts
+exportGp7(input: unknown): Gp7ExportResult   // public, from @musichub/music-engine; no alphaTab types
+
+type Gp7ExportResult =
+  | { ok: true;  bytes: Uint8Array<ArrayBuffer>; format: 'gp7'; diagnostics: Diagnostic[]; issues: ValidationIssue[] }
+  | { ok: false; diagnostics: Diagnostic[] /* ≥ 1 error */; issues: ValidationIssue[] };
+```
+
+- **Pipeline** (`src/export/`): `validateDocument` → export plan on a copy (tracks left out, channels, slurs removed) → `toAlphaTab` of the copy (the **Render Score** is the only source of the file's music; the Playback Score is never built) → the plan's channels on that fresh Score → `Score.resetIds()` and alphaTab 1.9.0's `Gp7Exporter` → result. The input is never changed; equal input gives equal bytes; `bytes` is a fresh array.
+- **File:** a ZIP container with `VERSION` `7.0` and `Content/score.gpif` (`GPVersion` 8.1.3, "GP8" encoding, written by alphaTab 1.9.0).
+- **Channels (A44):** the Playback Score's policy (`allocateChannels`) over the written tracks, as metadata: percussion 9/9, melodic pairs up to 7, then single channels, then sharing (same program and bank, `engine-policy`/`info`) or the track is left out (`engine-policy`/`warning`).
+- **Feature status:**
+
+| Feature | In the file |
+|---|---|
+| Guitar, bass and other stringed tracks (tuning, capo, string/fret, techniques the Render Score holds) | written |
+| Percussion (GM keys, articulations) | written; half-open hi-hat on GM 42 approximated as alphaTab's single half-open articulation (`approximated`/`warning`, A12) |
+| Tracks with a staff without strings (piano, flute, horn, …) | **left out** (`unsupported`/`warning`, `staff.stringed`; K11: alphaTab would write a guitar tuning and guitar fingering) |
+| Slurs | **left out**, one `unsupported`/`warning` per slur (`track.slurs`; alphaTab writes no note slurs to GP7) |
+| Tempo, time and key signatures, bars, repeats, endings 1–31, directions, ottava, ties, tuplets, grace notes, dynamics, accents (tenuto only without an accent) | written as the Render Score holds them; losses arrive as Render Score diagnostics (aspect `export`) |
+| Ending 32 | **export fails** (`unsupported`/`error`, `masterBar.alternateEndings`): alphaTab would drop every ending of that bar |
+| Per-note velocity | not written (`playback-ignored`/`warning`) |
+| Track colour, fret count, instrument family, hands, extensions | not written (their Render Score `info` diagnostics) |
+| Tracks beyond the channel plan | left out (`engine-policy`/`warning`) |
+
+- **Diagnostics:** every export diagnostic has aspect `export`; `location.track` is the track's index in the **source** document. Failures: `invalid-document`, the Render Score's own failures, `unsupported`/`error` (no writable track; ending 32), `export-failed` (the serializer threw; no exception text). `render-limited` is not passed on (display only; the file keeps the data).
+- **Fixtures:** `packages/music-engine/fixtures/export/gp7/` (its README has the inventory, regeneration and the manual checklist), checked byte for byte.
+- **Not verified:** opening any exported file in Guitar Pro 7/8 or another application (owner check outstanding; the Phase 1 exit criterion is not met); how Guitar Pro shows these files; mapping MHD slurs to GP7 legato (not done, needs a decision, A46).
 
 ## 5. Playback (`music-engine/playback`)
 
@@ -635,6 +671,7 @@ function createBrowserPlayback(options: {
 - **alphaTab 1.9.0 in the browser (verified in its dist).** The page bundle (Turbopack) starts the render workers (`new Worker(new URL('./alphaTab.worker.mjs', import.meta.url))`), also when alphaTab is imported through this workspace package; the audio worklet is not bundled and loads `core.scriptFile` (`alphaTab.mjs`, which imports `alphaTab.core.mjs` next to it); the font is loaded from `core.fontDirectory` (`Bravura.woff2`, `.woff`, `.otf` by default) and the SoundFont from `player.soundFont`.
 - **Lifecycle.** Browser only: create it after the container is mounted. An empty `assetBaseUrl` throws a `TypeError` before anything is created; a throwing `AlphaTabApi` constructor leaves nothing behind; a failing controller setup destroys the API it created, then rethrows. `dispose()` disposes the controller (pending load resolves `disposed`, listeners detached) and always calls `api.destroy()`, also when the controller's disposal throws; the first failure is rethrown once; later calls do nothing. The container stays the caller's.
 - **Notation colours (owner decisions Q1–Q4, 2026-12-03; merged, PR #48).** The optional `notation` (type `NotationColors`) is applied once, when the `AlphaTabApi` is created, through `display.resources`: `staffLineColor` = `staffLine` (and with it the attribution, PROJECT_SPEC.md §7: global setting only, never per-bar `BarStyle`); `barSeparatorColor`, `mainGlyphColor`, `scoreInfoColor` = `ink`; `secondaryGlyphColor`, `barNumberColor` = `inkMuted` (all six colour resources of alphaTab 1.9.0). All three values are required and must be `#RRGGBB`; a missing or invalid value throws a `TypeError` before anything is created, like an empty `assetBaseUrl`. Without `notation`, alphaTab's default colours apply as before. The caller supplies the values (the web app passes the light notation tokens); music-engine does not depend on `@musichub/design-tokens`. There is no runtime re-theming (no `applyTheme` method); fonts are not configured. Evidence: unit tests of the mapping, the settings and the validation; Playwright Chromium and WebKit read the colours alphaTab writes into its SVG (only the three notation colours, the attribution in `staffLine` at ≥ 3:1 on the paper, identical in both app themes).
+- **Page scrolling (local on `phase1/gp7-export`, not merged).** alphaTab 1.9.0's default scroll handler (`ScrollMode.Continuous`) is also called when the player is not playing: after every render (`_onPostRenderFinished` updates the cursor with `shouldScroll`) and from `scrollToCursor()` on a pause or load. After a score loaded it therefore smooth-scrolled the page to the first system (about 50 px in `/studio/local`), so a click right after loading could press one element and release on another and be lost. `createAlphaTabApi` sets alphaTab's public `customScrollHandler` (since 1.8) to `LoadStableScrollHandler` (`src/browser/scroll-handler.ts`): while the player plays it follows the cursor exactly like the default (the system's top to `scrollOffsetY` at `scrollSpeed`, once per system); after a render while not playing (a load) it never scrolls, and a system at least partly in the window counts as shown (Play moves the page at the next system; a system out of the window is scrolled to when Play starts); `forceScrollTo` (a pause, `scrollToCursor()`) scrolls only when the cursor's system is entirely out of the window. A "fully visible" rule was tried first and failed under load: the first system near the bottom of the window is borderline, and the render can finish before the page layout above the score has settled. Manual scrolling is never touched; `ScrollMode.Off` disables it; a horizontal layout (not used) keeps the default rule. It assumes alphaTab's default scroll element, the document. Evidence: Node tests with a fake API and `apps/web/e2e/studio-local-scroll.spec.ts` (Chromium and WebKit). Remaining: while playing, each new system still smooth-scrolls the page, so a click during that scroll can still miss; containing the scrolling in the score area would change the layout and is not decided.
 - **Public surface.** `createBrowserPlayback` and the types `BrowserPlayback`, `BrowserPlaybackOptions`, `NotationColors`; their declarations name no alphaTab type, so consumers compile without alphaTab. `toAlphaTab`, `allTracksRenderer`, `createPlaybackController` and the settings helper stay internal. music-engine's TypeScript configuration includes the DOM library for this entry.
 - **Assets (O3, O4).** `musichub-copy-alphatab-assets <out-dir>` (bin of this package, `scripts/copy-alphatab-assets.mjs`) resolves the pinned alphaTab from music-engine and copies exactly `alphaTab.mjs`, `alphaTab.core.mjs`, `font/Bravura.woff2`, `font/Bravura.woff`, `font/Bravura.otf`, `font/Bravura-OFL.txt`, `soundfont/sonivox.sf2` and `soundfont/LICENSE` from alphaTab's `dist`, and alphaTab's `LICENSE` and `LICENSE.header` from its package root (owner decision N1, merged, PR #44; ADR-0004 Addendum 5), into `<out-dir>/1.9.0/`, replacing that directory. It fails before writing when a file is missing (a licence file included) or another alphaTab version is installed. The app needs no alphaTab dependency of its own.
 - **Evidence and its limits.** `src/browser/create-browser-playback.test.ts` (fake API: settings, creation, import of `mx09-multiple-parts.musicxml` → load of every track → ready, transport, disposal, failure cleanup, public declarations) and `copy-alphatab-assets.test.ts` (exact files, byte equality, repeatability, missing files, version, the paths the settings use). In a browser: `apps/web/e2e/studio-local.spec.ts` on a production build in Playwright Chromium and Playwright WebKit (import, SVG with both track names, ready, play → `waiting`/`playing`, pause → `paused`, stop → `stopped`, no page or console errors). **Finding:** after Stop the clock reads one audio output buffer past the start (observed ≈ 10.7 ms in Chromium), because alphaTab 1.9.0 still reports that buffer as played and the clock follows its player (§5.1); not changed here. **Not verified:** Safari (Playwright WebKit is not Safari), Firefox, audible output and listening (A18), the alphaTab attribution on a score of more than 10 bars, `/legal/notices`.

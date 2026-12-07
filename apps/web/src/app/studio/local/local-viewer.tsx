@@ -1,11 +1,12 @@
 'use client';
 
-import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
+import { createBrowserPlayback, exportGp7, type BrowserPlayback } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
-import type { PlaybackClockState } from '@musichub/music-model';
+import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
+import { exportSummary, gpFileName, type ExportSummary } from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
 import {
   formatPosition,
@@ -60,6 +61,12 @@ export function LocalViewer() {
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
+  /** The opened document (for the Guitar Pro download), set once it is ready. */
+  const openedDocument = useRef<MhdDocument | null>(null);
+  const exportingRef = useRef(false);
+  const downloadUrls = useRef(new Set<string>());
+  const [exporting, setExporting] = useState(false);
+  const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
 
   useEffect(() => {
     readyRef.current = status === 'ready';
@@ -82,8 +89,11 @@ export function LocalViewer() {
         if (readyRef.current) setSettled(state);
       }
     }, 250);
+    const urls = downloadUrls.current;
     return () => {
       window.clearInterval(timer);
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
       requests.current++; // a pending open() result is ignored after unmount
       const instance = playback.current;
       playback.current = null;
@@ -98,6 +108,8 @@ export function LocalViewer() {
     setStatus('importing');
     setFileName(file.name);
     setSettled(null);
+    openedDocument.current = null;
+    setExportResult(null);
     setError(null);
     setMessages([]);
     setTracks([]);
@@ -134,6 +146,7 @@ export function LocalViewer() {
     if (result.ok) {
       setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
       lastPlayback.current = instance.controller.clock.now().state;
+      openedDocument.current = imported.document;
       setStatus('ready');
     } else {
       setStatus('failed');
@@ -143,6 +156,55 @@ export function LocalViewer() {
 
   const controller = () => playback.current?.controller;
   const ready = status === 'ready';
+
+  /**
+   * Writes the opened document as a Guitar Pro file in this browser and downloads it (D7). One
+   * export at a time: the button is disabled and further clicks are ignored until it finishes.
+   * Nothing is uploaded or stored. The object URL is revoked 30 s after the click (WebKit reads the
+   * blob asynchronously after the click, later under load) or when the viewer unmounts.
+   */
+  const download = async () => {
+    const doc = openedDocument.current;
+    if (!doc || exportingRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    setExportResult(null);
+    try {
+      // Let the disabled state render before the synchronous export runs.
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+      const name = gpFileName(doc.meta.title, fileName);
+      const result = exportGp7(doc);
+      if (result.ok) {
+        const url = URL.createObjectURL(
+          new Blob([result.bytes], { type: 'application/octet-stream' }),
+        );
+        downloadUrls.current.add(url);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.hidden = true;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+          downloadUrls.current.delete(url);
+        }, 30_000);
+      }
+      setExportResult(exportSummary(result, name));
+    } catch {
+      // exportGp7 reports its failures in its result; this is a defect guard, so that an
+      // unexpected exception is never silent.
+      setExportResult({
+        variant: 'danger',
+        title: 'The Guitar Pro file could not be written.',
+        reasons: ['An unexpected error occurred while writing the file.'],
+      });
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  };
 
   return (
     <section className="studio-local">
@@ -216,9 +278,39 @@ export function LocalViewer() {
           </span>
         </p>
       </div>
+      <div className="studio-export">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!ready || exporting}
+          aria-describedby={ready ? undefined : transportHintId}
+          onClick={() => void download()}
+          data-testid="export-gp"
+        >
+          Download Guitar Pro file
+        </Button>
+        {exportResult ? (
+          <Alert
+            variant={exportResult.variant}
+            title={exportResult.title}
+            data-testid="export-result"
+            className="studio-export-result"
+          >
+            {exportResult.reasons.length > 0 ? (
+              <ul className="studio-export-reasons">
+                {exportResult.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            ) : (
+              'The file is in your downloads. It was written in this browser and not uploaded.'
+            )}
+          </Alert>
+        ) : null}
+      </div>
       {ready ? null : (
         <p id={transportHintId} className="studio-hint" data-testid="transport-hint">
-          Playback controls are available when a score is ready.
+          Playback controls and the download are available when a score is ready.
         </p>
       )}
       {tracks.length > 0 ? (

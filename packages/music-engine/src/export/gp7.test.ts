@@ -1,0 +1,435 @@
+// GP7 export (ADR-0002 A44–A48; MUSIC_ENGINE.md §4.4). The tests inspect the written file itself
+// (`Content/score.gpif` of the `.gp` ZIP), not only a re-import. Re-imports through alphaTab are
+// labelled as internal round trips: alphaTab writes and reads, so they are not independent evidence
+// that Guitar Pro or any other application opens the file (OQ2).
+import * as alphaTab from '@coderline/alphatab';
+import { describe, expect, it } from 'vitest';
+import * as engine from '../index.js';
+import { importScore } from '../import/index.js';
+import { allocateChannels } from '../playback/channels.js';
+import { toAlphaTab } from '../render/to-alphatab.js';
+import {
+  bandDocument,
+  guitarEndingsDocument,
+  manyGuitarsDocument,
+  unstrungDocument,
+} from '../test-support/export-synthetic.js';
+import { containerVersion, count, gpif, gpifTracks } from '../test-support/gp-file.js';
+import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
+import { RENDER_INPUTS } from '../test-support/render-inputs.js';
+import { exportGp7 } from './gp7.js';
+import { exportGp7With } from './gp7-pipeline.js';
+
+function exported(input: unknown) {
+  const result = exportGp7(input);
+  if (!result.ok) throw new Error(`not exported: ${JSON.stringify(result.diagnostics)}`);
+  return result;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+const settings = () => {
+  const s = new alphaTab.Settings();
+  s.core.logLevel = alphaTab.LogLevel.None;
+  return s;
+};
+
+describe('exportGp7: the file', () => {
+  const doc = bandDocument();
+  const result = exported(doc);
+  const xml = gpif(result.bytes);
+  const tracks = gpifTracks(xml);
+
+  it('is a GP7 container written by alphaTab 1.9.0', () => {
+    expect(result.format).toBe('gp7');
+    expect(result.bytes).toBeInstanceOf(Uint8Array);
+    expect(containerVersion(result.bytes)).toBe('7.0');
+    expect(xml).toMatch(
+      /^<\?xml version="1\.0" encoding="utf-8"\?><GPIF><GPVersion>8\.1\.3<\/GPVersion>/,
+    );
+    expect(xml).toContain('<!-- Written by alphaTab 1.9.0');
+  });
+
+  it('writes the Render Score tracks with strings or percussion, never the track without strings (A45)', () => {
+    expect(tracks.map((track) => track.name)).toEqual(['Guitar', 'Bass', 'Drums']);
+    expect(xml).toContain('<Title><![CDATA[Export band]]></Title>');
+  });
+
+  it('keeps the real tunings: guitar (two staves) and 4-string bass; percussion as alphaTab writes it', () => {
+    const [guitar, bass, drums] = tracks;
+    expect(guitar?.staffTunings).toEqual([
+      [40, 45, 50, 55, 59, 64],
+      [40, 45, 50, 55, 59, 64],
+    ]);
+    expect(bass?.staffTunings).toEqual([[28, 33, 38, 43]]);
+    expect(drums?.staffTunings).toEqual([[0, 0, 0, 0, 0, 0]]);
+    expect(drums?.tuningInstruments).toEqual(['Undefined']);
+    // alphaTab names the real standard tuning of both guitar staves; no other staff has one.
+    expect(count(xml, 'Label')).toBeGreaterThan(0);
+    expect([...xml.matchAll(/Guitar Standard Tuning/g)]).toHaveLength(2);
+  });
+
+  it('keeps each instrument: GM program and instrument set per track', () => {
+    expect(tracks.map((t) => t.program)).toEqual([25, 33, 0]);
+    expect(tracks[2]?.instrumentType).toBe('drumKit');
+  });
+
+  it('writes the export channel plan, never the Render Score placeholder 0/0 (A44)', () => {
+    expect(tracks.map((t) => [t.primaryChannel, t.secondaryChannel])).toEqual([
+      [0, 1],
+      [2, 3],
+      [9, 9],
+    ]);
+  });
+
+  it('writes no slur and no legato: slurs are left out with a diagnostic each (A46)', () => {
+    expect(count(xml, 'Legato')).toBe(0);
+    const slurs = result.diagnostics.filter((d) => d.feature === 'track.slurs');
+    const guitar = doc.tracks[0];
+    expect(slurs).toEqual(
+      (guitar?.slurs ?? []).map((slur) => ({
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'track.slurs',
+        mhdIds: [slur.id, slur.from, slur.to],
+        location: { track: 0 },
+        detail:
+          'The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes',
+      })),
+    );
+  });
+
+  it('keeps the ottava: the bar-2 beats of the first guitar staff are written 8va', () => {
+    expect(count(xml, 'Ottavia')).toBe(4);
+    expect([...xml.matchAll(/<Ottavia>([^<]*)<\/Ottavia>/g)].map(([, v]) => v)).toEqual([
+      '8va',
+      '8va',
+      '8va',
+      '8va',
+    ]);
+    expect(result.diagnostics.filter((d) => d.feature === 'bar.ottava')).toEqual([]);
+  });
+});
+
+describe('exportGp7: diagnostics (A47, A48)', () => {
+  const doc = bandDocument();
+  const result = exported(doc);
+  const piano = doc.tracks[3];
+  const byFeature = (feature: string) => result.diagnostics.filter((d) => d.feature === feature);
+
+  it('every diagnostic is an export diagnostic, in a deterministic order', () => {
+    expect(result.diagnostics.every((d) => d.aspect === 'export')).toBe(true);
+    expect(exported(bandDocument()).diagnostics).toEqual(result.diagnostics);
+  });
+
+  it('the left-out track without strings: unsupported/warning with the track and staff', () => {
+    expect(byFeature('staff.stringed')).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'staff.stringed',
+        mhdIds: [piano?.id, piano?.staves[0]?.id],
+        location: { track: 3, staff: 0 },
+        detail:
+          'Track "Piano" is left out of the Guitar Pro file: alphaTab 1.9.0\'s GP7 writer gives a staff without strings a guitar tuning and guitar fingering it does not have',
+      },
+    ]);
+  });
+
+  it('tenuto with an accent: the tenuto is lost (unsupported/warning, note id, source track)', () => {
+    const [tenuto] = byFeature('note.effects.tenuto');
+    expect(tenuto).toMatchObject({
+      code: 'unsupported',
+      severity: 'warning',
+      aspect: 'export',
+      location: { track: 0 },
+    });
+    expect(tenuto?.mhdIds).toHaveLength(1);
+  });
+
+  it('half-open hi-hat on GM 42: approximated, raised to warning in the export (A12)', () => {
+    const halfOpen = byFeature('note.pitch').filter((d) => d.code === 'approximated');
+    expect(halfOpen).toHaveLength(1);
+    expect(halfOpen[0]).toMatchObject({
+      severity: 'warning',
+      aspect: 'export',
+      location: { track: 2 },
+    });
+    expect(halfOpen[0]?.detail).toContain('GM 42 + halfOpen');
+  });
+
+  it('the unplaced fermata is reported (unsupported/warning)', () => {
+    const [fermata] = byFeature('masterBar.fermatas');
+    expect(fermata).toMatchObject({ code: 'unsupported', severity: 'warning', aspect: 'export' });
+  });
+
+  it('uses only known codes; render-limited (display only) is never passed on', () => {
+    for (const d of result.diagnostics) expect(engine.DIAGNOSTIC_CODES).toContain(d.code);
+    expect(result.diagnostics.some((d) => d.code === 'render-limited')).toBe(false);
+  });
+});
+
+describe('exportGp7: failures', () => {
+  it('rejects an invalid document with invalid-document and the validation issues', () => {
+    const result = exportGp7({ format: 'musichub', schemaVersion: 1 });
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({ code: 'invalid-document', severity: 'error', aspect: 'export' }),
+    ]);
+    expect(result.issues.length).toBeGreaterThan(0);
+    expect(result).not.toHaveProperty('bytes');
+  });
+
+  it('fails when no track can be written (only tracks without strings), with the reasons', () => {
+    const result = exportGp7(unstrungDocument());
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.map((d) => [d.code, d.severity, d.feature])).toEqual([
+      ['unsupported', 'warning', 'staff.stringed'],
+      ['unsupported', 'warning', 'staff.stringed'],
+      ['unsupported', 'error', 'document'],
+    ]);
+  });
+
+  it('a serializer exception is export-failed, without the exception text', () => {
+    const result = exportGp7With(bandDocument(), () => {
+      throw new Error('internal detail 1234');
+    });
+    expect(result.ok).toBe(false);
+    const failed = result.diagnostics.filter((d) => d.code === 'export-failed');
+    expect(failed).toEqual([
+      {
+        code: 'export-failed',
+        severity: 'error',
+        aspect: 'export',
+        feature: 'document',
+        mhdIds: [],
+        detail: "alphaTab's GP7 writer failed; no file is produced",
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain('1234');
+  });
+
+  it('ending 32 fails the export (the GP7 writer would drop all endings of that bar); 31 is written', () => {
+    const ok = exported(guitarEndingsDocument(31));
+    expect([...gpif(ok.bytes).matchAll(/<AlternateEndings>([^<]*)</g)].map(([, v]) => v)).toEqual([
+      Array.from({ length: 30 }, (_, i) => i + 1).join(' '),
+      '31',
+    ]);
+    const doc = guitarEndingsDocument(32);
+    const result = exportGp7(doc);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'error',
+        aspect: 'export',
+        feature: 'masterBar.alternateEndings',
+        mhdIds: [doc.masterBars[2]?.id],
+        location: { bar: 2 },
+        detail:
+          "Bar 3 has ending 32; alphaTab 1.9.0's GP7 writer would drop every ending of this bar, so no file is written",
+      },
+    ]);
+  });
+
+  it('guard: alphaTab 1.9.0 itself drops the endings of a bar with ending 32', () => {
+    const render = toAlphaTab(guitarEndingsDocument(32));
+    if (!render.ok) throw new Error('no Render Score');
+    const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(render.score, settings()));
+    expect([...xml.matchAll(/<AlternateEndings>([^<]*)</g)]).toHaveLength(1);
+  });
+
+  it('a Render Score failure (an ending above 32) fails the export', () => {
+    const input = RENDER_INPUTS.find((entry) => entry.name === 'synthetic-endings-32');
+    if (!input) throw new Error('missing input');
+    const doc = input.load();
+    const masterBar = doc.masterBars[1];
+    if (masterBar) masterBar.alternateEndings = [33];
+    expect(exportGp7(doc).ok).toBe(false);
+  });
+});
+
+describe('exportGp7: determinism and immutability', () => {
+  it('equal input gives equal bytes, also after other alphaTab work in between', () => {
+    const a = exported(bandDocument()).bytes;
+    importScore(new TextEncoder().encode('\\title "x" . 3.3 3.3'), {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('X'),
+    });
+    toAlphaTab(manyGuitarsDocument(3, [25]));
+    const b = exported(bandDocument()).bytes;
+    expect(b).toEqual(a);
+    expect(b).not.toBe(a);
+  });
+
+  it('never changes the input (a deep-frozen document exports and stays equal)', () => {
+    const doc = bandDocument();
+    const before = JSON.stringify(doc);
+    expect(exportGp7(deepFreeze(doc)).ok).toBe(true);
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+});
+
+describe('exportGp7: channel plan (A44)', () => {
+  const channels = (count: number, programs: number[]) => {
+    const result = exportGp7(manyGuitarsDocument(count, programs));
+    if (!result.ok) throw new Error('not exported');
+    return { result, tracks: gpifTracks(gpif(result.bytes)) };
+  };
+
+  it('percussion on 9/9; up to 7 melodic tracks get consecutive pairs, never channel 9', () => {
+    const { tracks } = channels(7, [25, 26, 27, 28, 29, 30, 31]);
+    expect(tracks.map((t) => [t.primaryChannel, t.secondaryChannel])).toEqual([
+      [9, 9],
+      [0, 1],
+      [2, 3],
+      [4, 5],
+      [6, 7],
+      [8, 10],
+      [11, 12],
+      [13, 14],
+    ]);
+  });
+
+  it('8–15 melodic tracks: one primary each, spare channels as secondaries', () => {
+    const { tracks } = channels(8, [25, 26, 27, 28, 29, 30, 31, 32]);
+    expect(tracks.slice(1).map((t) => t.primaryChannel)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(tracks.slice(1).map((t) => t.secondaryChannel)).toEqual([8, 10, 11, 12, 13, 14, 15, 7]);
+  });
+
+  it('the 16th melodic track shares the channels of the earliest track with its program (info)', () => {
+    const { result, tracks } = channels(16, [25, 26]);
+    expect(tracks).toHaveLength(17);
+    expect(tracks[16]?.primaryChannel).toBe(tracks[2]?.primaryChannel);
+    expect(tracks[16]?.secondaryChannel).toBe(tracks[2]?.secondaryChannel);
+    expect(result.diagnostics.filter((d) => d.code === 'engine-policy')).toEqual([
+      expect.objectContaining({
+        code: 'engine-policy',
+        severity: 'info',
+        aspect: 'export',
+        location: { track: 16 },
+      }),
+    ]);
+  });
+
+  it('a 16th melodic track with no matching program is left out (engine-policy/warning)', () => {
+    const programs = Array.from({ length: 16 }, (_, i) => 25 + i);
+    const doc = manyGuitarsDocument(16, programs);
+    const { result, tracks } = channels(16, programs);
+    expect(tracks).toHaveLength(16);
+    expect(tracks.map((t) => t.name)).not.toContain('Guitar 16');
+    expect(result.diagnostics.filter((d) => d.code === 'engine-policy')).toEqual([
+      expect.objectContaining({
+        code: 'engine-policy',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'track.instrument',
+        mhdIds: [doc.tracks[16]?.id],
+        location: { track: 16 },
+      }),
+    ]);
+  });
+
+  it("every written track has the plan's channels, not the Render Score placeholder 0/0", () => {
+    for (const n of [1, 7, 8, 15]) {
+      const doc = manyGuitarsDocument(n, [25]);
+      const plan = allocateChannels(doc).tracks.map((t) => t.playback);
+      const { tracks } = channels(n, [25]);
+      expect(
+        tracks.map((t) => ({ primary: t.primaryChannel, secondary: t.secondaryChannel })),
+      ).toEqual(plan);
+      // Up to 7 melodic tracks no track is 0/0; with 8–15 the first track's single channel is 0
+      // and, without a spare channel left for it, its secondary too (the plan, not a placeholder).
+      const zero = tracks.filter((t) => t.primaryChannel === 0 && t.secondaryChannel === 0);
+      expect(zero).toHaveLength(n === 15 ? 1 : 0);
+    }
+  });
+});
+
+describe('exportGp7: every Render Score input', () => {
+  describe.each(RENDER_INPUTS)('$name', ({ load }) => {
+    it('exports or fails with diagnostics, never throws; written tracks keep their MHD tuning', () => {
+      const doc = load();
+      const result = exportGp7(doc);
+      if (!result.ok) {
+        expect(result.diagnostics.some((d) => d.severity === 'error')).toBe(true);
+        return;
+      }
+      const written = doc.tracks.filter(
+        (track) => track.instrument.percussion || track.staves.every((staff) => staff.stringed),
+      );
+      const tracks = gpifTracks(gpif(result.bytes));
+      expect(tracks.map((t) => t.name)).toEqual(written.map((t) => t.name));
+      tracks.forEach((track, i) => {
+        const mhd = written[i];
+        if (!mhd || mhd.instrument.percussion) return;
+        expect(track.staffTunings).toEqual(
+          mhd.staves.map((staff) => [...(staff.stringed?.tuning ?? [])].reverse()),
+        );
+      });
+      expect(result.diagnostics.every((d) => d.aspect === 'export')).toBe(true);
+    });
+  });
+});
+
+describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when alphaTab changes)', () => {
+  it('K11: Gp7Exporter writes a guitar tuning on a staff without strings', () => {
+    const render = toAlphaTab(unstrungDocument());
+    if (!render.ok) throw new Error('no Render Score');
+    const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(render.score, settings()));
+    expect(gpifTracks(xml)[0]?.staffTunings).toEqual([[40, 45, 50, 55, 59, 64]]);
+    expect(xml).toContain('Guitar Standard Tuning');
+  });
+
+  it('A46: a slur whose end comes before its start in alphaTab order (second staff → first) crashes Gp7Exporter', () => {
+    const doc = bandDocument();
+    doc.tracks = doc.tracks.slice(0, 1);
+    const render = toAlphaTab(doc);
+    if (!render.ok) throw new Error('no Render Score');
+    expect(() => new alphaTab.exporter.Gp7Exporter().export(render.score, settings())).toThrow(
+      TypeError,
+    );
+    const forward = bandDocument();
+    forward.tracks = forward.tracks.slice(0, 1);
+    const guitar = forward.tracks[0];
+    if (guitar?.slurs) guitar.slurs = [guitar.slurs[0], guitar.slurs[1]] as typeof guitar.slurs;
+    const ok = toAlphaTab(forward);
+    if (!ok.ok) throw new Error('no Render Score');
+    const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(ok.score, settings()));
+    expect(count(xml, 'Legato')).toBe(0); // and note slurs are not written at all
+  });
+});
+
+describe('internal round trip through alphaTab (not independent evidence)', () => {
+  it('alphaTab re-imports the band file with the written tracks, tunings and percussion', () => {
+    const back = importScore(exported(bandDocument()).bytes, {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('RT'),
+    });
+    expect(back.ok).toBe(true);
+    if (!back.ok) return;
+    expect(back.document.tracks.map((t) => [t.name, t.instrument.percussion])).toEqual([
+      ['Guitar', false],
+      ['Bass', false],
+      ['Drums', true],
+    ]);
+    expect(back.document.tracks[1]?.staves[0]?.stringed?.tuning).toEqual([43, 38, 33, 28]);
+    expect(back.document.masterBars).toHaveLength(2);
+  });
+});
+
+describe('public API (A47)', () => {
+  it('exports exportGp7 and its result type, never the pipeline or a serializer', () => {
+    expect(typeof engine.exportGp7).toBe('function');
+    expect(Object.keys(engine)).not.toContain('exportGp7With');
+    expect(engine.DIAGNOSTIC_CODES).toContain('export-failed');
+  });
+});

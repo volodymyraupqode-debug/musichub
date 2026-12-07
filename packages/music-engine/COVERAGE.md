@@ -5,7 +5,7 @@ Two directions, each with its own evidence:
 - **Import** (alphaTab Score → MHD v1; Phase 1 PR 4a, MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26): the sections from *Evidence and its limits* to *Known alphaTab importer behaviour*. Tests in `src/import/`.
 - **Render Score** (MHD v1 → alphaTab Score for notation and hit-testing; Phase 1 PR 4b, MUSIC_ENGINE.md §4.1b, ADR-0002 A27): the section *Render Score* at the end. Tests in `src/render/`.
 
-Playback Score, MIDI, GP7 and alphaTex export columns are added with their PRs (PR 4c and later). Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
+Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c and later); the GP7 export's feature status is in MUSIC_ENGINE.md §4.4 (ADR-0002 A48), since it writes the Render Score and adds only the losses listed there. Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
 
 ## Evidence and its limits
 
@@ -154,7 +154,7 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
 | Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 28 inputs, except the pinned alphaTex gaps (D1, found here, is fixed) | `strategy-b.test.ts` |
 
-**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); GP7 and alphaTex export of the Render Score (A5 open question 2, export PR); conversion time on large documents. Source reading of alphaTab 1.9.0's GP7 writer (not tested here, export PR): it collects ending numbers only while the mask is `> 0`, so a bar with ending 32 (bit 31, a negative int32) would lose all its endings in a GP7 export. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
+**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); alphaTex export of the Render Score; conversion time on large documents. GP7 export: MUSIC_ENGINE.md §4.4 (ADR-0002 A44–A48); the source reading recorded here (alphaTab 1.9.0's GP7 writer drops every ending of a bar with ending 32) is confirmed by `src/export/gp7.test.ts`, and the export fails for such a bar. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
 ### Status legend
 

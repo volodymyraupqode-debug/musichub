@@ -1,0 +1,156 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "extension-ignored",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "extensions.acme.notes",
+      "mhdIds": [],
+      "detail": "Extension acme.notes has no alphaTab form; it stays in MHD only"
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["FI0000000003"],
+      "detail": "alphaTab draws this grace beat as a 1/8 (from the size of its grace group) instead of 1/16",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["FI0000000007"],
+      "detail": "alphaTab draws this grace beat as a 1/16 (from the size of its grace group) instead of 1/32",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 2
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["FI0000000009"],
+      "detail": "alphaTab draws this grace beat as a 1/16 (from the size of its grace group) instead of 1/32",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 3
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.bend",
+      "mhdIds": ["FI0000000012"],
+      "detail": "alphaTab classified the bend and changed its shape from 0:0 30:4 60:4 to 0:0 60:4",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 5,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.spelling",
+      "mhdIds": ["FI0000000018"],
+      "detail": "alphaTab drops the forced accidental of a note that starts pre-bent; the default spelling is shown",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 1,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.slideOut",
+      "mhdIds": ["FI0000000022"],
+      "detail": "alphaTab found no target note for the slide; it is not shown",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 1,
+        "voice": 0,
+        "beat": 2,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.hammerPullOrigin",
+      "mhdIds": ["FI0000000024"],
+      "detail": "alphaTab found no following note on the same string; the hammer-on or pull-off is not shown",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 1,
+        "voice": 0,
+        "beat": 3,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["FI0000000029"],
+      "detail": "alphaTab holds volume and pan in 17 steps (0–16); the values are rounded to the nearest step"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["FI0000000029"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.instrument.family",
+      "mhdIds": ["FI0000000029"],
+      "detail": "alphaTab has no instrument family, and the family does not follow from the MIDI program (K4 table); it is not in the Render Score"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["FI0000000028"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 3139
+}

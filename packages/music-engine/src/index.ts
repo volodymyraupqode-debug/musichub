@@ -10,6 +10,9 @@ export {
   type DiagnosticSeverity,
 } from './diagnostics/diagnostic.js';
 export { importScore, type ImportOptions, type ImportResult } from './import/index.js';
+// GP7 export (MUSIC_ENGINE.md §4.4; ADR-0002 A44–A48): bytes of a `.gp` file and diagnostics; no
+// alphaTab type is exposed.
+export { exportGp7, type Gp7ExportResult } from './export/gp7.js';
 // The PlaybackController contract (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). Types only: the
 // controller and its alphaTab renderer are created inside this package by the web integration.
 export type {

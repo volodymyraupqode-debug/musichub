@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { colors, type ThemeName } from '@musichub/design-tokens';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { waitForScoreSettled } from './support/score-settled';
 
 // `/studio/local` interaction structure and status communication (DESIGN_SYSTEM.md §6 *Studio
 // Local*) against the production build: the labelled and described file input, one polite status
@@ -14,11 +15,15 @@ const FIXTURE = path.resolve(
   '../../../packages/music-engine/fixtures/import/musicxml/mx09-multiple-parts.musicxml',
 );
 const FILE = 'mx09-multiple-parts.musicxml';
+// A 12-bar score (24 s at 120 bpm) for the tests that pause during playback: mx09 is one bar (2 s),
+// which can end before a Pause sent after the position shows 0:01 arrives under load.
+const LONG_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');
+const LONG_FILE = 'attribution-12-bars.musicxml';
 const THEMES: ThemeName[] = ['light', 'dark'];
 
 const HINT =
   'Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. The file is opened in this browser and is not uploaded.';
-const TRANSPORT_HINT = 'Playback controls are available when a score is ready.';
+const TRANSPORT_HINT = 'Playback controls and the download are available when a score is ready.';
 
 type Rgb = { r: number; g: number; b: number };
 
@@ -69,11 +74,12 @@ const control = (page: Page, name: string) =>
   controls(page).getByRole('button', { name, exact: true });
 const position = (page: Page) => page.getByRole('timer', { name: 'Playback position' });
 
-async function openFixture(page: Page) {
-  await fileInput(page).setInputFiles(FIXTURE);
+async function openFixture(page: Page, file = FIXTURE) {
+  await fileInput(page).setInputFiles(file);
   await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
     timeout: 30_000,
   });
+  await waitForScoreSettled(page);
 }
 
 async function openInvalidFile(page: Page) {
@@ -195,7 +201,7 @@ test('playing updates the position without status announcements; settled states 
 }) => {
   const unexpected = collectErrors(page);
   await openPage(page);
-  await openFixture(page);
+  await openFixture(page, LONG_FIXTURE);
   const line = page.getByTestId('viewer-status');
   await line.evaluate((element) => {
     const seen: string[] = [];
@@ -207,23 +213,23 @@ test('playing updates the position without status announcements; settled states 
   });
 
   await control(page, 'Play').click();
-  await expect(line).toHaveText(`Playing ${FILE}.`);
+  await expect(line).toHaveText(`Playing ${LONG_FILE}.`);
   const timer = position(page);
   // The position advances (four updates per second) while the status line stays put.
   await expect(timer).toHaveText(/^0:0[1-9]$/, { timeout: 10_000 });
   await control(page, 'Pause').click();
-  await expect(line).toHaveText(`Paused ${FILE}.`);
+  await expect(line).toHaveText(`Paused ${LONG_FILE}.`);
   const paused = await timer.textContent();
   await page.waitForTimeout(600);
   await expect(timer).toHaveText(paused ?? '');
   await control(page, 'Stop').click();
-  await expect(line).toHaveText(`Stopped ${FILE}.`);
+  await expect(line).toHaveText(`Stopped ${LONG_FILE}.`);
   await expect(timer).toHaveText('0:00');
 
   const texts = await page.evaluate(
     () => (window as unknown as { statusTexts: string[] }).statusTexts,
   );
-  expect(texts).toEqual([`Playing ${FILE}.`, `Paused ${FILE}.`, `Stopped ${FILE}.`]);
+  expect(texts).toEqual([`Playing ${LONG_FILE}.`, `Paused ${LONG_FILE}.`, `Stopped ${LONG_FILE}.`]);
   expect(unexpected()).toEqual([]);
 });
 
@@ -257,7 +263,7 @@ test('keyboard: Tab moves from the file input through Play, Pause and Stop, whic
 }) => {
   const unexpected = collectErrors(page);
   await openPage(page);
-  await openFixture(page);
+  await openFixture(page, LONG_FIXTURE);
   const line = page.getByTestId('viewer-status');
   const [play, pause, stop] = ['Play', 'Pause', 'Stop'].map((name) => control(page, name)) as [
     Locator,
@@ -266,13 +272,13 @@ test('keyboard: Tab moves from the file input through Play, Pause and Stop, whic
   ];
   await focusWithKeyboard(page, browserName, fileInput(page), play);
   await page.keyboard.press('Enter');
-  await expect(line).toHaveText(`Playing ${FILE}.`);
+  await expect(line).toHaveText(`Playing ${LONG_FILE}.`);
   await focusWithKeyboard(page, browserName, play, pause);
   await page.keyboard.press('Space');
-  await expect(line).toHaveText(`Paused ${FILE}.`);
+  await expect(line).toHaveText(`Paused ${LONG_FILE}.`);
   await focusWithKeyboard(page, browserName, pause, stop);
   await page.keyboard.press('Enter');
-  await expect(line).toHaveText(`Stopped ${FILE}.`);
+  await expect(line).toHaveText(`Stopped ${LONG_FILE}.`);
   if (browserName !== 'webkit') {
     // After Stop, Tab leaves the transport (the position and hints are not tab stops).
     await page.keyboard.press('Tab');

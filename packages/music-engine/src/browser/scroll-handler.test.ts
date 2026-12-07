@@ -1,0 +1,185 @@
+// The load-stable scroll handler (scroll-handler.ts): cursor-following while playing identical to
+// alphaTab 1.9.0's continuous handler; no scroll to a cursor that is already visible when the
+// player is not playing (after a render, e.g. a load; a pause). Node tests with a fake alphaTab
+// API; the browser behaviour is checked by apps/web/e2e/studio-local-scroll.spec.ts.
+import * as alphaTab from '@coderline/alphatab';
+import { describe, expect, it } from 'vitest';
+import { LoadStableScrollHandler, type ScrollApi } from './scroll-handler.js';
+
+type Call = ['y' | 'x', number, number];
+const { Playing, Paused } = alphaTab.synth.PlayerState;
+
+/** A beat whose system has the given real top (visual top + 10) and height, in container coordinates. */
+function beat(y: number, h = 150, x = 0): alphaTab.rendering.BeatBounds {
+  return {
+    barBounds: {
+      masterBarBounds: {
+        realBounds: { x, y, w: 100, h },
+        visualBounds: { x, y: y + 10, w: 100, h },
+      },
+    },
+  } as unknown as alphaTab.rendering.BeatBounds;
+}
+
+function setup(
+  options: { containerTop?: number; innerHeight?: number; settings?: alphaTab.Settings } = {},
+) {
+  const calls: Call[] = [];
+  // The score container is 300 px below the top of the document.
+  const offset = { x: 0, y: 300, w: 1000, h: 2000 } as unknown as alphaTab.rendering.Bounds;
+  const settings = options.settings ?? new alphaTab.Settings();
+  const scroll = { id: 'scroll' } as unknown as alphaTab.platform.IContainer;
+  const api: { -readonly [K in keyof ScrollApi]: ScrollApi[K] } = {
+    settings,
+    playerState: Paused,
+    container: { id: 'container' } as unknown as alphaTab.platform.IContainer,
+    uiFacade: {
+      getScrollContainer: () => scroll,
+      getOffset: () => offset,
+      scrollToY: (_element, value, speed) => calls.push(['y', value, speed]),
+      scrollToX: (_element, value, speed) => calls.push(['x', value, speed]),
+    },
+  };
+  const element = { getBoundingClientRect: () => ({ top: options.containerTop ?? 250 }) };
+  const handler = new LoadStableScrollHandler(api, element, {
+    innerHeight: options.innerHeight ?? 720,
+  });
+  const play = () => (api.playerState = Playing);
+  const pause = () => (api.playerState = Paused);
+  return { handler, calls, settings, play, pause };
+}
+
+describe('LoadStableScrollHandler: while playing (alphaTab continuous rule)', () => {
+  it('scrolls to the system top + scrollOffsetY at scrollSpeed when the system changes, once per system', () => {
+    const { handler, calls, settings, play } = setup();
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    handler.onBeatCursorUpdating(beat(20)); // same system: no scroll
+    handler.onBeatCursorUpdating(beat(200));
+    expect(calls).toEqual([
+      ['y', 300 + 20 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+      ['y', 300 + 200 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+    ]);
+  });
+
+  it('scrolls to a new system even when it is visible (following is not changed)', () => {
+    const { handler, calls, play } = setup({ innerHeight: 5000 });
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('respects scrollOffsetY and scrollSpeed', () => {
+    const settings = new alphaTab.Settings();
+    settings.player.scrollOffsetY = -40;
+    settings.player.scrollSpeed = 120;
+    const { handler, calls, play } = setup({ settings });
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([['y', 300 + 20 - 40, 120]]);
+  });
+
+  it('with ScrollMode.Off never scrolls', () => {
+    const settings = new alphaTab.Settings();
+    settings.player.scrollMode = alphaTab.ScrollMode.Off;
+    const { handler, calls, play } = setup({ settings });
+    handler.onBeatCursorUpdating(beat(5000));
+    handler.forceScrollTo(beat(5000));
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('LoadStableScrollHandler: not playing (after a render, e.g. a load)', () => {
+  it('never scrolls: a loaded score does not move the page', () => {
+    const { handler, calls } = setup({ containerTop: 250, innerHeight: 720 });
+    handler.onBeatCursorUpdating(beat(20)); // fully visible
+    handler.onBeatCursorUpdating(beat(400)); // partly visible (250 + 410 … 810)
+    handler.onBeatCursorUpdating(beat(2000)); // out of view
+    expect(calls).toEqual([]);
+  });
+
+  it('a visible system counts as shown: Play moves the page only at the next system', () => {
+    const { handler, calls, play } = setup();
+    handler.onBeatCursorUpdating(beat(20));
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+    handler.onBeatCursorUpdating(beat(200));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a partly visible system counts as shown too (a borderline first system)', () => {
+    const { handler, calls, play } = setup({ containerTop: 600, innerHeight: 720 });
+    handler.onBeatCursorUpdating(beat(20)); // 610 … 760
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+  });
+
+  it('a system out of the window is scrolled to when Play starts', () => {
+    const { handler, calls, settings, play } = setup({ containerTop: 900, innerHeight: 720 });
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([
+      ['y', 300 + 20 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+    ]);
+  });
+});
+
+describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
+  it('does not scroll when the cursor system is fully or partly in the window', () => {
+    const { handler, calls } = setup();
+    handler.forceScrollTo(beat(20)); // fully
+    handler.forceScrollTo(beat(400)); // partly: 660 … 810
+    expect(calls).toEqual([]);
+  });
+
+  it('scrolls like the default when the system is below the window', () => {
+    const { handler, calls, settings } = setup();
+    handler.forceScrollTo(beat(2000));
+    expect(calls).toEqual([
+      ['y', 300 + 2000 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+    ]);
+  });
+
+  it('scrolls when the system is above the window (the user scrolled past it)', () => {
+    const { handler, calls } = setup({ containerTop: -900 });
+    handler.forceScrollTo(beat(20));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('afterwards the next playing update scrolls even in the same system (as the default)', () => {
+    const { handler, calls, play, pause } = setup();
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    pause();
+    handler.forceScrollTo(beat(20)); // visible: nothing
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('LoadStableScrollHandler: horizontal layout (not used by MusicHub)', () => {
+  it('behaves like the default continuous handler', () => {
+    const settings = new alphaTab.Settings();
+    settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
+    const { handler, calls, play } = setup({ settings });
+    handler.forceScrollTo(beat(0, 150, 500));
+    play();
+    handler.onBeatCursorUpdating(beat(0, 150, 700));
+    expect(calls.map(([axis]) => axis)).toEqual(['x', 'x']);
+  });
+});
+
+describe('alphaTab interface', () => {
+  it("implements alphaTab's public IScrollHandler (compile-time) and disposes", () => {
+    const { handler } = setup();
+    const asHandler: alphaTab.IScrollHandler = handler;
+    expect(() => asHandler[Symbol.dispose]()).not.toThrow();
+  });
+});
