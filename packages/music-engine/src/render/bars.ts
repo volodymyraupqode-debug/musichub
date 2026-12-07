@@ -33,6 +33,7 @@ import {
   OTTAVA,
   PEDAL,
   PICK_STROKE,
+  LEFT_FINGER,
   RIGHT_FINGER,
   SLIDE_IN,
   SLIDE_OUT,
@@ -375,6 +376,15 @@ function applySpelling(
   if (mode !== undefined) note.accidentalMode = mode as alphaTab.model.NoteAccidentalMode;
 }
 
+/**
+ * MIDI programs for which alphaTab 1.9.0 draws keyboard fingering (its internal
+ * `GeneralMidi.isPiano`: programs 0–7 and 16–23, not public API). With the default fingering mode
+ * it draws no mark for `Fingers.NoOrDead` on these programs.
+ */
+export function isKeyboardProgram(program: number): boolean {
+  return program <= 7 || (program >= 16 && program <= 23);
+}
+
 function buildNoteEffects(
   mhd: Note,
   note: alphaTab.model.Note,
@@ -459,14 +469,19 @@ function buildNoteEffects(
       });
     }
   }
-  if (effects.fingering?.left !== undefined) {
-    context.unsupported({
-      feature: 'note.effects.fingering.left',
-      aspect: 'notation',
-      mhdIds: ids,
-      location,
-      detail: 'Left-hand fingering is not converted until its numbering is decided (A6, K13)',
-    });
+  const left = effects.fingering?.left;
+  if (left !== undefined) {
+    // A49: MHD 0 (open string / no left-hand finger) → NoOrDead -1, 1–4 unchanged, 5 (thumb) → 0.
+    note.leftHandFinger = lookup(LEFT_FINGER, left) as alphaTab.model.Fingers;
+    if (left === 0 && isKeyboardProgram(input.track.instrument.midiProgram)) {
+      context.renderLimited({
+        feature: 'note.effects.fingering.left',
+        mhdIds: ids,
+        location,
+        detail:
+          'Left-hand finger 0 (open string / no finger) is kept but not drawn: alphaTab 1.9.0 draws keyboard fingering for this MIDI program and has no mark for 0',
+      });
+    }
   }
   if (effects.fingering?.right) {
     note.rightHandFinger = lookup(RIGHT_FINGER, effects.fingering.right) as alphaTab.model.Fingers;

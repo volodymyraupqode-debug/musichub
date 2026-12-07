@@ -39,6 +39,21 @@ MhdDocument  format 'musichub', schemaVersion 1, id (UUIDv7), meta, masterBars[1
 "fermatas": [{ "position": [1, 4], "type": "short" }, { "position": [3, 4] }]
 ```
 
+### Left-hand fingering (ADR-0002 A49)
+
+`Note.effects.fingering.left` is the finger of the fretting (left) hand. The values are MusicHub's own:
+
+| Value | Meaning |
+|---|---|
+| 0 | open string / no left-hand finger |
+| 1 | index |
+| 2 | middle |
+| 3 | ring |
+| 4 | little |
+| 5 | thumb |
+
+Absent means no left-hand fingering; it is never read as 0. Other values (outside 0–5, fractions) are schema errors. `fingering.right` is the picking hand (`p`, `i`, `m`, `a`, `c`) and independent of the left hand. Engines number fingers differently (alphaTab counts from the thumb and has a separate "no finger" value); the mapping lives in `music-engine` (MUSIC_ENGINE.md §4.1a, §4.1b), never here. Fingering is notation only and has no playback meaning.
+
 ### Percussion
 
 `pitch` is always the General MIDI percussion key and is required; it selects the instrument and sound. `drumTechnique` is optional (`DRUM_TECHNIQUES`) and adds only what GM has no key for. Each technique is allowed for these GM keys:

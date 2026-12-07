@@ -10,6 +10,7 @@ import {
   DYNAMIC,
   FORCED_MODE,
   HARMONIC,
+  LEFT_FINGER,
   OTTAVA,
   PICK_STROKE,
   RIGHT_FINGER,
@@ -33,6 +34,7 @@ describe('enum tables', () => {
     [SLIDE_OUT, imported.SLIDES_OUT],
     [SLIDE_IN, imported.SLIDES_IN],
     [VIBRATO, imported.VIBRATOS],
+    [LEFT_FINGER, imported.LEFT_FINGERS],
     [RIGHT_FINGER, imported.RIGHT_FINGERS],
     [PICK_STROKE, imported.PICK_STROKES],
     [BRUSH, imported.BRUSHES],
@@ -55,6 +57,16 @@ describe('enum tables', () => {
       expect(CLEF.has(clef)).toBe(true);
     for (const ottava of ['15ma', '8va', '8vb', '15mb'] as const)
       expect(OTTAVA.has(ottava)).toBe(true);
+  });
+
+  it('maps every MHD left-hand finger 0–5 to alphaTab Fingers (A49: 0 ↔ NoOrDead, 5 ↔ Thumb)', () => {
+    // alphaTab 1.9.0 Fingers: NoOrDead -1, Thumb 0, Index 1, Middle 2, Annular 3, Little 4.
+    expect([0, 1, 2, 3, 4, 5].map((finger) => LEFT_FINGER.get(finger as 0))).toEqual([
+      -1, 1, 2, 3, 4, 0,
+    ]);
+    // Unknown (-2) is no fingering: it has no MHD value, so it never becomes 0.
+    expect(imported.LEFT_FINGERS[-2]).toBeUndefined();
+    expect(Object.keys(imported.LEFT_FINGERS)).toHaveLength(6);
   });
 
   it('forced accidental modes invert the importer K2 table', () => {

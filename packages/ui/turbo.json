@@ -2,6 +2,12 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    "typecheck": {
+      // The consumer check (`consumer/`) imports the built package (`../dist/index.js`) as an app
+      // would, so its types exist only after this package's build. Without it, typecheck raced the
+      // build and failed with TS2307 when it ran first.
+      "dependsOn": ["build", "^build", "codegen"]
+    },
     "test": {
       // The tests use the built package (dist): build it first instead of inside the test script,
       // so two Vite builds of this package never run at the same time.

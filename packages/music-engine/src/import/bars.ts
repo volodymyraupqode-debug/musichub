@@ -29,6 +29,7 @@ import {
   GRACE_BEND,
   GRACE_ON_BEAT,
   HARMONICS,
+  LEFT_FINGERS,
   OTTAVAS,
   OTTAVA_REGULAR,
   PEDAL_DOWN,
@@ -620,17 +621,23 @@ function convertNoteEffects(
         'Trills are imported only on stringed staves (MHD stores a trill fret)',
       );
   }
-  if ((note.leftHandFinger as number) !== FINGER_UNKNOWN) {
-    unsupported(
-      'note.effects.fingering.left',
-      'Left-hand fingering is not imported until its numbering is decided (K13)',
-      'notation',
-    );
+  const fingering: NonNullable<NonNullable<Note['effects']>['fingering']> = {};
+  const left = note.leftHandFinger as number;
+  if (left !== FINGER_UNKNOWN) {
+    // A49: alphaTab NoOrDead -1 → MHD 0 (open string), Thumb 0 → MHD 5; Unknown is no fingering.
+    const mapped = LEFT_FINGERS[left];
+    if (mapped !== undefined) fingering.left = mapped;
+    else
+      unsupported(
+        'note.effects.fingering.left',
+        `Left-hand finger ${left} has no MHD form`,
+        'notation',
+      );
   }
   const right = note.rightHandFinger as number;
   if (right !== FINGER_UNKNOWN) {
     const mapped = RIGHT_FINGERS[right];
-    if (mapped) effects.fingering = { right: mapped };
+    if (mapped) fingering.right = mapped;
     else
       unsupported(
         'note.effects.fingering.right',
@@ -638,6 +645,7 @@ function convertNoteEffects(
         'notation',
       );
   }
+  if (fingering.left !== undefined || fingering.right !== undefined) effects.fingering = fingering;
   if ((note.ornament as number) !== 0)
     unsupported('note.effects', 'Ornaments have no MHD form', 'notation');
   if (note.isLeftHandTapped) unsupported('note.effects', 'Left-hand tapping has no MHD form');

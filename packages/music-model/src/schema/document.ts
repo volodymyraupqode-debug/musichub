@@ -193,6 +193,9 @@ export const NoteEffectsSchema = z
     trill: z.strictObject({ fret, speed: z.literal([16, 32, 64]) }).optional(),
     fingering: z
       .strictObject({
+        // Left (fretting) hand, ADR-0002 A49: 0 open string / no left-hand finger, 1 index,
+        // 2 middle, 3 ring, 4 little, 5 thumb. MusicHub's own numbering, not an engine's (alphaTab
+        // counts from the thumb; the mapping lives in music-engine). Absent: no fingering, not 0.
         left: z.int().min(0).max(5).optional(),
         right: z.enum(['p', 'i', 'm', 'a', 'c']).optional(),
       })

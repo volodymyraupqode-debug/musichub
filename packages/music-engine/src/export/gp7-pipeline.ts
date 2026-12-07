@@ -7,7 +7,8 @@
 //      a staff that has no strings, K11);
 //    - export channels from the Playback Score's channel policy (`allocateChannels`, A44), as
 //      metadata only; tracks without a channel are left out;
-//    - slurs are removed from the copy (A46: the GP7 writer writes no note slurs).
+//    - slurs are removed from the copy (A46: the GP7 writer writes no note slurs);
+//    - left-hand finger 0 is reported (A49: the GP7 writer writes only the five fingers).
 // 3. Render Score: `toAlphaTab` of the planned copy, the only source of the file's music. The
 //    Playback Score is never built here.
 // 4. Export channels set on that fresh Score's tracks (it is never shown or played).
@@ -170,6 +171,39 @@ export function exportGp7With(input: unknown, serialize: Serializer): Gp7ExportR
           'The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes',
       });
     }
+  }
+  // A49: alphaTab 1.9.0's GP7 writer writes `LeftFingering` only for the five fingers (Thumb 0 …
+  // Little 4); left-hand finger 0 (open string / no finger, alphaTab NoOrDead) is not written.
+  for (const track of tracks) {
+    const trackIndex = sourceIndex.get(track.id) ?? 0;
+    track.staves.forEach((staff, staffIndex) => {
+      staff.bars.forEach((bar, barIndex) => {
+        bar.voices.forEach((voice, voiceIndex) => {
+          voice.beats.forEach((beat, beatIndex) => {
+            beat.notes.forEach((note, noteIndex) => {
+              if (note.effects?.fingering?.left !== 0) return;
+              diagnostics.push({
+                code: 'unsupported',
+                severity: 'warning',
+                aspect: 'export',
+                feature: 'note.effects.fingering.left',
+                mhdIds: [note.id],
+                location: {
+                  track: trackIndex,
+                  staff: staffIndex,
+                  bar: barIndex,
+                  voice: voiceIndex,
+                  beat: beatIndex,
+                  note: noteIndex,
+                },
+                detail:
+                  'Left-hand finger 0 (open string / no finger) is left out of the Guitar Pro file: alphaTab 1.9.0 writes only the five fingers',
+              });
+            });
+          });
+        });
+      });
+    });
   }
   const planned: MhdDocument = {
     ...structuredClone(source),

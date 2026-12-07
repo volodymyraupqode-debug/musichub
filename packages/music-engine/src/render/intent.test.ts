@@ -11,6 +11,7 @@ import {
   endingsDocument,
   fermatasDocument,
   finishedDocument,
+  fingeringDocument,
   ottavaDocument,
   percussionDocument,
   slursDocument,
@@ -21,6 +22,7 @@ import { renderHeadless } from '../test-support/render-svg.js';
 import { fromAlphaTab } from '../import/from-alphatab.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { createBuilder } from '../test-support/mhd-builder.js';
+import { isKeyboardProgram } from './bars.js';
 import { endingsMask } from './master-bars.js';
 import { toAlphaTab } from './to-alphatab.js';
 
@@ -374,7 +376,7 @@ describe('slurs (A21)', () => {
   });
 });
 
-describe('articulations, fingering, velocity and hands (A20, K13)', () => {
+describe('articulations, fingering, velocity and hands (A20, A49)', () => {
   const { score, diagnostics } = convert(articulationsDocument());
   const notes = notesOf(score.tracks[0]?.staves[0]?.bars[0]);
 
@@ -390,16 +392,13 @@ describe('articulations, fingering, velocity and hands (A20, K13)', () => {
     });
   });
 
-  it('maps the right hand and reports the left-hand fingering (K13), velocity and hands', () => {
+  it('maps both hands (A49) and reports velocity and hands', () => {
     expect(notes[3]?.rightHandFinger as number).toBe(1);
-    expect(notes[3]?.leftHandFinger as number).toBe(-2);
+    // MHD left-hand finger 2 (middle) is alphaTab MiddleFinger 2.
+    expect(notes[3]?.leftHandFinger as number).toBe(2);
+    expect(features(diagnostics)).not.toContain('note.effects.fingering.left');
     expect(features(diagnostics)).toEqual(
-      expect.arrayContaining([
-        'note.effects.fingering.left',
-        'note.velocity',
-        'note.hand',
-        'staff.hand',
-      ]),
+      expect.arrayContaining(['note.velocity', 'note.hand', 'staff.hand']),
     );
     expect(diagnostics.find((d) => d.feature === 'note.velocity')).toMatchObject({
       code: 'playback-ignored',
@@ -609,5 +608,58 @@ describe('natural harmonics without a harmonic fret (owner decision D1)', () => 
     // octave up for guitar: display 90 (was 66 / 78 before D1).
     expect([note?.fret, note?.harmonicValue, note?.harmonicPitch]).toEqual([12, 12, 12]);
     expect([note?.realValue, note?.displayValue]).toEqual([78, 90]);
+  });
+});
+
+describe('left-hand fingering (A49: MHD 0 open string … 4 little, 5 thumb)', () => {
+  const { score, diagnostics } = convert(fingeringDocument());
+  const guitar = [0, 1].flatMap((bar) => notesOf(score.tracks[0]?.staves[0]?.bars[bar]));
+  const piano = notesOf(score.tracks[1]?.staves[0]?.bars[0]);
+
+  it('maps every MHD value to its alphaTab finger (0 → NoOrDead, 5 → Thumb)', () => {
+    // alphaTab Fingers: Unknown -2, NoOrDead -1, Thumb 0, Index 1, Middle 2, Annular 3, Little 4.
+    expect(guitar.map((n) => n.leftHandFinger as number)).toEqual([-1, 1, 2, 3, 4, 0, -2, -2]);
+    expect(piano.map((n) => n.leftHandFinger as number)).toEqual([-1, 0, -2, -2]);
+  });
+
+  it('keeps the right hand and other effects of the same notes; absent fingering stays Unknown', () => {
+    expect(guitar.map((n) => n.rightHandFinger as number)).toEqual([-2, 3, -2, -2, -2, -2, -2, 2]);
+    expect(guitar[1]?.isPalmMute).toBe(true);
+    expect(guitar[5]?.isStaccato).toBe(true);
+    expect(guitar.map((n) => [n.string, n.fret])).toEqual([
+      [2, 0],
+      [2, 2],
+      [3, 2],
+      [4, 2],
+      [5, 3],
+      [1, 3],
+      [6, 0],
+      [6, 1],
+    ]);
+  });
+
+  it('reports only finger 0 on a keyboard program as render-limited', () => {
+    const fingering = diagnostics.filter((d) => d.feature === 'note.effects.fingering.left');
+    expect(fingering).toEqual([
+      expect.objectContaining({
+        code: 'render-limited',
+        severity: 'warning',
+        aspect: 'notation',
+        location: { track: 1, staff: 0, bar: 0, voice: 0, beat: 0, note: 0 },
+      }),
+    ]);
+  });
+
+  it('classifies keyboard programs as alphaTab 1.9.0 does (0–7, 16–23)', () => {
+    expect([0, 7, 8, 15, 16, 23, 24, 25].map(isKeyboardProgram)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 });

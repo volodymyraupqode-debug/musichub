@@ -52,9 +52,9 @@ describe('Render Score golden folder', () => {
     );
   });
 
-  it('covers the 10 synthetic documents, the 4 MHD fixtures and the 14 MusicXML fixtures', () => {
+  it('covers the 11 synthetic documents, the 4 MHD fixtures and the 14 MusicXML fixtures', () => {
     const kinds = RENDER_INPUTS.map(({ kind }) => kind);
-    expect(kinds.filter((kind) => kind === 'synthetic')).toHaveLength(10);
+    expect(kinds.filter((kind) => kind === 'synthetic')).toHaveLength(11);
     expect(kinds.filter((kind) => kind === 'mhd')).toHaveLength(4);
     expect(kinds.filter((kind) => kind === 'musicxml')).toHaveLength(14);
   });

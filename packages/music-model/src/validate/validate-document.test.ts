@@ -306,6 +306,56 @@ describe('invariant 4: strings and frets', () => {
   });
 });
 
+describe('left-hand fingering (ADR-0002 A49)', () => {
+  // MHD numbers the fretting hand: 0 open string / no left-hand finger, 1 index, 2 middle,
+  // 3 ring, 4 little, 5 thumb. The schema checks the range; the meaning is documented.
+  const fingered = (left: unknown) =>
+    documentWith([
+      track('guitar', [
+        guitarStaff([
+          bar([beat(1, [note({ string: 5, fret: 0, effects: { fingering: { left } } } as never)])]),
+        ]),
+      ]),
+    ]);
+
+  it.each([0, 1, 2, 3, 4, 5])('accepts finger %i', (left) => {
+    const result = validateDocument(fingered(left));
+    expect(result.issues).toEqual([]);
+    expect(
+      result.document?.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0]?.notes[0]?.effects,
+    ).toEqual({ fingering: { left } });
+  });
+
+  it.each([-1, 6, 2.5, '1', null])('rejects %j', (left) => {
+    const result = validateDocument(fingered(left));
+    expect(result.valid).toBe(false);
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        path: [...NOTE_0, 'effects', 'fingering', 'left'],
+        severity: 'error',
+      }),
+    );
+  });
+
+  it('keeps an absent finger absent: it is not 0 (open string)', () => {
+    const result = validateDocument(
+      documentWith([
+        track('guitar', [
+          guitarStaff([
+            bar([beat(1, [note({ string: 5, fret: 0, effects: { fingering: { right: 'i' } } })])]),
+          ]),
+        ]),
+      ]),
+    );
+    expect(result.issues).toEqual([]);
+    const fingering =
+      result.document?.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0]?.notes[0]?.effects
+        ?.fingering;
+    expect(fingering).toEqual({ right: 'i' });
+    expect(fingering).not.toHaveProperty('left');
+  });
+});
+
 describe('invariant 5: a rest has no notes', () => {
   it('accepts an empty rest', () =>
     expectClean(documentWith([track('guitar', [guitarStaff([bar([rest()])])])])));

@@ -107,10 +107,73 @@ describe('guitar notation and effects', () => {
     expect(ok(score).doc.tracks[0]?.staves[0]?.stringed?.fretCount).toBe(30);
   });
 
-  it('left-hand fingering is reported as unsupported (K13)', () => {
-    const score = tex(GUITAR.replace('3.6 5.6', '3.6{lf 2} 5.6'));
+  it('maps every alphaTab left-hand finger to the MHD number (A49: NoOrDead → 0, Thumb → 5)', () => {
+    const score = tex(GUITAR);
+    // alphaTab Fingers: NoOrDead -1, Thumb 0, Index 1, Middle 2, Annular 3, Little 4, Unknown -2.
+    const fingers = [-1, 0, 1, 2, 3, 4, -2, -2];
+    fingers.forEach((finger, index) => {
+      const note = firstBeat(score, 0, Math.floor(index / 4), index % 4).notes[0];
+      if (!note) throw new Error('note');
+      note.leftHandFinger = finger as alphaTab.model.Fingers;
+    });
+    const thumb = firstBeat(score, 0, 0, 1).notes[0];
+    if (thumb) {
+      thumb.rightHandFinger = alphaTab.model.Fingers.AnnularFinger;
+      thumb.isPalmMute = true;
+    }
+    const { doc, diagnostics } = ok(score);
+    expect(diagnostics.filter((d) => d.feature.startsWith('note.effects.fingering'))).toEqual([]);
+    const notes = beats(doc).map((beat) => beat.notes[0]);
+    expect(notes.map((note) => note?.effects?.fingering)).toEqual([
+      { left: 0 },
+      { left: 5, right: 'a' },
+      { left: 1 },
+      { left: 2 },
+      { left: 3 },
+      { left: 4 },
+      undefined,
+      undefined,
+    ]);
+    // Unknown is no fingering, never MHD 0 (open string); other properties are unchanged.
+    expect(notes[6]).not.toHaveProperty('effects');
+    expect(notes[1]?.effects?.palmMute).toBe(true);
+    expect(notes.map((note) => [note?.string, note?.fret])).toEqual([
+      [6, 3],
+      [6, 5],
+      [5, 7],
+      [5, 9],
+      [1, 0],
+      [1, 1],
+      [1, 2],
+      [1, 3],
+    ]);
+  });
+
+  it('reads alphaTex lf (counted from the thumb) as the MHD finger (A49)', () => {
+    const score = tex(
+      GUITAR.replace('3.6 5.6 7.5 9.5', '3.6{lf 1} 5.6{lf 2} 7.5{lf 5} 9.5{lf 3 rf 2}'),
+    );
+    const { doc, diagnostics } = ok(score);
+    expect(codes(diagnostics)).toEqual([]);
+    expect(beats(doc).map((beat) => beat.notes[0]?.effects?.fingering)).toEqual([
+      { left: 5 },
+      { left: 1 },
+      { left: 4 },
+      { left: 2, right: 'i' },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('reports a left-hand finger outside alphaTab’s enum and imports no fingering for it', () => {
+    const score = tex(GUITAR);
+    const note = firstBeat(score).notes[0];
+    if (note) note.leftHandFinger = 5 as alphaTab.model.Fingers;
     const { doc, diagnostics } = ok(score);
     expect(codes(diagnostics)).toEqual([['unsupported', 'warning', 'note.effects.fingering.left']]);
+    expect(diagnostics[0]?.detail).toBe('Left-hand finger 5 has no MHD form');
     expect(beats(doc)[0]?.notes[0]).not.toHaveProperty('effects');
   });
 

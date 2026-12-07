@@ -36,6 +36,7 @@ const FIXTURES: readonly { name: string; load: () => MhdDocument }[] = [
   { name: 'mhd-notation-semantics', load: fromRenderInputs('mhd-notation-semantics') },
   { name: 'synthetic-finished', load: fromRenderInputs('synthetic-finished') },
   { name: 'synthetic-percussion', load: fromRenderInputs('synthetic-percussion') },
+  { name: 'synthetic-fingering', load: fromRenderInputs('synthetic-fingering') },
   { name: 'musicxml-mx08-guitar-tab', load: fromRenderInputs('musicxml-mx08-guitar-tab') },
   { name: 'musicxml-mx11-percussion', load: fromRenderInputs('musicxml-mx11-percussion') },
   // Failures: no file, the diagnostics only.

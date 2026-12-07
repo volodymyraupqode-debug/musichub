@@ -561,6 +561,6 @@ describe('NoteEvents on every Render Score input (S5 evidence, Node only)', () =
   it('lists the inputs that are not compared', () => {
     expect(
       outcome.filter((o) => o.status !== 'compared').map((o) => `${o.name}: ${o.status}`),
-    ).toEqual([]); // all 28 inputs are compared (none refused, none in a different order)
+    ).toEqual([]); // all 29 inputs are compared (none refused, none in a different order)
   });
 });
