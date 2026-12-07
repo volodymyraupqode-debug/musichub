@@ -16,6 +16,7 @@ import type { BrowserPlayback, BrowserPlaybackOptions, NotationColors } from './
 import { createPlaybackController, type ControllerTarget } from '../playback/controller.js';
 import type { TimeSource } from '../playback/clock.js';
 import { allTracksRenderer, type RenderTarget } from '../playback/renderer.js';
+import { LoadStableScrollHandler } from './scroll-handler.js';
 
 /** The alphaTab version whose assets `assetBaseUrl` must serve (`/alphatab/<version>/`, O4). */
 export const ALPHATAB_ASSET_VERSION = '1.9.0';
@@ -116,10 +117,14 @@ export function createBrowserPlaybackWith(
   };
 }
 
-/** alphaTab's browser API in `container` (browser only). */
+/** alphaTab's browser API in `container` (browser only), with the load-stable scroll handler. */
 export function createAlphaTabApi(
   container: HTMLElement,
   settings: alphaTab.json.SettingsJson,
 ): BrowserApi {
-  return new alphaTab.AlphaTabApi(container, settings);
+  const api = new alphaTab.AlphaTabApi(container, settings);
+  // Loading a score no longer scrolls the page; cursor-following during playback is unchanged
+  // (scroll-handler.ts).
+  api.customScrollHandler = new LoadStableScrollHandler(api, container, window);
+  return api;
 }
