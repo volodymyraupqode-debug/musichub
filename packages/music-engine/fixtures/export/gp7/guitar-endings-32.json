@@ -1,0 +1,17 @@
+{
+  "ok": false,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "error",
+      "aspect": "export",
+      "feature": "masterBar.alternateEndings",
+      "mhdIds": ["GE0000000002"],
+      "location": {
+        "bar": 2
+      },
+      "detail": "Bar 3 has ending 32; alphaTab 1.9.0's GP7 writer would drop every ending of this bar, so no file is written"
+    }
+  ],
+  "issues": []
+}

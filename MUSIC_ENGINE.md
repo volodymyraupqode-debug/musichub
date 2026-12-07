@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.41:** §4.4 *GP7 export* (owner decisions D1–D8, ADR-0002 Amendment 19, A44–A48; local on `phase1/gp7-export`, not merged): public `exportGp7`, the export channel plan, tracks with a staff without strings left out (K11 cause found in `GpifWriter`), slurs left out (the GP7 writer writes no note slurs; the serializer crash isolated), ending 32 fails, the new code `export-failed`, fixtures and the manual Guitar Pro checklist. §2.2: the GP7 claim qualified. §4.1a: `export-failed` in the code list. §4.3: the GP7 row. Independent GP7 verification not done.
+>
 > **Changelog v0.2.40:** §5 *Browser playback*: the optional `notation` colours of `createBrowserPlayback`, applied once at creation through `display.resources` (owner decisions Q1–Q4, 2026-12-03); local on `phase1/music-engine-apply-theme`, not merged.
 >
 > **Changelog v0.2.39:** §5 *Browser playback*: the asset copy also copies alphaTab's `LICENSE` and `LICENSE.header` from the pinned package root (owner decision N1, ADR-0004 Addendum 5) for `/legal/notices`; local on `phase1/legal-notices-attribution`, not merged.
@@ -119,7 +121,7 @@ Sources: alphatab.net docs (v1.9.0), GitHub `CoderLine/alphaTab` `develop` branc
 
 | Capability | Status | Evidence |
 |---|---|---|
-| Guitar Pro 7+ `.gp` | ✅ | `exporter/Gp7Exporter.ts`; 1.9: output opens in GP7 and GP8 |
+| Guitar Pro 7+ `.gp` | ✅ | `exporter/Gp7Exporter.ts`; 1.9: output opens in GP7 and GP8 (alphaTab's claim, not verified by MusicHub; for the limits found in MusicHub's export see §4.4) |
 | alphaTex | ✅ | `exporter/AlphaTexExporter.ts` (since 1.7) |
 | MIDI (SMF type 0/1) | ✅ | `midi/MidiFileGenerator.ts`, `MidiFile.toBinary(): Uint8Array`, `MidiFileFormat`; `api.downloadMidi()` |
 | Audio | ✅ | `api.exportAudio(options): Promise<IAudioExporter>` (since 1.6); `render(ms)` chunks with `samples: Float32Array`, stereo, 32‑bit float; options incl. `sampleRate`, `masterVolume`, `metronomeVolume`, `playbackRange`, `trackVolume`, `trackTranspositionPitches`, `soundFonts`, `useSyncPoints`. WAV encoding is ours. |
@@ -473,7 +475,8 @@ type ImportResult =
 type Diagnostic = {
   code: 'invalid-document' | 'unsupported' | 'approximated' | 'render-limited' | 'playback-ignored'
       | 'engine-policy' | 'extension-ignored'                     // A2
-      | 'unsupported-format' | 'load-failed' | 'limit-exceeded'; // importer codes (A26 K7)
+      | 'unsupported-format' | 'load-failed' | 'limit-exceeded'  // importer codes (A26 K7)
+      | 'export-failed';                                          // GP7 export (A47)
   severity: 'info' | 'warning' | 'error';
   aspect: 'notation' | 'playback' | 'export' | 'all';            // single-valued (A2)
   feature: string;            // schema-level MHD path, e.g. `beat.dynamic`, `note.effects.fingering.left`
@@ -570,12 +573,43 @@ type Diagnostic = {
 | Export | Phase | Implementation |
 |---|---|---|
 | `.mhd.json` | 1 (not offered to users before the owner declares MHD v1 stable, §3.4) | native |
-| Guitar Pro `.gp` | 1 | `Gp7Exporter` |
+| Guitar Pro `.gp` | 1 (`exportGp7`, §4.4; `/studio/local` download, local) | `Gp7Exporter` |
 | MIDI `.mid` | 1 | `MidiFileGenerator` + `MidiFile.toBinary()` |
 | alphaTex `.atex` | 1 | `AlphaTexExporter` |
 | WAV | 2 | `exportAudio` → 44.1 kHz stereo float32 → 16‑bit PCM WAV encoder (ours) |
 | PDF / PNG print | later | browser print of SVG output; investigate later |
 | MusicXML | post‑v1 (Q3 resolved) | own exporter from MHD required |
+
+### 4.4 GP7 export (`exportGp7`; Phase 1, ADR-0002 Amendment 19, A44–A48; local on `phase1/gp7-export`, not merged)
+
+```ts
+exportGp7(input: unknown): Gp7ExportResult   // public, from @musichub/music-engine; no alphaTab types
+
+type Gp7ExportResult =
+  | { ok: true;  bytes: Uint8Array<ArrayBuffer>; format: 'gp7'; diagnostics: Diagnostic[]; issues: ValidationIssue[] }
+  | { ok: false; diagnostics: Diagnostic[] /* ≥ 1 error */; issues: ValidationIssue[] };
+```
+
+- **Pipeline** (`src/export/`): `validateDocument` → export plan on a copy (tracks left out, channels, slurs removed) → `toAlphaTab` of the copy (the **Render Score** is the only source of the file's music; the Playback Score is never built) → the plan's channels on that fresh Score → `Score.resetIds()` and alphaTab 1.9.0's `Gp7Exporter` → result. The input is never changed; equal input gives equal bytes; `bytes` is a fresh array.
+- **File:** a ZIP container with `VERSION` `7.0` and `Content/score.gpif` (`GPVersion` 8.1.3, "GP8" encoding, written by alphaTab 1.9.0).
+- **Channels (A44):** the Playback Score's policy (`allocateChannels`) over the written tracks, as metadata: percussion 9/9, melodic pairs up to 7, then single channels, then sharing (same program and bank, `engine-policy`/`info`) or the track is left out (`engine-policy`/`warning`).
+- **Feature status:**
+
+| Feature | In the file |
+|---|---|
+| Guitar, bass and other stringed tracks (tuning, capo, string/fret, techniques the Render Score holds) | written |
+| Percussion (GM keys, articulations) | written; half-open hi-hat on GM 42 approximated as alphaTab's single half-open articulation (`approximated`/`warning`, A12) |
+| Tracks with a staff without strings (piano, flute, horn, …) | **left out** (`unsupported`/`warning`, `staff.stringed`; K11: alphaTab would write a guitar tuning and guitar fingering) |
+| Slurs | **left out**, one `unsupported`/`warning` per slur (`track.slurs`; alphaTab writes no note slurs to GP7) |
+| Tempo, time and key signatures, bars, repeats, endings 1–31, directions, ottava, ties, tuplets, grace notes, dynamics, accents (tenuto only without an accent) | written as the Render Score holds them; losses arrive as Render Score diagnostics (aspect `export`) |
+| Ending 32 | **export fails** (`unsupported`/`error`, `masterBar.alternateEndings`): alphaTab would drop every ending of that bar |
+| Per-note velocity | not written (`playback-ignored`/`warning`) |
+| Track colour, fret count, instrument family, hands, extensions | not written (their Render Score `info` diagnostics) |
+| Tracks beyond the channel plan | left out (`engine-policy`/`warning`) |
+
+- **Diagnostics:** every export diagnostic has aspect `export`; `location.track` is the track's index in the **source** document. Failures: `invalid-document`, the Render Score's own failures, `unsupported`/`error` (no writable track; ending 32), `export-failed` (the serializer threw; no exception text). `render-limited` is not passed on (display only; the file keeps the data).
+- **Fixtures:** `packages/music-engine/fixtures/export/gp7/` (its README has the inventory, regeneration and the manual checklist), checked byte for byte.
+- **Not verified:** opening any exported file in Guitar Pro 7/8 or another application (owner check outstanding; the Phase 1 exit criterion is not met); how Guitar Pro shows these files; mapping MHD slurs to GP7 legato (not done, needs a decision, A46).
 
 ## 5. Playback (`music-engine/playback`)
 

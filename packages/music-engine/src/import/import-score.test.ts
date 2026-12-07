@@ -103,11 +103,12 @@ describe('importScore failures', () => {
 });
 
 describe('public API (K1)', () => {
-  it('exports importScore and the diagnostics types only, never fromAlphaTab', () => {
+  it('exports importScore, exportGp7 and the diagnostics types only, never fromAlphaTab', () => {
     expect(Object.keys(engine).sort()).toEqual([
       'DIAGNOSTIC_CODES',
       'buildNoteEvents',
       'createBrowserPlayback',
+      'exportGp7',
       'importScore',
     ]);
     expect(engine.DIAGNOSTIC_CODES).toEqual([
@@ -121,11 +122,18 @@ describe('public API (K1)', () => {
       'unsupported-format',
       'load-failed',
       'limit-exceeded',
+      'export-failed',
     ]);
   });
 
   it('declares its public types without alphaTab', () => {
-    for (const file of ['index.ts', 'diagnostics/diagnostic.ts', 'import/types.ts']) {
+    for (const file of [
+      'index.ts',
+      'diagnostics/diagnostic.ts',
+      'import/types.ts',
+      'export/gp7.ts',
+      'export/types.ts',
+    ]) {
       const source = readFileSync(path.join(import.meta.dirname, '..', file), 'utf8');
       expect(source, file).not.toContain('@coderline/alphatab');
     }

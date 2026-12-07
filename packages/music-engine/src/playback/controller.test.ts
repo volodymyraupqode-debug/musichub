@@ -634,6 +634,7 @@ describe('PlaybackController: boundaries', () => {
       'DIAGNOSTIC_CODES',
       'buildNoteEvents',
       'createBrowserPlayback',
+      'exportGp7',
       'importScore',
     ]);
   });

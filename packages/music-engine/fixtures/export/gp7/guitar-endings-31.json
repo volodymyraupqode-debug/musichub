@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["GE0000000045"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["GE0000000044"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 3077
+}

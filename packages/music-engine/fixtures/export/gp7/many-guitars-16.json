@@ -1,0 +1,69 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.instrument",
+      "mhdIds": ["MG0000000204", "MG0000000036"],
+      "location": {
+        "track": 16
+      },
+      "detail": "All 15 melodic MIDI channels are in use; the track is written on channel 1, shared with an earlier track of the same program and bank"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": [
+        "MG0000000011",
+        "MG0000000024",
+        "MG0000000036",
+        "MG0000000048",
+        "MG0000000060",
+        "MG0000000072",
+        "MG0000000084",
+        "MG0000000096",
+        "MG0000000108",
+        "MG0000000120",
+        "MG0000000132",
+        "MG0000000144",
+        "MG0000000156",
+        "MG0000000168",
+        "MG0000000180",
+        "MG0000000192",
+        "MG0000000204"
+      ],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": [
+        "MG0000000023",
+        "MG0000000035",
+        "MG0000000047",
+        "MG0000000059",
+        "MG0000000071",
+        "MG0000000083",
+        "MG0000000095",
+        "MG0000000107",
+        "MG0000000119",
+        "MG0000000131",
+        "MG0000000143",
+        "MG0000000155",
+        "MG0000000167",
+        "MG0000000179",
+        "MG0000000191",
+        "MG0000000203"
+      ],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 5058
+}

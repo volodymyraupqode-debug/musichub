@@ -1,0 +1,26 @@
+{
+  "ok": false,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "staff.stringed",
+      "mhdIds": ["PB0000000010", "PB0000000100", "PB0000000200"],
+      "location": {
+        "track": 0,
+        "staff": 0
+      },
+      "detail": "Track \"Piano\" is left out of the Guitar Pro file: alphaTab 1.9.0's GP7 writer gives a staff without strings a guitar tuning and guitar fingering it does not have"
+    },
+    {
+      "code": "unsupported",
+      "severity": "error",
+      "aspect": "export",
+      "feature": "document",
+      "mhdIds": [],
+      "detail": "No track of the document can be written to a Guitar Pro file"
+    }
+  ],
+  "issues": []
+}

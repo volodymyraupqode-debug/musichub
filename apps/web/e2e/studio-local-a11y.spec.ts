@@ -18,7 +18,7 @@ const THEMES: ThemeName[] = ['light', 'dark'];
 
 const HINT =
   'Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. The file is opened in this browser and is not uploaded.';
-const TRANSPORT_HINT = 'Playback controls are available when a score is ready.';
+const TRANSPORT_HINT = 'Playback controls and the download are available when a score is ready.';
 
 type Rgb = { r: number; g: number; b: number };
 

@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["GA0000000302"],
+      "detail": "alphaTab draws this grace beat as a 1/8 (from the size of its grace group) instead of 1/16",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 2,
+        "voice": 0,
+        "beat": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["GA0000000010"],
+      "detail": "alphaTab holds volume and pan in 17 steps (0–16); the values are rounded to the nearest step"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["GA0000000010"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["GA0000000011"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 3572
+}

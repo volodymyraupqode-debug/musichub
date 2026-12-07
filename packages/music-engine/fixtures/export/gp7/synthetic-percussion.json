@@ -1,0 +1,54 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["PC0000000003"],
+      "detail": "alphaTab has one half-open hi-hat articulation (92, GM 46); GM 42 + halfOpen uses it (ADR-0002 A12)",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      }
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.drumTechnique",
+      "mhdIds": ["PC0000000012"],
+      "detail": "alphaTab has no articulation for rimshot on GM key 40; the plain key is used",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 3,
+        "note": 1
+      }
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["PC0000000038"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    }
+  ],
+  "issues": [
+    {
+      "code": "ottava-not-displayed",
+      "path": ["tracks", 0, "staves", 0, "bars", 2, "ottava"],
+      "message": "An ottava is shown only on a non-percussion staff with standard notation",
+      "severity": "warning"
+    }
+  ],
+  "bytes": 3484
+}

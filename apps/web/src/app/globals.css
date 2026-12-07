@@ -96,6 +96,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The Guitar Pro download and its result (an Alert from @musichub/ui). */
+.studio-export {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.studio-export-result {
+  align-self: stretch;
+}
+
+.studio-export-reasons {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
 /*
  * Score viewer (alphaTab). The notation paper stays light in both themes (T4): the viewer marks
  * its score container `data-theme="light"`, so every token inside it (paper, ink, accent for the
