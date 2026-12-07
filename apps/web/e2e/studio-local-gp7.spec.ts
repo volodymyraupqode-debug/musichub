@@ -6,7 +6,8 @@ import { waitForScoreSettled } from './support/score-settled';
 // files are MusicHub's own committed GP7 export fixtures (`packages/music-engine/fixtures/export/
 // gp7/`, written by `exportGp7`, own work): alphaTab wrote them and alphaTab reads them here, so
 // this is browser evidence for the GP7 import path, not evidence that Guitar Pro opens them.
-// Automated Chromium and Playwright WebKit runs only: not Safari, not Firefox, nothing listened to.
+// Automated runs in Playwright's Chromium, Firefox and WebKit only: not Google Chrome, a Firefox
+// release or Safari, nothing listened to.
 const GP7 = (name: string) =>
   path.resolve(
     import.meta.dirname,

@@ -4,8 +4,9 @@ import { waitForScoreSettled } from './support/score-settled';
 
 // `/studio/local` (owner decision O5) against a production build: import a MusicXML fixture,
 // render every track with alphaTab, load it into the PlaybackController and drive the transport.
-// Evidence of automated Chromium and Playwright WebKit runs only: not Safari, not Firefox, and no
-// audible output is checked (the clock follows alphaTab's player events, not the speakers).
+// Evidence of automated runs in Playwright's Chromium, Firefox and WebKit only: not Google Chrome,
+// a Firefox release or Safari, and no audible output is checked (the clock follows alphaTab's
+// player events, not the speakers).
 const FIXTURE = path.resolve(
   import.meta.dirname,
   '../../../packages/music-engine/fixtures/import/musicxml/mx09-multiple-parts.musicxml',

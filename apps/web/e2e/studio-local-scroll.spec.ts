@@ -6,8 +6,10 @@ import { expectDownloadFilename, recordRequestedDownloads } from './support/down
 // not scroll the page (alphaTab 1.9.0's default handler smooth-scrolled it by about 50 px to the
 // newly placed cursor, so a click right after loading could miss its target), while playback still
 // follows the cursor and manual scrolling stays the user's. Against the production build;
-// Playwright Chromium and WebKit (WebKit is not Safari). These tests deliberately do not use
-// waitForScoreSettled before clicking: the controls must work as soon as the score is ready.
+// Playwright Chromium, Firefox and WebKit (WebKit is not Safari; the Firefox run found the
+// post-load scroll race fixed in `LoadStableScrollHandler.forceScrollTo`). These tests
+// deliberately do not use waitForScoreSettled before clicking: the controls must work as soon as
+// the score is ready.
 const SHORT = path.resolve(import.meta.dirname, 'fixtures/guitar-and-piano.musicxml');
 // 12 bars at 120 bpm (24 s): several systems, so playback has somewhere to follow.
 const LONG = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');

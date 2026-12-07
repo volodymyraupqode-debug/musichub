@@ -7,7 +7,7 @@ import { waitForScoreSettled } from './support/score-settled';
 // Design tokens in the web app (DESIGN_SYSTEM.md §2, §4; T1–T5): the generated token stylesheet,
 // the light and dark themes on <html data-theme>, the light notation paper in both themes, and the
 // playback cursor and selection colours of the alphaTab viewer. Expected colours come from
-// @musichub/design-tokens, never from copied literals. Playwright Chromium and WebKit only; WebKit
+// @musichub/design-tokens, never from copied literals. Playwright Chromium, Firefox and WebKit only; WebKit
 // is not Safari, and nothing here is a WCAG audit of the UI.
 const FIXTURE = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');
 const THEMES: ThemeName[] = ['light', 'dark'];

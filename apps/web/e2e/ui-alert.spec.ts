@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 // The shared Alert (@musichub/ui; DESIGN_SYSTEM.md §6) as the error message of `/studio/local`,
 // against the production build and the compiled package CSS: the danger variant with
 // `role="alert"`, the unchanged test id and text, token colours in both themes. The invalid-file
-// behaviour itself is covered by studio-local.spec.ts. Playwright Chromium and WebKit only (WebKit
+// behaviour itself is covered by studio-local.spec.ts. Playwright Chromium, Firefox and WebKit only (WebKit
 // is not Safari); contrast is the WCAG 2.x formula on computed colours, not a WCAG audit; no
 // screen reader is tested.
 const THEMES: ThemeName[] = ['light', 'dark'];

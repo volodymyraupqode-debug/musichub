@@ -138,10 +138,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium webkit
+      # The browser builds of the pinned @playwright/test (no floating version): Chromium, Firefox
+      # and WebKit for the web e2e projects; the UI component tests use Chromium and WebKit.
+      - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium firefox webkit
       - name: UI component tests (Vitest Browser, Chromium and WebKit; the browsers above)
         run: pnpm turbo run test --filter=@musichub/ui
-      - name: Playwright smoke (no API in this job, expects API unavailable)
+      - name: Playwright smoke in Chromium, Firefox and WebKit (no API in this job, expects API unavailable)
         run: pnpm turbo run test:e2e --filter=@musichub/web
         env:
           E2E_EXPECT_API: unavailable
