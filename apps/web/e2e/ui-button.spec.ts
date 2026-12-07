@@ -63,7 +63,9 @@ async function setTheme(page: Page, theme: ThemeName) {
 
 async function openFixture(page: Page) {
   await page.getByTestId('file-input').setInputFiles(FIXTURE);
-  await expect(page.getByTestId('viewer-status')).toHaveText('ready', { timeout: 30_000 });
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
+    timeout: 30_000,
+  });
 }
 
 const control = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -119,7 +121,7 @@ test('the controls are the shared Button, disabled until a score is ready', asyn
   }
   // Activating a disabled control does nothing.
   await control(page, 'Play').dispatchEvent('click');
-  await expect(page.getByTestId('clock-state')).toHaveText('stopped');
+  await expect(page.getByTestId('clock-state')).toHaveAttribute('data-state', 'stopped');
 
   await openFixture(page);
   for (const { name } of CONTROLS) {
@@ -150,15 +152,15 @@ test('keyboard: the controls take visible focus and Enter and Space drive the tr
   await expect(play).toHaveCSS('outline-width', '2px');
   await expect(play).toHaveCSS('outline-color', rgb(colors.light['focus.ring']));
   await page.keyboard.press('Enter');
-  await expect(clock).toHaveText(/^(waiting|playing)$/);
+  await expect(clock).toHaveAttribute('data-state', /^(waiting|playing)$/);
 
   await focusWithKeyboard(page, browserName, play, pause);
   await page.keyboard.press('Space');
-  await expect(clock).toHaveText('paused');
+  await expect(clock).toHaveAttribute('data-state', 'paused');
 
   await focusWithKeyboard(page, browserName, pause, stop);
   await page.keyboard.press('Enter');
-  await expect(clock).toHaveText('stopped');
+  await expect(clock).toHaveAttribute('data-state', 'stopped');
   expect(errors).toEqual([]);
 });
 

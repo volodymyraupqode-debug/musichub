@@ -131,7 +131,9 @@ function rgbOf(hex: string): string {
 async function openFixture(page: Page) {
   await page.goto('/studio/local');
   await page.getByTestId('file-input').setInputFiles(FIXTURE);
-  await expect(page.getByTestId('viewer-status')).toHaveText('ready', { timeout: 30_000 });
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
+    timeout: 30_000,
+  });
   await expect
     .poll(async () => (await inspectAttribution(page)).outlines, { timeout: 30_000 })
     .toBeGreaterThan(0);
@@ -166,7 +168,10 @@ for (const theme of THEMES) {
     await openFixture(page);
     await setTheme(page, theme);
     await page.getByRole('button', { name: 'Play' }).click();
-    await expect(page.getByTestId('clock-state')).toHaveText(/^(waiting|playing)$/);
+    await expect(page.getByTestId('clock-state')).toHaveAttribute(
+      'data-state',
+      /^(waiting|playing)$/,
+    );
     await page.getByRole('button', { name: 'Pause' }).click();
     const beat = page.locator('[data-testid=score] .at-cursor-beat');
     const bar = page.locator('[data-testid=score] .at-cursor-bar');
@@ -269,7 +274,7 @@ for (const theme of THEMES) {
     browserName,
   }) => {
     await page.goto('/studio/local');
-    await expect(page.getByTestId('viewer-status')).toHaveText('idle');
+    await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'idle');
     await setTheme(page, theme);
     const input = page.getByTestId('file-input');
     if (browserName === 'webkit') {
