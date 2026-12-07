@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.44:** The GP7 export (PR #55) and the left-hand fingering numbering (PR #56) are merged; §4.4 status updated. Phase 1 compatibility hardening (local on `phase1/compat-hardening`, not merged): §4.4 reports a staff whose transposition differs from its track's first staff (a GP7 file stores one transposition per track) and records alphaTab 1.9.0's GP7 reader dropping the transposition of a track's later staves; *Evidence* adds the GP7 export → re-import round trip. §3.5 S5 note: the ported S5 order scenarios with note-on parity. Rimshot on GM 40 unchanged and still open.
+>
 > **Changelog v0.2.43:** Left-hand fingering numbering (owner decision 2026-12-07, ADR-0002 Amendment 20, A49; local on `phase1/left-hand-fingering`, not merged): §3.2 gives each `fingering.left` value its meaning (0 open string / no left-hand finger, 1 index, 2 middle, 3 ring, 4 little, 5 thumb; no schema change); §4.1a imports and §4.1b converts it (0 ↔ alphaTab `NoOrDead`, 5 ↔ `Thumb`; `Unknown` is no fingering), finger 0 on a keyboard program is `render-limited`; §4.4: fingers 1–5 written to GP7, finger 0 left out with a warning. K13's hold is lifted. Rimshot on GM 40 is unchanged and still open.
 >
 > **Changelog v0.2.42:** §5 *Browser playback*: page scrolling (local on `phase1/gp7-export`, not merged): `createBrowserPlayback` installs a custom scroll handler (alphaTab's public `customScrollHandler`), so loading a score no longer scrolls the page; cursor-following while playing is unchanged.
@@ -423,7 +425,7 @@ Further checks: a `drums` track has `percussion: true`; a brush is not longer th
 - **A40 revised:** the timeline matches alphaTab's fractional tempo ticks (a change at 1/7 of a bar: 548.571… ticks, end time equal to alphaTab's) and per-beat truncated pickups (seven 7:4 sixteenths: 959 ticks); tested against alphaTab for six pickup shapes.
 - **Lead-in (tick shift, decided):** `leadInTicks` is alphaTab's MIDI tick shift (the earliest first-beat start among bar 0's voices); `durationMs` equals alphaTab's MIDI end time in the tested cases, a pickup's leading grace counts twice as in alphaTab, and bar 0's own tempo changes lie `leadInTicks` earlier on the score axis because alphaTab writes them unshifted. Tested against alphaTab for a regular first bar, a pickup and a tempo change inside bar 0.
 - **Known discrepancy (silent tail, open):** a tempo change positioned after the last note of a pickup bar that is also the last bar played (e.g. a one-bar pickup document) makes alphaTab's MIDI end at that tempo event, a silent tail: alphaTab 1000 ms, timeline 500 ms for a one-quarter pickup with a change at 1/2 of the 4/4 bar. The timeline does not extend `durationMs` with it and has no special case; an owner decision would be needed (ADR-0002 Amendment 17). Other tested cases agree, including a let-ring last note and a D.C. al Fine ending in the pickup.
-- **Note events** are built in music-engine on this timeline (*Note events* above; ADR-0002 A42–A43). **Not claimed:** the S5 parity criterion (the independent S5 scenario harness is not ported; the `repeat-end-after-repeat` scenario differs by design, A29/A37).
+- **Note events** are built in music-engine on this timeline (*Note events* above; ADR-0002 A42–A43). **Not claimed:** the S5 parity criterion. The spike's order scenarios are ported (`music-engine/src/playback/timeline-parity.test.ts`; local on `phase1/compat-hardening`): the timeline gives the spike's hand-derived order, alphaTab plays the same order, and every note-on of alphaTab's Playback Score MIDI is at the tick and key derived from the timeline alone. Not ported as independent note-on parity: the tie, grace (A40 timing), second-track and ottava scenarios (ties and graces are covered by `note-events.test.ts`, whose events come from alphaTab's generator); the `repeat-end-after-repeat` scenario differs by design (A29/A37).
 
 ### 3.6 Shared runtime contracts (`music-model/contracts`)
 
@@ -586,7 +588,7 @@ type Diagnostic = {
 | PDF / PNG print | later | browser print of SVG output; investigate later |
 | MusicXML | post‑v1 (Q3 resolved) | own exporter from MHD required |
 
-### 4.4 GP7 export (`exportGp7`; Phase 1, ADR-0002 Amendment 19, A44–A48; local on `phase1/gp7-export`, not merged)
+### 4.4 GP7 export (`exportGp7`; Phase 1, ADR-0002 Amendment 19, A44–A48; merged, PR #55)
 
 ```ts
 exportGp7(input: unknown): Gp7ExportResult   // public, from @musichub/music-engine; no alphaTab types
@@ -610,12 +612,14 @@ type Gp7ExportResult =
 | Tempo, time and key signatures, bars, repeats, endings 1–31, directions, ottava, ties, tuplets, grace notes, dynamics, accents (tenuto only without an accent) | written as the Render Score holds them; losses arrive as Render Score diagnostics (aspect `export`) |
 | Ending 32 | **export fails** (`unsupported`/`error`, `masterBar.alternateEndings`): alphaTab would drop every ending of that bar |
 | Left-hand fingering (A49) | fingers 1–5 written as GPIF `LeftFingering` I, M, A, C, P (thumb); finger 0 (open string / no finger) **left out**, one `unsupported`/`warning` per note (`note.effects.fingering.left`): alphaTab's GP7 writer writes only the five fingers |
+| Staff transposition | one per track (`<Transpose>`, from the first staff): a later staff with a different `transpositionPitch` is reported (`unsupported`/`warning`, `staff.transpositionPitch`). Known alphaTab 1.9.0 GP7 **reader** behaviour: it applies the track's transposition only to the first staff, so a later staff of a multi-staff track (also from Guitar Pro files) is imported without it; the file holds the value |
 | Per-note velocity | not written (`playback-ignored`/`warning`) |
 | Track colour, fret count, instrument family, hands, extensions | not written (their Render Score `info` diagnostics) |
 | Tracks beyond the channel plan | left out (`engine-policy`/`warning`) |
 
 - **Diagnostics:** every export diagnostic has aspect `export`; `location.track` is the track's index in the **source** document. Failures: `invalid-document`, the Render Score's own failures, `unsupported`/`error` (no writable track; ending 32), `export-failed` (the serializer threw; no exception text). `render-limited` is not passed on (display only; the file keeps the data).
 - **Fixtures:** `packages/music-engine/fixtures/export/gp7/` (its README has the inventory, regeneration and the manual checklist), checked byte for byte.
+- **Round trip (internal, not independent evidence):** `src/export/gp7-round-trip.test.ts` exports every Render Score input and the export synthetic documents, re-imports the bytes with `importScore` and compares the documents semantically (the shared comparison of the Render Score round trip): every difference is a reported loss, the GP7 reader's added spellings, or the later-staff transposition above. Inputs that cannot be written must fail for their documented reason (A45). Browser: `apps/web/e2e/studio-local-gp7.spec.ts` opens the committed `band.gp` and `synthetic-fingering.gp` in `/studio/local` (Playwright Chromium and WebKit).
 - **Not verified:** opening any exported file in Guitar Pro 7/8 or another application (owner check outstanding; the Phase 1 exit criterion is not met); how Guitar Pro shows these files, including whether it shows `LeftFingering` P as the left-hand thumb; mapping MHD slurs to GP7 legato (not done, needs a decision, A46).
 
 ## 5. Playback (`music-engine/playback`)

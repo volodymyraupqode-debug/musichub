@@ -8,7 +8,8 @@
 //    - export channels from the Playback Score's channel policy (`allocateChannels`, A44), as
 //      metadata only; tracks without a channel are left out;
 //    - slurs are removed from the copy (A46: the GP7 writer writes no note slurs);
-//    - left-hand finger 0 is reported (A49: the GP7 writer writes only the five fingers).
+//    - left-hand finger 0 is reported (A49: the GP7 writer writes only the five fingers);
+//    - a staff whose transposition differs from the first staff's is reported (one per track).
 // 3. Render Score: `toAlphaTab` of the planned copy, the only source of the file's music. The
 //    Playback Score is never built here.
 // 4. Export channels set on that fresh Score's tracks (it is never shown or played).
@@ -171,6 +172,23 @@ export function exportGp7With(input: unknown, serialize: Serializer): Gp7ExportR
           'The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes',
       });
     }
+  }
+  // A48: a GP7 file stores one transposition per track (`<Transpose>`), which alphaTab 1.9.0's
+  // writer takes from the first staff; a later staff with a different transposition loses it.
+  for (const track of tracks) {
+    const first = track.staves[0]?.transpositionPitch ?? 0;
+    track.staves.forEach((staff, staffIndex) => {
+      if (staffIndex === 0 || (staff.transpositionPitch ?? 0) === first) return;
+      diagnostics.push({
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'staff.transpositionPitch',
+        mhdIds: [staff.id],
+        location: { track: sourceIndex.get(track.id) ?? 0, staff: staffIndex },
+        detail: `The staff's transposition (${staff.transpositionPitch ?? 0} semitones) is not in the Guitar Pro file: it stores one transposition per track, the first staff's (${first})`,
+      });
+    });
   }
   // A49: alphaTab 1.9.0's GP7 writer writes `LeftFingering` only for the five fingers (Thumb 0 …
   // Little 4); left-hand finger 0 (open string / no finger, alphaTab NoOrDead) is not written.

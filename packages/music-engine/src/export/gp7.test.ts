@@ -178,6 +178,39 @@ describe('exportGp7: diagnostics (A47, A48)', () => {
   });
 });
 
+describe('exportGp7: staff transposition (one per track in GP7)', () => {
+  it("writes the first staff's transposition once per track; equal staves report nothing", () => {
+    const result = exported(bandDocument());
+    const transposes = [
+      ...gpif(result.bytes).matchAll(
+        /<Transpose><Chromatic>(-?\d+)<\/Chromatic><Octave>(-?\d+)<\/Octave><\/Transpose>/g,
+      ),
+    ].map((m) => Number(m[2]) * 12 + Number(m[1]));
+    expect(transposes).toEqual([-12, -12, 0]); // guitar (two staves), bass, drums
+    expect(result.diagnostics.some((d) => d.feature === 'staff.transpositionPitch')).toBe(false);
+  });
+
+  it('a later staff with a different transposition is reported, not silently written as the first', () => {
+    const doc = bandDocument();
+    const lower = doc.tracks[0]?.staves[1];
+    if (!lower) throw new Error('setup');
+    delete lower.transpositionPitch;
+    const result = exported(doc);
+    expect(result.diagnostics.filter((d) => d.feature === 'staff.transpositionPitch')).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'staff.transpositionPitch',
+        mhdIds: [lower.id],
+        location: { track: 0, staff: 1 },
+        detail:
+          "The staff's transposition (0 semitones) is not in the Guitar Pro file: it stores one transposition per track, the first staff's (-12)",
+      },
+    ]);
+  });
+});
+
 describe('exportGp7: left-hand fingering (A49)', () => {
   const result = exported(fingeringDocument());
   const notes = gpifNotes(gpif(result.bytes));
