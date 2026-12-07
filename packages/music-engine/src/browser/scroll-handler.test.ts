@@ -152,14 +152,39 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('afterwards the next playing update scrolls even in the same system (as the default)', () => {
+  it('a system in the window counts as shown: playing on in it does not scroll, the next one does', () => {
     const { handler, calls, play, pause } = setup();
     play();
-    handler.onBeatCursorUpdating(beat(20));
+    handler.onBeatCursorUpdating(beat(20)); // the first playing update: scrolls (key unknown)
     pause();
     handler.forceScrollTo(beat(20)); // visible: nothing
     play();
+    handler.onBeatCursorUpdating(beat(20)); // same system: nothing
+    handler.onBeatCursorUpdating(beat(400)); // next system: scrolls
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['render update, then scrollToCursor (observed in Firefox)', ['update', 'force'] as const],
+    ['scrollToCursor, then render update', ['force', 'update'] as const],
+  ])('after a load (%s), Play does not move the page in the shown system', (_name, order) => {
+    const { handler, calls, play } = setup();
+    for (const call of order) {
+      if (call === 'update') handler.onBeatCursorUpdating(beat(20));
+      else handler.forceScrollTo(beat(20));
+    }
+    play();
     handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+    handler.onBeatCursorUpdating(beat(400));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('after scrolling to a system out of the window, the next playing update scrolls again (as the default)', () => {
+    const { handler, calls, play } = setup();
+    handler.forceScrollTo(beat(2000));
+    play();
+    handler.onBeatCursorUpdating(beat(2000));
     expect(calls).toHaveLength(2);
   });
 });
