@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { expectDownloadFilename, recordRequestedDownloads } from './support/download-filename';
 
 // Page scrolling of `/studio/local` (MUSIC_ENGINE.md §5 *Browser playback*): loading a score must
 // not scroll the page (alphaTab 1.9.0's default handler smooth-scrolled it by about 50 px to the
@@ -96,13 +97,17 @@ test('loading a score does not scroll the page; the cursor is placed on the firs
   expect(cursor.x).toBeLessThan(score.x + score.width / 2);
 });
 
-test('the controls work as soon as the score is ready (no settling wait)', async ({ page }) => {
+test('the controls work as soon as the score is ready (no settling wait)', async ({
+  page,
+  browserName,
+}) => {
+  await recordRequestedDownloads(page);
   await open(page, SHORT);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download Guitar Pro file' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('Guitar and piano.gp');
+  await expectDownloadFilename(page, download, browserName, 'Guitar and piano.gp');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByTestId('clock-state')).toHaveAttribute(
     'data-state',

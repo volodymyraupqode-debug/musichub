@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { colors } from '@musichub/design-tokens';
 import { expect, test, type Download, type Page } from '@playwright/test';
+import { expectDownloadFilename, recordRequestedDownloads } from './support/download-filename';
 import { unzip } from './support/zip';
 import { waitForScoreSettled } from './support/score-settled';
 
@@ -57,7 +58,9 @@ test('the download button is disabled until a score is ready, with the visible r
 
 test('downloads a GP7 file of the written tracks and lists the left-out track as a warning', async ({
   page,
+  browserName,
 }) => {
+  await recordRequestedDownloads(page);
   const errors = collectErrors(page);
   const requests: string[] = [];
   page.on('request', (request) => {
@@ -65,7 +68,7 @@ test('downloads a GP7 file of the written tracks and lists the left-out track as
   });
   await open(page, GUITAR_AND_PIANO);
   const [download] = await Promise.all([page.waitForEvent('download'), button(page).click()]);
-  expect(download.suggestedFilename()).toBe('Guitar and piano.gp');
+  await expectDownloadFilename(page, download, browserName, 'Guitar and piano.gp');
 
   const files = await downloadedFiles(download);
   expect(files.get('VERSION')).toBe('7.0');
