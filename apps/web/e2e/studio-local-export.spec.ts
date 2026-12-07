@@ -3,6 +3,7 @@ import path from 'node:path';
 import { colors } from '@musichub/design-tokens';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { unzip } from './support/zip';
+import { waitForScoreSettled } from './support/score-settled';
 
 // The Guitar Pro download of `/studio/local` (owner decision D7; ADR-0002 A44–A48) against the
 // production build: `exportGp7` of `@musichub/music-engine` runs in the browser, the file is
@@ -31,6 +32,7 @@ async function open(page: Page, file: string) {
   await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
     timeout: 30_000,
   });
+  await waitForScoreSettled(page);
 }
 
 const button = (page: Page) => page.getByRole('button', { name: 'Download Guitar Pro file' });

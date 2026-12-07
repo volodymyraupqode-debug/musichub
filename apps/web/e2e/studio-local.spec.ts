@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { waitForScoreSettled } from './support/score-settled';
 
 // `/studio/local` (owner decision O5) against a production build: import a MusicXML fixture,
 // render every track with alphaTab, load it into the PlaybackController and drive the transport.
@@ -43,6 +44,7 @@ test('imports, renders and plays a local MusicXML file', async ({ page }) => {
 
   const clock = page.getByTestId('clock-state');
   await expect(clock).toHaveAttribute('data-state', 'stopped');
+  await waitForScoreSettled(page);
 
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(clock).toHaveAttribute('data-state', /^(waiting|playing)$/);

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { colors, type ThemeName } from '@musichub/design-tokens';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { waitForScoreSettled } from './support/score-settled';
 
 // The first consumer of @musichub/ui (DESIGN_SYSTEM.md §6): the Play, Pause and Stop controls of
 // `/studio/local` are the shared Button, styled by the compiled package CSS
@@ -66,6 +67,7 @@ async function openFixture(page: Page) {
   await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
     timeout: 30_000,
   });
+  await waitForScoreSettled(page);
 }
 
 const control = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
