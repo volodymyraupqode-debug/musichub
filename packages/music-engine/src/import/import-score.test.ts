@@ -139,3 +139,40 @@ describe('public API (K1)', () => {
     }
   });
 });
+
+describe('importScore: MusicXML left-hand fingering (A49)', () => {
+  // Own synthetic MusicXML: a guitar TAB part, MusicXML <fingering> 0–5 (0 open string … 4 little,
+  // 5 thumb on a fretted instrument, as alphaTab 1.9.0's MusicXML importer reads them).
+  const note = (string: number, fret: number, step: string, octave: number, finger: number) =>
+    `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><notations><technical><string>${string}</string><fret>${fret}</fret><fingering>${finger}</fingering></technical></notations></note>`;
+  const tuning = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4']
+    .map(
+      (pitch, line) =>
+        `<staff-tuning line="${line + 1}"><tuning-step>${pitch[0]}</tuning-step><tuning-octave>${pitch[1]}</tuning-octave></staff-tuning>`,
+    )
+    .join('');
+  const xml = (name: string, program: number) => `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>${name}</part-name><score-instrument id="P1-I1"><instrument-name>${name}</instrument-name></score-instrument><midi-instrument id="P1-I1"><midi-program>${program}</midi-program></midi-instrument></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines>${tuning}</staff-details></attributes>
+${note(5, 0, 'A', 2, 0)}${note(5, 2, 'B', 2, 1)}${note(4, 2, 'E', 3, 2)}${note(3, 2, 'A', 3, 3)}${note(2, 3, 'D', 4, 4)}${note(6, 3, 'G', 2, 5)}<note><rest/><duration>2</duration><voice>1</voice><type>quarter</type></note>
+</measure></part></score-partwise>`;
+
+  const fingering = (name: string, program: number) => {
+    const result = importScore(new TextEncoder().encode(xml(name, program)), options);
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    expect(
+      result.diagnostics.filter((d) => d.feature.startsWith('note.effects.fingering')),
+    ).toEqual([]);
+    const beats = result.document.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats ?? [];
+    return beats.slice(0, 6).map((beat) => beat.notes[0]?.effects?.fingering?.left);
+  };
+
+  it('reads a fretted part: 0 open string, 1–4 index to little, 5 thumb', () => {
+    expect(fingering('Guitar', 26)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('reads a keyboard part with keyboard numbering (1 thumb … 5 little), the same fingers', () => {
+    // alphaTab reads MusicXML fingering by the part's MIDI program (GM 1, Acoustic Grand Piano).
+    expect(fingering('Piano', 1)).toEqual([0, 5, 1, 2, 3, 4]);
+  });
+});

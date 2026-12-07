@@ -14,9 +14,10 @@ import {
   manyGuitarsDocument,
   unstrungDocument,
 } from '../test-support/export-synthetic.js';
-import { containerVersion, count, gpif, gpifTracks } from '../test-support/gp-file.js';
+import { containerVersion, count, gpif, gpifNotes, gpifTracks } from '../test-support/gp-file.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
+import { fingeringDocument } from '../test-support/render-synthetic.js';
 import { exportGp7 } from './gp7.js';
 import { exportGp7With } from './gp7-pipeline.js';
 
@@ -174,6 +175,72 @@ describe('exportGp7: diagnostics (A47, A48)', () => {
   it('uses only known codes; render-limited (display only) is never passed on', () => {
     for (const d of result.diagnostics) expect(engine.DIAGNOSTIC_CODES).toContain(d.code);
     expect(result.diagnostics.some((d) => d.code === 'render-limited')).toBe(false);
+  });
+});
+
+describe('exportGp7: left-hand fingering (A49)', () => {
+  const result = exported(fingeringDocument());
+  const notes = gpifNotes(gpif(result.bytes));
+
+  it('writes MHD fingers 1–5 as GPIF LeftFingering I, M, A, C and P (thumb); finger 0 is not written', () => {
+    // Guitar notes in score order (the piano track has no strings and is left out, A45):
+    // MHD left 0, 1 (+ right a), 2, 3, 4, 5, none, none (+ right m).
+    expect(notes.map((note) => note.leftFingering)).toEqual([
+      undefined,
+      'I',
+      'M',
+      'A',
+      'C',
+      'P',
+      undefined,
+      undefined,
+    ]);
+    expect(notes.map((note) => note.rightFingering)).toEqual([
+      undefined,
+      'A',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'M',
+    ]);
+  });
+
+  it('reports finger 0 (open string / no finger) as left out, once per note with its location', () => {
+    expect(result.diagnostics.filter((d) => d.feature === 'note.effects.fingering.left')).toEqual([
+      {
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        feature: 'note.effects.fingering.left',
+        mhdIds: ['FG0000000002'],
+        location: { track: 0, staff: 0, bar: 0, voice: 0, beat: 0, note: 0 },
+        detail:
+          'Left-hand finger 0 (open string / no finger) is left out of the Guitar Pro file: alphaTab 1.9.0 writes only the five fingers',
+      },
+    ]);
+  });
+
+  it('internal round trip (not independent evidence): alphaTab reads 1–5 back; 0 comes back as no fingering', () => {
+    const back = importScore(result.bytes, {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('RB'),
+    });
+    if (!back.ok) throw new Error(JSON.stringify(back.diagnostics));
+    const beats = back.document.tracks[0]?.staves[0]?.bars.flatMap(
+      (bar) => bar.voices[0]?.beats ?? [],
+    );
+    expect(beats?.map((beat) => beat.notes[0]?.effects?.fingering)).toEqual([
+      undefined,
+      { left: 1, right: 'a' },
+      { left: 2 },
+      { left: 3 },
+      { left: 4 },
+      { left: 5 },
+      undefined,
+      { right: 'm' },
+    ]);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   DIRECTIONS,
   DYNAMICS,
   HARMONICS,
+  LEFT_FINGERS,
   OTTAVAS,
   PICK_STROKES,
   RIGHT_FINGERS,
@@ -50,6 +51,9 @@ export const HARMONIC = invert<NonNullable<Effects['harmonic']>['type']>(HARMONI
 export const SLIDE_OUT = invert<NonNullable<Effects['slideOut']>>(SLIDES_OUT);
 export const SLIDE_IN = invert<NonNullable<Effects['slideIn']>>(SLIDES_IN);
 export const VIBRATO = invert<'slight' | 'wide'>(VIBRATOS);
+/** MHD left-hand finger 0–5 → alphaTab `Fingers` (A49: 0 → NoOrDead -1, 5 → Thumb 0). */
+export const LEFT_FINGER =
+  invert<NonNullable<NonNullable<Effects['fingering']>['left']>>(LEFT_FINGERS);
 export const RIGHT_FINGER =
   invert<NonNullable<NonNullable<Effects['fingering']>['right']>>(RIGHT_FINGERS);
 export const PICK_STROKE = invert<NonNullable<BeatEffects['pickStroke']>>(PICK_STROKES);

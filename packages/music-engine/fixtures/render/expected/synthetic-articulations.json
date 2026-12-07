@@ -19,22 +19,6 @@
     },
     {
       "code": "unsupported",
-      "severity": "warning",
-      "aspect": "notation",
-      "feature": "note.effects.fingering.left",
-      "mhdIds": ["AR0000000007"],
-      "detail": "Left-hand fingering is not converted until its numbering is decided (A6, K13)",
-      "location": {
-        "track": 0,
-        "staff": 0,
-        "bar": 0,
-        "voice": 0,
-        "beat": 3,
-        "note": 0
-      }
-    },
-    {
-      "code": "unsupported",
       "severity": "info",
       "aspect": "notation",
       "feature": "track.color",
@@ -384,7 +368,7 @@
                             "slideouttype": 0,
                             "vibrato": 0,
                             "istiedestination": false,
-                            "lefthandfinger": -2,
+                            "lefthandfinger": 2,
                             "righthandfinger": 1,
                             "trillvalue": -1,
                             "trillspeed": 32,

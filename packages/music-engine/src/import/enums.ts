@@ -4,6 +4,7 @@ import type { Bar, Beat, MasterBar, Note } from '@musichub/music-model';
 
 type Effects = NonNullable<Note['effects']>;
 type BeatEffects = NonNullable<Beat['effects']>;
+type Fingering = NonNullable<Effects['fingering']>;
 
 export const DYNAMICS: Readonly<Record<number, NonNullable<Beat['dynamic']>>> = {
   0: 'ppp',
@@ -150,6 +151,21 @@ export const RIGHT_FINGERS: Readonly<
   2: 'm',
   3: 'a',
   4: 'c',
+};
+/**
+ * alphaTab `Fingers` for the left hand → the MHD left-hand finger (owner decision, ADR-0002
+ * Amendment 20, A49). MHD numbers the fretting hand: 0 open string / no left-hand finger,
+ * 1 index, 2 middle, 3 ring, 4 little, 5 thumb. alphaTab numbers fingers from the thumb (Thumb 0 …
+ * Little 4) and marks "no finger" as NoOrDead -1, so 0 and the thumb swap places. `Fingers.Unknown`
+ * (-2) means no fingering and has no entry: it never becomes MHD 0.
+ */
+export const LEFT_FINGERS: Readonly<Record<number, NonNullable<Fingering['left']>>> = {
+  [-1]: 0,
+  1: 1,
+  2: 2,
+  3: 3,
+  4: 4,
+  0: 5,
 };
 /** alphaTab `Fingers.Unknown`: no fingering. */
 export const FINGER_UNKNOWN = -2;

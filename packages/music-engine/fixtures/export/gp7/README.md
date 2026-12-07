@@ -25,6 +25,7 @@ Review the diff before committing. A change of a `.gp` file without a deliberate
 | `mhd-band-repeats.gp` | music-model `band-repeats` | guitar, bass, drums with repeats and endings; the keyboard track is left out |
 | `synthetic-finished.gp` | Render Score `finished` | grace groups, bends, whammy, effects alphaTab changes (see its JSON) |
 | `synthetic-percussion.gp` | Render Score `percussion` | drum techniques, half-open hi-hat 42 and 46, custom keys, ottava on percussion |
+| `synthetic-fingering.gp` | Render Score `fingering` | left-hand fingers (A49) 1–5 on a guitar, written as GPIF `LeftFingering` I, M, A, C, P; finger 0 (open string) left out with a warning; right-hand a and m; the piano track left out (A45) |
 | `musicxml-mx08-guitar-tab.gp` | `fixtures/import` mx08 | TAB staff, chord |
 | `musicxml-mx11-percussion.gp` | `fixtures/import` mx11 | percussion from MusicXML |
 | `mhd-notation-semantics.json`, `mhd-piano-grand-staff.json`, `unstrung.json` | — | failures: every track has a staff without strings (A45) |
@@ -32,7 +33,7 @@ Review the diff before committing. A change of a `.gp` file without a deliberate
 
 ## What has been verified
 
-- **Automated, structural** (`src/export/gp7.test.ts`): the files are ZIP containers with `VERSION` `7.0` and a `Content/score.gpif` of `GPVersion` 8.1.3 written by alphaTab 1.9.0; tracks, tunings, programs, channels, endings and ottavas read from the GPIF; no fabricated tuning; no slurs or legato.
+- **Automated, structural** (`src/export/gp7.test.ts`): the files are ZIP containers with `VERSION` `7.0` and a `Content/score.gpif` of `GPVersion` 8.1.3 written by alphaTab 1.9.0; tracks, tunings, programs, channels, endings and ottavas read from the GPIF; no fabricated tuning; no slurs or legato; the left- and right-hand finger letters of `synthetic-fingering.gp`.
 - **Internal round trip**: alphaTab 1.9.0 re-imports the files. alphaTab writes and reads them, so this is **not** independent evidence that Guitar Pro or any other application opens them (OQ2).
 - **Not verified:** opening any of these files in Guitar Pro 7 or 8, or in any other application. The Phase 1 exit criterion "GP7 and MIDI exports open in third-party apps" is **not met** until the owner has done the checks below.
 
@@ -55,6 +56,7 @@ Open each `.gp` file and record the application, its version, the operating syst
 5. `mhd-guitar-basic.gp` and `synthetic-finished.gp`: the techniques of their source documents appear on the right notes; the approximations listed in their `.json` are the only differences.
 6. `synthetic-percussion.gp` and `musicxml-mx11-percussion.gp`: the drum notes sit on the expected instruments.
 7. `musicxml-mx08-guitar-tab.gp`: TAB staff, the five-note chord in bar 2.
-8. Playback in Guitar Pro of each file: every track sounds with its instrument; no two tracks share a channel except in `many-guitars-16.gp`.
+8. `synthetic-fingering.gp`: one guitar track; bar 1 shows no left-hand finger on the first note (open A string, MHD 0 is not in the file), then index, middle, ring (1, 2, 3) with right-hand *a* on the second note; bar 2 shows little (4), thumb (T or P, as Guitar Pro shows the thumb) on the staccato note, a note without fingering and a note with right-hand *m*. Record how Guitar Pro labels each left-hand finger.
+9. Playback in Guitar Pro of each file: every track sounds with its instrument; no two tracks share a channel except in `many-guitars-16.gp`.
 
 Report the results to the repository owner; ROADMAP.md records the outcome.

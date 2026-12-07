@@ -245,7 +245,7 @@ export function slursDocument(): MhdDocument {
   return b.document(masterBars, [b.track('Piano', [upper, lower], { slurs })]);
 }
 
-/** A20 tenuto, accents, K13 fingering, velocity and hands. */
+/** A20 tenuto, accents, fingering (A49), velocity and hands. */
 export function articulationsDocument(): MhdDocument {
   const b = createBuilder('AR');
   const masterBars = [b.firstBar()];
@@ -378,6 +378,68 @@ export function finishedDocument(): MhdDocument {
   return b.document(masterBars, [guitar], { extensions: { 'acme.notes': { reviewed: true } } });
 }
 
+/**
+ * A49: left-hand finger 0–5 on a guitar (0 open string / no finger, 1 index, 2 middle, 3 ring,
+ * 4 little, 5 thumb), next to right-hand fingering and other effects, a note without fingering, and
+ * 0 and 5 on a keyboard program (alphaTab draws keyboard fingering there and no mark for 0).
+ */
+export function fingeringDocument(): MhdDocument {
+  const b = createBuilder('FG');
+  const masterBars = [b.firstBar(), b.masterBar()];
+  const left = (finger: 0 | 1 | 2 | 3 | 4 | 5, string: number, fret: number, extra = {}) =>
+    b.beat([b.note({ string, fret, effects: { fingering: { left: finger }, ...extra } })]);
+  const guitar = b.track(
+    'Guitar',
+    [
+      b.staff(
+        [
+          b.bar([
+            [
+              left(0, 5, 0),
+              b.beat([
+                b.note({
+                  string: 5,
+                  fret: 2,
+                  effects: { fingering: { left: 1, right: 'a' }, palmMute: true },
+                }),
+              ]),
+              left(2, 4, 2),
+              left(3, 3, 2),
+            ],
+          ]),
+          b.bar([
+            [
+              left(4, 2, 3),
+              left(5, 6, 3, { staccato: true }),
+              b.beat([b.note({ string: 1, fret: 0 })]),
+              b.beat([b.note({ string: 1, fret: 1, effects: { fingering: { right: 'm' } } })]),
+            ],
+          ]),
+        ],
+        {
+          display: { standard: true, tab: true, slash: false, numbered: false },
+          stringed: { tuning: STANDARD_TUNING, capo: 0, fretCount: 24 },
+        },
+      ),
+    ],
+    { instrument: { family: 'guitar', midiProgram: 25, percussion: false } },
+  );
+  const piano = b.track('Piano', [
+    b.staff([
+      b.bar([
+        [
+          b.beat([b.note({ pitch: 60, effects: { fingering: { left: 0 } } })]),
+          b.beat([b.note({ pitch: 62, effects: { fingering: { left: 5 } } })]),
+          b.pitched(64),
+          b.pitched(65),
+        ],
+      ]),
+      b.bar([b.quarters(67)]),
+    ]),
+  ]);
+  return b.document(masterBars, [guitar, piano]);
+}
+
 /** Every synthetic document by golden name. */
 export const RENDER_SYNTHETIC: Readonly<Record<string, () => MhdDocument>> = {
   transposing: transposingDocument,
@@ -390,4 +452,5 @@ export const RENDER_SYNTHETIC: Readonly<Record<string, () => MhdDocument>> = {
   articulations: articulationsDocument,
   fermatas: fermatasDocument,
   finished: finishedDocument,
+  fingering: fingeringDocument,
 };

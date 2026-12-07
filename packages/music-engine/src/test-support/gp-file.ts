@@ -87,3 +87,18 @@ export function gpifTracks(xml: string): GpifTrack[] {
 export function count(xml: string, element: string): number {
   return [...xml.matchAll(new RegExp(`<${element}[\\s>/]`, 'g'))].length;
 }
+
+export type GpifNote = { id: number; leftFingering?: string; rightFingering?: string };
+
+/** The notes of the GPIF (`<Notes><Note id>`) in id order, with their finger letters. */
+export function gpifNotes(xml: string): GpifNote[] {
+  return [...xml.matchAll(/<Note id="(\d+)">(.*?)<\/Note>/g)].map(([, id, body = '']) => {
+    const left = /<LeftFingering>(\w+)<\/LeftFingering>/.exec(body)?.[1];
+    const right = /<RightFingering>(\w+)<\/RightFingering>/.exec(body)?.[1];
+    return {
+      id: Number(id),
+      ...(left ? { leftFingering: left } : {}),
+      ...(right ? { rightFingering: right } : {}),
+    };
+  });
+}

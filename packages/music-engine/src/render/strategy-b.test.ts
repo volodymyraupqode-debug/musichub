@@ -50,6 +50,8 @@ const EXPECTED_GAPS: Readonly<Record<string, readonly string[]>> = {
     'slur SL0000000053 SL0000000012 SL0000000007',
   ],
   'mhd-notation-semantics': ['slur NS0000000087 NS0000000060 NS0000000050'],
+  // Left-hand finger 0 (open string / no finger, A49): alphaTex `lf` takes 1–5 (thumb … little).
+  'synthetic-fingering': ['fingering FG0000000002', 'fingering FG0000000024'],
 };
 
 function run(load: () => MhdDocument) {
@@ -91,8 +93,8 @@ describe.each(RENDER_INPUTS)('Strategy B oracle: $name', ({ name, load }) => {
 });
 
 describe('Strategy B oracle: inputs', () => {
-  it('runs on every Render Score input (10 synthetic, 4 MHD fixtures, 14 MusicXML imports)', () => {
-    expect(RENDER_INPUTS).toHaveLength(28);
+  it('runs on every Render Score input (11 synthetic, 4 MHD fixtures, 14 MusicXML imports)', () => {
+    expect(RENDER_INPUTS).toHaveLength(29);
     expect(
       Object.keys(KNOWN_DISCREPANCIES).every((name) =>
         RENDER_INPUTS.some((input) => input.name === name),
@@ -237,6 +239,69 @@ describe('Strategy B oracle: it detects deliberately introduced discrepancies', 
     expect(found).toHaveLength(1);
     expect(found[0]?.path.endsWith('.isslurdestination')).toBe(true);
     expect(found[0]?.mhdId).toBe(production.idMap.mhdIdOf(destination));
+  });
+});
+
+describe('Strategy B oracle: left-hand fingering (A49)', () => {
+  const input = RENDER_INPUTS.find((entry) => entry.name === 'synthetic-fingering');
+  if (!input) throw new Error('input missing');
+  const notesOf = (score: alphaTab.model.Score) =>
+    score.tracks.flatMap((track) =>
+      track.staves.flatMap((staff) =>
+        staff.bars.flatMap((bar) =>
+          bar.voices.flatMap((voice) => voice.beats.flatMap((beat) => beat.notes)),
+        ),
+      ),
+    );
+
+  it('writes fingers 1–5 through alphaTex lf (thumb first) and agrees with Strategy A', () => {
+    const { oracle, discrepancies } = run(input.load);
+    expect(discrepancies).toEqual([]);
+    expect(oracle.tex).toContain('lf 2 rf 4'); // MHD 1 (index) + right a
+    expect(oracle.tex).toContain('lf 1'); // MHD 5 (thumb)
+    // alphaTab Fingers: Thumb 0 … Little 4. Finger 0 is an oracle gap: removed, so Unknown -2 here.
+    expect(notesOf(oracle.score).map((note) => note.leftHandFinger as number)).toEqual([
+      -2, 1, 2, 3, 4, 0, -2, -2, -2, 0, -2, -2, -2, -2, -2, -2,
+    ]);
+  });
+
+  it('the gap removes only the left-hand finger 0, not the note or its other effects', () => {
+    const original = input.load();
+    const result = strategyB(original);
+    if (!result.ok) throw new Error(result.reason);
+    const notes = (doc: MhdDocument) =>
+      doc.tracks.flatMap((track) =>
+        track.staves.flatMap((staff) =>
+          staff.bars.flatMap((bar) =>
+            bar.voices.flatMap((voice) => voice.beats.flatMap((beat) => beat.notes)),
+          ),
+        ),
+      );
+    const before = notes(original);
+    const after = notes(result.expressed);
+    expect(after.map((note) => note.id)).toEqual(before.map((note) => note.id));
+    expect(after.map((note) => note.effects?.fingering)).toEqual(
+      before.map((note) =>
+        note.effects?.fingering?.left === 0 ? undefined : note.effects?.fingering,
+      ),
+    );
+    const differing = after.filter(
+      (note, index) => JSON.stringify(note) !== JSON.stringify(before[index]),
+    );
+    expect(differing.map((note) => note.id)).toEqual(['FG0000000002', 'FG0000000024']);
+  });
+
+  it('detects a thumb / open-string swap in Strategy A', () => {
+    const { oracle, production } = run(input.load);
+    const thumb = notesOf(production.score).find((note) => (note.leftHandFinger as number) === 0);
+    if (!thumb) throw new Error('no thumb');
+    thumb.leftHandFinger = -1 as alphaTab.model.Fingers;
+    const found = compareScores(production.score, oracle.score, (object) =>
+      production.idMap.mhdIdOf(object),
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]?.path.endsWith('.lefthandfinger')).toBe(true);
+    expect(found[0]?.mhdId).toBe(production.idMap.mhdIdOf(thumb));
   });
 });
 
@@ -432,7 +497,7 @@ describe.each(PLAYBACK_INPUTS)('Strategy B oracle, Playback Score: $name', ({ na
 });
 
 describe('Strategy B oracle, Playback Score: coverage and detection', () => {
-  it('covers the 28 Render inputs and the Playback synthetic documents', () => {
+  it('covers the 29 Render inputs and the Playback synthetic documents', () => {
     expect(PLAYBACK_INPUTS.map((input) => input.name)).toEqual(
       expect.arrayContaining([
         'playback-brush',
@@ -441,7 +506,7 @@ describe('Strategy B oracle, Playback Score: coverage and detection', () => {
         'playback-pedal',
       ]),
     );
-    expect(PLAYBACK_INPUTS).toHaveLength(32);
+    expect(PLAYBACK_INPUTS).toHaveLength(33);
   });
 
   it('the brush default comes from alphaTab’s importer in B: bare bu/bd for Playback, span 0 for Render', () => {

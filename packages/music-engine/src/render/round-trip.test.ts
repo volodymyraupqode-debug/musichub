@@ -33,7 +33,6 @@ const LOSS_FIELDS: Readonly<Record<string, readonly string[] | null>> = {
   'note.effects.hammerPullOrigin': ['effects', 'hammerPullOrigin'],
   'note.effects.slideOut': ['effects', 'slideOut'],
   'note.effects.trill': ['effects', 'trill'],
-  'note.effects.fingering.left': ['effects', 'fingering', 'left'],
   'beat.duration': ['duration'],
   'beat.text': ['text'],
   'beat.effects.whammy': ['effects', 'whammy'],
@@ -44,6 +43,8 @@ const LOSS_FIELDS: Readonly<Record<string, readonly string[] | null>> = {
   'track.instrument.family': ['instrument', 'family'],
   // Kept in the Render Score and recovered by the importer; only the drawing is limited.
   'bar.ottava': null,
+  // A49: left-hand finger 0 on a keyboard program is not drawn; the importer recovers it.
+  'note.effects.fingering.left': null,
   'masterBar.alternateEndings': null,
   // The importer's K3 info for a document without pitched staves (C major, as in the input).
   'masterBar.keySignature': null,
@@ -62,7 +63,6 @@ const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
   'synthetic-endings-32': ['track.color'],
   'synthetic-slurs': ['track.color', 'track.slurs'],
   'synthetic-articulations': [
-    'note.effects.fingering.left',
     'note.effects.tenuto',
     'note.hand',
     'note.velocity',
@@ -70,6 +70,8 @@ const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
     'track.color',
   ],
   'synthetic-fermatas': ['masterBar.fermatas', 'track.color'],
+  // Every left-hand finger 0–5 round-trips (A49): no fingering loss.
+  'synthetic-fingering': ['staff.stringed.fretCount', 'track.color'],
   'synthetic-finished': [
     'beat.duration',
     'extensions.acme.notes',

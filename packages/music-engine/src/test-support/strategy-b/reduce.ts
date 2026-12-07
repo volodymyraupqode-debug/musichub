@@ -14,6 +14,9 @@ export function reduceToGaps(doc: MhdDocument, gaps: readonly OracleGap[]): MhdD
   const harmonics = new Set(
     gaps.filter((gap) => gap.kind === 'harmonic').flatMap((gap) => gap.mhdIds),
   );
+  const fingerings = new Set(
+    gaps.filter((gap) => gap.kind === 'fingering').flatMap((gap) => gap.mhdIds),
+  );
   const bars = new Set(gaps.filter((gap) => gap.kind === 'ending').flatMap((gap) => gap.mhdIds));
   for (const masterBar of copy.masterBars) {
     if (!bars.has(masterBar.id) || !masterBar.alternateEndings) continue;
@@ -31,6 +34,12 @@ export function reduceToGaps(doc: MhdDocument, gaps: readonly OracleGap[]): MhdD
               // note's fret (owner decision D1).
               if (harmonics.has(note.id) && note.effects?.harmonic)
                 delete note.effects.harmonic.fret;
+              // A left-hand finger alphaTex cannot write (0, A49) is removed; the right hand stays.
+              if (fingerings.has(note.id) && note.effects?.fingering) {
+                delete note.effects.fingering.left;
+                if (note.effects.fingering.right === undefined) delete note.effects.fingering;
+                if (Object.keys(note.effects).length === 0) delete note.effects;
+              }
             }
             if (!beat.notes.some((note) => notes.has(note.id))) continue;
             beat.notes = beat.notes.filter((note) => !notes.has(note.id));

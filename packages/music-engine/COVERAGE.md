@@ -121,7 +121,7 @@ Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c
 | `harmonicType` + `harmonicValue` | `harmonic` (`fret` when the value is a whole fret or uniquely inverted) | mapped (S: natural 12) | ambiguous value: fret omitted, `approximated`/warning (S) |
 | `trillValue`, `trillSpeed` | `trill` (stringed staves) | mapped (S) | pitched staves: `unsupported`/warning (S) |
 | `rightHandFinger` | `fingering.right` | mapped (S) | NoOrDead: `unsupported`/warning (S) |
-| `leftHandFinger` | — | reported until the A6 numbering is decided (S; K13) | `unsupported`/warning |
+| `leftHandFinger` | `fingering.left` (A49: `NoOrDead` −1 → 0 open string, 1–4 unchanged, `Thumb` 0 → 5; `Unknown` −2 → none, never 0) | mapped (S: every value, alphaTex `lf`, own inline MusicXML with a fretted and a keyboard part) | a value outside alphaTab's enum: `unsupported`/warning, nothing imported (S) |
 | `ornament`, `isLeftHandTapped`, `isVisible: false`, `durationPercent` ≠ 1 | — | reported (S: ornament, invisible, duration %) | `unsupported`/warning |
 | `Note.dynamics`, `bendType`, `bendStyle`, `showStringNumber`, effect slurs, `style` | — | not read | — |
 | velocity | — | alphaTab has none; `Note.velocity` is never set | — |
@@ -146,13 +146,13 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 |---|---|---|
 | 10 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–8, 1–10 and 1–32 (33, 34 and more: rejected), slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
 | The 4 MHD v1 fixtures of music-model and the 14 S4 MusicXML fixtures imported with `importScore` | the adapter on realistic documents | all of the below |
-| Exact goldens of the complete serialized alphaTab model (`JsonConverter.scoreToJsObject`, generated alphaTab ids removed), diagnostics and validation issues for all 28 inputs (`fixtures/render/expected`) | any change of the built model is visible | `fixtures.test.ts` |
-| Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on all 28 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
+| Exact goldens of the complete serialized alphaTab model (`JsonConverter.scoreToJsObject`, generated alphaTab ids removed), diagnostics and validation issues for all 29 inputs (`fixtures/render/expected`) | any change of the built model is visible | `fixtures.test.ts` |
+| Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on all 29 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
 | Properties on all inputs | sounding pitch, id-map bijection, notated rhythm, determinism, deeply frozen input, fresh Score and fresh objects per call | `properties.test.ts` |
 | Headless SVG rendering with alphaTab's `ScoreRenderer` in Node | no error event; every master bar, beat and note gets bounds; ending numbers 1–8 drawn, 9 and 10 not | `headless-render.test.ts`, `intent.test.ts` |
 | The four adapter rules (default clef, drum-tab lines, brush without span, mixer rounding) | pinned values; drum-tab lines equal alphaTab's own alphaTex importer for the same notes | `defaults.test.ts` |
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
-| Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 28 inputs, except the pinned alphaTex gaps (D1, found here, is fixed) | `strategy-b.test.ts` |
+| Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 29 inputs, except the pinned alphaTex gaps (D1, found here, is fixed) | `strategy-b.test.ts` |
 
 **Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); alphaTex export of the Render Score; conversion time on large documents. GP7 export: MUSIC_ENGINE.md §4.4 (ADR-0002 A44–A48); the source reading recorded here (alphaTab 1.9.0's GP7 writer drops every ending of a bar with ending 32) is confirmed by `src/export/gp7.test.ts`, and the export fails for such a bar. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
@@ -237,7 +237,7 @@ Losses without notation meaning are reported **once per document** with every af
 | `harmonic` | `harmonicType`, `harmonicValue` (fret, or alphaTab's value for frets 2, 3, 8, 10); a natural harmonic without `fret` uses the note's fret (owner decision D1) | mapped | natural harmonic with neither fret: not in the Render Score, `unsupported`/warning (D1: no invented value) |
 | `trill` (stringed) | `trillValue` = trill fret + open string + capo, `trillSpeed` | mapped | without string and fret: `unsupported`/warning |
 | `fingering.right` | `rightHandFinger` | mapped | — |
-| `fingering.left` | — | reported until the A6 numbering is decided (K13) | `unsupported`/warning |
+| `fingering.left` | `leftHandFinger` (A49: 0 → `NoOrDead` −1, 1–4 unchanged, 5 → `Thumb` 0; absent → `Unknown` −2) | mapped (intent: all six values; golden `synthetic-fingering`; round trip; Strategy B) | 0 on a keyboard program (MIDI 0–7, 16–23): kept, not drawn by alphaTab, `render-limited`/warning; GP7: 0 not written (MUSIC_ENGINE.md §4.4) |
 | `velocity` | — (alphaTab derives velocity from the dynamic) | reported | `playback-ignored`/info |
 | `hand` | — | reported | `unsupported`/info |
 
@@ -256,7 +256,7 @@ The importer writes bar 0's clef explicitly (the adapter's default above), takes
 
 Test support in `src/test-support/strategy-b/`, tests in `src/render/strategy-b.test.ts`; never a production dependency and not part of the build. Run with `pnpm --filter @musichub/music-engine test` (or `npx vitest run src/render/strategy-b.test.ts` in the package).
 
-**What it verifies.** For each of the 28 Render Score inputs, Strategy B writes alphaTex 1.9 from the MHD document and alphaTab's own importer (`ScoreLoader.loadAlphaTex`) builds a Score. That Score and the production Render Score (`toAlphaTab`, Strategy A) are compared on the **complete serialized model** (`JsonConverter.scoreToJsObject`, alphaTab's generated ids removed, note references replaced by position): every field of master bars, tracks, articulation registrations, staves, bars, voices, beats and notes. A difference fails with the input, the model path, the MHD id (through Strategy A's id map) and both values.
+**What it verifies.** For each of the 29 Render Score inputs, Strategy B writes alphaTex 1.9 from the MHD document and alphaTab's own importer (`ScoreLoader.loadAlphaTex`) builds a Score. That Score and the production Render Score (`toAlphaTab`, Strategy A) are compared on the **complete serialized model** (`JsonConverter.scoreToJsObject`, alphaTab's generated ids removed, note references replaced by position): every field of master bars, tracks, articulation registrations, staves, bars, voices, beats and notes. A difference fails with the input, the model path, the MHD id (through Strategy A's id map) and both values.
 
 **Independence.** The generation (`alphatex.ts`, `reduce.ts`, `oracle.ts`) imports only alphaTab and music-model *types*; a test enforces this and that it neither builds model objects nor calls `toAlphaTab`, `validateDocument`, `writtenKeySignature`, `writtenSpelling` or `effectiveDynamics`. It derives the written key and spelling (A22), effective dynamics (A23), fermata placement (A4), ottava (A3), tenuto and slurs (A20, A21), the default clef and brush span (§4.1b adapter rules) and the mixer steps again from the specifications, writes alphaTex keywords instead of model enums, names percussion articulations by alphaTab's names (A12) and reads which GM keys have a same-numbered articulation from alphaTab itself. Unlike the S2 spike oracle (ADR-0002 A1: "not a fully independent oracle"), it shares no mapping table or helper with Strategy A. Shared on purpose: the MHD input, alphaTab and the serializer used to compare (`alphatab-json.ts`). The comparison checks how alphaTab's model is built and the specified semantics as written twice; a semantic rule both implementations misread the same way, or a rule the specifications leave open, is not caught.
 
@@ -269,7 +269,8 @@ Test support in `src/test-support/strategy-b/`, tests in `src/render/strategy-b.
 | GM keys without a built-in articulation (27, 91) | alphaTex names built-in articulations only; an unknown number makes the importer throw | `synthetic-percussion` (2 notes) |
 | Ending 32 | alphaTex `\ae` accepts 1–31 although the mask holds 32 | `synthetic-endings-32` (1 bar) |
 | Cross-staff slurs, slurs ending in an earlier-written voice | alphaTex links a slur name within one staff, from the note written first (voice by voice) | `synthetic-slurs` (2), `mhd-notation-semantics` (1) |
-| A natural harmonic whose `harmonic.fret` differs from the note fret (the explicit fret is removed in the compared copy, leaving the D1 fallback) | alphaTex `nh` takes no value; alphaTab derives it from the note fret | none of the 28 inputs; a focused test |
+| A natural harmonic whose `harmonic.fret` differs from the note fret (the explicit fret is removed in the compared copy, leaving the D1 fallback) | alphaTex `nh` takes no value; alphaTab derives it from the note fret | none of the 29 inputs; a focused test |
+| Left-hand finger 0 (open string / no finger, A49; only `fingering.left` is removed in the compared copy) | alphaTex `lf` takes 1–5 (thumb … little); it has no form for `NoOrDead` | `synthetic-fingering` (2 notes); fingers 1–5 are compared, and a thumb / open-string swap is detected (focused test) |
 
 Endings above 32: Strategy A fails closed and Strategy B builds no Score either (tested).
 
@@ -291,7 +292,7 @@ Evidence: `intent.test.ts` (*natural harmonics without a harmonic fret*: explici
 
 | What | How it is checked | Result |
 |---|---|---|
-| Complete serialized model, **channels included** (32 inputs: the 28 Render inputs and 4 Playback synthetic documents) | `compareScores(…, 'compare')`, with no field normalised | agree on all 32 |
+| Complete serialized model, **channels included** (33 inputs: the 29 Render inputs and 4 Playback synthetic documents) | `compareScores(…, 'compare')`, with no field normalised | agree on all 33 |
 | MIDI alphaTab generates from both Scores (note on/off with tick, track, channel, key, velocity; program and tempo events) | `midiEvents` | equal on all 32 |
 | Brush default | B's alphaTex has a bare `bd`/`bu` for Playback and `bd 0` for Render | as specified |
 | Detection | a wrong channel (model path, MHD track id, and the MIDI), a wrong brush span, a track that should have been excluded | each found |
@@ -310,7 +311,7 @@ Internal `toPlaybackScore` and the `midiLoad` hook module in `src/playback/`. No
 | Area | Evidence | Tests |
 |---|---|---|
 | Channel plan (P2), percussion on 9 (P3), sharing past capacity (P4), exclusion with an `engine-policy` warning, excluded tracks staying in the Render Score with 0/0, determinism | expectations written by hand for 1, 2 + drums, 3, 7, 8, 15 + drums, 16 and 19 tracks; never channel 9 for 1–40 melodic tracks | `playback/playback-score.test.ts` |
-| Separate Score; Render Score and MHD unchanged; id map | for all 28 Render inputs: the serialized Render Score and the input JSON are identical before and after `toPlaybackScore` | `playback/playback-score.test.ts` |
+| Separate Score; Render Score and MHD unchanged; id map | for all 29 Render inputs: the serialized Render Score and the input JSON are identical before and after `toPlaybackScore` | `playback/playback-score.test.ts` |
 | Brush without a span (P1) | Playback 80 / 40 (quarter-note chord of 3 notes / triplet-eighth chord of 2 notes), a given 1/16 span stays 240, Render stays 0 | `playback/playback-score.test.ts` |
 | A10 deferred (A29) | the `\|: 1 2 :\| 3 4 :\|` pattern plays alphaTab's order `0 1 2 1 2 3 4 1 2 1 2 3 4 5`, identical to the Render lookup, with the warning; no warning with an explicit start, for the first repeat end, or for several repeat ends of one ending group; the ambiguous ending-bar case warns without inferring an order | `playback/playback-score.test.ts` |
 | Sustain pedal (P5, whole keyboard track) | ticks worked out by hand: an open pedal released at the end of the last *played* bar with alternate endings and with D.C. al Fine (not the last written bar), every note-on with a note-off and none after the last event; a before-beat grace tick shift (120) applied to pedal ticks; pedal only on the lower staff or only on the upper staff (both staves held), OR of two staves at different times, overlapping intervals across staves and bars, simultaneous conflicting transitions (same result with the staves swapped), two keyboard tracks independent, a guitar track unaffected, invariant 10 rejects a non-keyboard pedal, rules 1–4 with boundaries (a note ending at pedal-down or starting at pedal-up is not held), several intervals, a repeated key (note-off placed before the new note-on at the same tick), each playback pass of a repeat; the canonical grand-staff fixture holds notes of both staves | `playback/pedal.test.ts` |
@@ -393,7 +394,7 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 | Trill (alternating note and trill keys) and tremolo picking (repeated key) | equal to alphaTab; `subIndex` 0… in note-on order; independent per occurrence |
 | Velocity (dynamic, accents) | equal to alphaTab's note-on velocities; `Note.velocity` ignored, its `playback-ignored` diagnostic kept |
 | Brush | onsets equal to the Playback Score MIDI (P1 span), not the Render span 0 |
-| All 28 Render Score inputs (10 synthetic, 4 MHD fixtures, 14 MusicXML) | every note-on equal to alphaTab; percussion compared without the key (A12) |
+| All 29 Render Score inputs (11 synthetic, 4 MHD fixtures, 14 MusicXML) | every note-on equal to alphaTab; percussion compared without the key (A12) |
 | Percussion key (A12) | MHD GM key (42 + half-open stays 42; alphaTab plays 46) |
 | Hands; all tracks (also one left out of the Playback Score); lead-in (−120 ticks, 0 ms); sustain pedal not lengthening; ties across a repeat return and a D.S. al Fine (diagnostic, written-order lengths); an A29 order (events in MHD order, diagnostic); a refused timeline | hand-written expectations |
 

@@ -1,0 +1,51 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "staff.stringed",
+      "mhdIds": ["FG0000000045", "FG0000000044"],
+      "location": {
+        "track": 1,
+        "staff": 0
+      },
+      "detail": "Track \"Piano\" is left out of the Guitar Pro file: alphaTab 1.9.0's GP7 writer gives a staff without strings a guitar tuning and guitar fingering it does not have"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.fingering.left",
+      "mhdIds": ["FG0000000002"],
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      },
+      "detail": "Left-hand finger 0 (open string / no finger) is left out of the Guitar Pro file: alphaTab 1.9.0 writes only the five fingers"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["FG0000000023"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["FG0000000022"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 2932
+}

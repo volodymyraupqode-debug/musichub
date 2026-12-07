@@ -26,7 +26,7 @@ import type {
 /** A feature this oracle cannot express in alphaTex, so the comparison cannot check it. */
 export type OracleGap = {
   /** Which A-vs-B difference this gap explains (see `compare.ts`). */
-  kind: 'slur' | 'percussion-custom' | 'ending' | 'harmonic';
+  kind: 'slur' | 'percussion-custom' | 'ending' | 'harmonic' | 'fingering';
   mhdIds: string[];
   detail: string;
 };
@@ -121,6 +121,12 @@ const SLIDE_OUT_TEX = { shift: 'ss', legato: 'sl', outUp: 'sou', outDown: 'sod' 
 const SLIDE_IN_TEX = { intoFromBelow: 'sib', intoFromAbove: 'sia' } as const;
 /** alphaTex `rf n`: thumb (p) 1 … little finger (c) 5. */
 const RIGHT_FINGER_TEX = { p: 1, i: 2, m: 3, a: 4, c: 5 } as const;
+/**
+ * alphaTex `lf n` counts from the thumb (1 thumb, 2 index, 3 middle, 4 ring, 5 little). MHD counts
+ * the fretting fingers (ADR-0002 A49): 1 index, 2 middle, 3 ring, 4 little, 5 thumb; 0 (open string
+ * / no left-hand finger) has no alphaTex form and is an oracle gap.
+ */
+const LEFT_FINGER_TEX: Readonly<Record<number, number>> = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 1 };
 /** alphaTex `tp n`: number of tremolo marks; an eighth-note tremolo has one mark. */
 const TREMOLO_MARKS_TEX = { 8: 1, 16: 2, 32: 3 } as const;
 /** alphaTex accidental modes (`acc`) for a written alteration. */
@@ -704,7 +710,17 @@ function noteTex(note: Note, barIndex: number, context: StaffContext, gaps: Orac
     if (effects.trill && staff.stringed && note.string !== undefined && note.fret !== undefined) {
       props.push(`tr (${effects.trill.fret} ${effects.trill.speed})`);
     }
-    // Left-hand fingering is not converted until its numbering is decided (A6, K13).
+    const left = effects.fingering?.left;
+    if (left !== undefined) {
+      const tex = LEFT_FINGER_TEX[left];
+      if (tex !== undefined) props.push(`lf ${tex}`);
+      else
+        gaps.push({
+          kind: 'fingering',
+          mhdIds: [note.id],
+          detail: `alphaTex lf has no value for left-hand finger ${left} (open string / no finger)`,
+        });
+    }
     if (effects.fingering?.right) props.push(`rf ${RIGHT_FINGER_TEX[effects.fingering.right]}`);
   }
   for (const name of context.slurs.get(note.id) ?? []) props.push(`slur ${name}`);
