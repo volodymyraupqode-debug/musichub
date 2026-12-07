@@ -16,7 +16,9 @@ async function openFixture(page: Page) {
   });
   await page.goto('/studio/local');
   await page.getByTestId('file-input').setInputFiles(FIXTURE);
-  await expect(page.getByTestId('viewer-status')).toHaveText('ready', { timeout: 30_000 });
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
+    timeout: 30_000,
+  });
   // The mark is drawn with the first system; wait until alphaTab has painted it.
   await expect
     .poll(async () => (await inspectAttribution(page)).outlines, { timeout: 30_000 })

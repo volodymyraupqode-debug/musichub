@@ -23,6 +23,23 @@ Added after the audit; everything below this section is unchanged and remains th
 
 **Unchanged by PR #51:** the UI inventory (§2, except the `globals.css` row as noted above), the reusable patterns and candidates (§3 except the focus-ring note above, §4), the Alert recommendation, its integration target, proposed API, styling responsibilities, tests and contrast figures (§7), the dependency and architecture impact (§8), the dependency boundaries (§1, `.dependency-cruiser.cjs` untouched by PR #51), and the open decisions §10 items 1–4 and 6.
 
+## Post-audit update 2 (2026-12-07): Alert and the `/studio/local` accessibility pass
+
+Added after the audit, like the update above; the original sections stay the snapshot of `aa451a3`. It reconciles the findings with PR #53 (the Alert, merged) and the `/studio/local` accessibility and interaction pass (branch `phase1/studio-local-accessibility`, not merged when this note was written). Not a fresh audit.
+
+| Finding (section) | Status |
+|---|---|
+| Recommended Alert (§7) | Implemented and used for the `/studio/local` error (PR #53); danger keeps `--destructive`, the theme gained `--info`, `--success`, `--warning` |
+| Clock `<output>` without a programmatic label (§2, §5.4) | Resolved: the position is a `role="timer"` labelled "Playback position" (not announced on updates); there is no `<output>` |
+| Status line shows internal state words (§2, §5.4) | Resolved: plain sentences in one polite `role="status"` line; the state stays in `data-state` |
+| Disabled transport has no reason (§5.4) | Resolved: a visible hint describes the labelled "Playback controls" group while no score is ready |
+| File input labelled by wrapping only (§2) | Improved: `<label for>`, a visible description of the accepted formats, the error added to the description while shown |
+| Loader and status line share a test id (§5.4) | Unchanged: the "Starting…" placeholder keeps `data-testid="viewer-status"` (not a live region) |
+| Import diagnostics show severity as a word only (§5.4) | Unchanged |
+| Stale status references (§5.3) | Corrected on the accessibility branch (AGENTS.md, DESIGN_SYSTEM.md §2, ROADMAP.md) |
+| Screen readers, Safari, Firefox not tested (§5.4) | Unchanged: the new checks are DOM and accessibility-tree assertions in Playwright Chromium and WebKit only |
+| Page text in the browser's default font (§5.2) | Unchanged (fonts deferred, U7) |
+
 ## 0. Summary
 
 - The application UI is small: three routes, one client component with interactive controls (`/studio/local`), and three shared Buttons. Most patterns occur once.

@@ -26,10 +26,12 @@ test('imports, renders and plays a local MusicXML file', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/studio/local');
   await expect(page).toHaveTitle('Local file — MusicHub');
-  await expect(page.getByTestId('viewer-status')).toHaveText('idle');
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'idle');
 
   await page.getByTestId('file-input').setInputFiles(FIXTURE);
-  await expect(page.getByTestId('viewer-status')).toHaveText('ready', { timeout: 30_000 });
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
+    timeout: 30_000,
+  });
   await expect(page.getByTestId('viewer-error')).toHaveCount(0);
 
   // Every track: listed from the document and drawn by alphaTab (track names in the SVG).
@@ -40,17 +42,17 @@ test('imports, renders and plays a local MusicXML file', async ({ page }) => {
   await expect(score.locator('svg text', { hasText: /^Cello$/ })).toHaveCount(1);
 
   const clock = page.getByTestId('clock-state');
-  await expect(clock).toHaveText('stopped');
+  await expect(clock).toHaveAttribute('data-state', 'stopped');
 
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(clock).toHaveText(/^(waiting|playing)$/);
+  await expect(clock).toHaveAttribute('data-state', /^(waiting|playing)$/);
   await page.getByRole('button', { name: 'Pause' }).click();
-  await expect(clock).toHaveText('paused');
+  await expect(clock).toHaveAttribute('data-state', 'paused');
 
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(clock).toHaveText(/^(waiting|playing)$/);
+  await expect(clock).toHaveAttribute('data-state', /^(waiting|playing)$/);
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect(clock).toHaveText('stopped');
+  await expect(clock).toHaveAttribute('data-state', 'stopped');
   // Stop resets the position to the start. alphaTab 1.9.0 then still reports the samples of one
   // output buffer as played (observed: about 10.7 ms in Chromium, 512 samples at 48 kHz), and the
   // clock follows its player (MUSIC_ENGINE.md §5.1), so the reading is near 0, not exactly 0.
@@ -69,7 +71,7 @@ test('reports a file that is not a score', async ({ page }) => {
     mimeType: 'text/plain',
     buffer: Buffer.from('not a score'),
   });
-  await expect(page.getByTestId('viewer-status')).toHaveText('failed');
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'failed');
   await expect(page.getByTestId('viewer-error')).toHaveText('The file could not be imported.');
   await expect(page.getByRole('button', { name: 'Play' })).toBeDisabled();
   // alphaTab's own importer logs the failed parse (its ScoreLoader) before importScore reports it;

@@ -3,9 +3,16 @@
 import { createBrowserPlayback, type BrowserPlayback } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import type { PlaybackClockState } from '@musichub/music-model';
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+import {
+  formatPosition,
+  statusMessage,
+  type SettledPlayback,
+  type ViewerStatus,
+} from '@/lib/studio-status';
 
 /**
  * Notation colours for alphaTab, from the design tokens (owner decisions Q1–Q4, T4). The notation
@@ -18,24 +25,45 @@ const NOTATION = {
   staffLine: colors.light['notation.staffLine'],
 };
 
-type Status = 'idle' | 'importing' | 'loading' | 'ready' | 'failed';
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * Opens a local file, imports it (`importScore`) and loads it into a browser PlaybackController
  * (`createBrowserPlayback`), which renders every track. React state holds coarse state only; the
- * clock is read by a timer that writes its state straight into the DOM (ARCHITECTURE.md §4).
+ * clock is read by a 4 Hz timer that writes the position straight into the DOM (ARCHITECTURE.md
+ * §4) and sets React state only when the playback state settles on a new value.
+ *
+ * Accessibility (DESIGN_SYSTEM.md §6 *Studio Local*): the file input has a label and a description;
+ * one polite status line (`role="status"`) carries the discrete changes (opening, ready, playing,
+ * paused, stopped); errors are a danger Alert (`role="alert"`); the playback position is a labelled
+ * `role="timer"`, which is not announced on every update; the transport is a labelled group of
+ * native buttons, with a visible reason while they are disabled. Focus stays where the user put it.
  */
 export function LocalViewer() {
+  const ids = useId();
+  const fileId = `${ids}-file`;
+  const hintId = `${ids}-file-hint`;
+  const errorId = `${ids}-error`;
+  const transportHintId = `${ids}-transport-hint`;
+  const positionLabelId = `${ids}-position-label`;
+
   const container = useRef<HTMLDivElement>(null);
-  const clockState = useRef<HTMLOutputElement>(null);
+  const clockState = useRef<HTMLSpanElement>(null);
   const playback = useRef<BrowserPlayback | null>(null);
   const request = useRef(0);
-  const [status, setStatus] = useState<Status>('idle');
+  /** The last playback state seen by the timer, and whether a score is ready (read by the timer). */
+  const lastPlayback = useRef<PlaybackClockState>('stopped');
+  const readyRef = useRef(false);
+  const [status, setStatus] = useState<ViewerStatus>('idle');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [settled, setSettled] = useState<SettledPlayback | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
+
+  useEffect(() => {
+    readyRef.current = status === 'ready';
+  }, [status]);
 
   useEffect(() => {
     const requests = request; // the counter object, not a rendered node
@@ -43,9 +71,16 @@ export function LocalViewer() {
       const output = clockState.current;
       if (!output) return;
       const reading = playback.current?.controller.clock.now();
-      output.textContent = reading?.state ?? 'stopped';
+      const state = reading?.state ?? 'stopped';
+      output.textContent = formatPosition(reading?.ms ?? 0);
+      output.dataset.state = state;
       output.dataset.tick = String(reading?.tick ?? 0);
       output.dataset.ms = String(reading?.ms ?? 0);
+      // React state only on a settled change (not per tick); `waiting` is transient.
+      if (state !== lastPlayback.current && state !== 'waiting') {
+        lastPlayback.current = state;
+        if (readyRef.current) setSettled(state);
+      }
     }, 250);
     return () => {
       window.clearInterval(timer);
@@ -61,6 +96,8 @@ export function LocalViewer() {
     if (!file) return;
     const id = ++request.current;
     setStatus('importing');
+    setFileName(file.name);
+    setSettled(null);
     setError(null);
     setMessages([]);
     setTracks([]);
@@ -96,6 +133,7 @@ export function LocalViewer() {
     if (id !== request.current) return; // a later file, or unmounted
     if (result.ok) {
       setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
+      lastPlayback.current = instance.controller.clock.now().state;
       setStatus('ready');
     } else {
       setStatus('failed');
@@ -107,44 +145,82 @@ export function LocalViewer() {
   const ready = status === 'ready';
 
   return (
-    <section>
-      <p>
-        <label>
-          Score file <input type="file" data-testid="file-input" onChange={(e) => void open(e)} />
+    <section className="studio-local">
+      <div className="studio-field">
+        <label htmlFor={fileId} className="studio-label">
+          Score file
         </label>
-      </p>
-      <p data-testid="viewer-status" role="status">
-        {status}
+        <p id={hintId} className="studio-hint">
+          Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. The file is opened
+          in this browser and is not uploaded.
+        </p>
+        <input
+          id={fileId}
+          type="file"
+          data-testid="file-input"
+          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+          onChange={(e) => void open(e)}
+        />
+      </div>
+      <p data-testid="viewer-status" data-state={status} role="status" className="studio-status">
+        {statusMessage({ status, fileName, trackCount: tracks.length, playback: settled })}
       </p>
       {error ? (
-        <Alert variant="danger" data-testid="viewer-error">
+        <Alert id={errorId} variant="danger" data-testid="viewer-error">
           {error}
         </Alert>
       ) : null}
-      <p>
-        {/* The shared Button (@musichub/ui; first consumer): Play is the primary action, Pause and
-            Stop are secondary; the small size keeps the controls on the clock's line. */}
-        <Button size="sm" disabled={!ready} onClick={() => controller()?.play()}>
-          Play
-        </Button>{' '}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!ready}
-          onClick={() => controller()?.pause()}
+      <div className="studio-transport">
+        {/* The shared Button (@musichub/ui): Play is the primary action, Pause and Stop are
+            secondary. Native buttons in a labelled group: Tab reaches each enabled one, Enter and
+            Space activate it; disabled buttons are skipped and the hint says why. */}
+        <div
+          role="group"
+          aria-label="Playback controls"
+          aria-describedby={ready ? undefined : transportHintId}
+          className="studio-transport-controls"
         >
-          Pause
-        </Button>{' '}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!ready}
-          onClick={() => controller()?.stop()}
-        >
-          Stop
-        </Button>{' '}
-        Clock: <output ref={clockState} data-testid="clock-state" />
-      </p>
+          <Button size="sm" disabled={!ready} onClick={() => controller()?.play()}>
+            Play
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!ready}
+            onClick={() => controller()?.pause()}
+          >
+            Pause
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!ready}
+            onClick={() => controller()?.stop()}
+          >
+            Stop
+          </Button>
+        </div>
+        <p className="studio-position">
+          <span id={positionLabelId}>Playback position</span>{' '}
+          {/* role="timer": a live region that is off by default, so the 4 Hz updates are not
+              announced; the state changes are announced once by the status line above. */}
+          <span
+            ref={clockState}
+            role="timer"
+            aria-labelledby={positionLabelId}
+            data-testid="clock-state"
+            data-state="stopped"
+            className="studio-position-value"
+          >
+            0:00
+          </span>
+        </p>
+      </div>
+      {ready ? null : (
+        <p id={transportHintId} className="studio-hint" data-testid="transport-hint">
+          Playback controls are available when a score is ready.
+        </p>
+      )}
       {tracks.length > 0 ? (
         <ol data-testid="tracks" aria-label="Tracks">
           {tracks.map((name, index) => (

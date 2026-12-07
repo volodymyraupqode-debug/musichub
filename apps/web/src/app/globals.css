@@ -39,6 +39,64 @@ body {
 }
 
 /*
+ * `/studio/local` layout (DESIGN_SYSTEM.md §6 *Studio Local*): app-specific classes that place the
+ * file field, the status line, the transport and the hints; spacing from the 4 px scale
+ * (DESIGN_SYSTEM.md §3), colours from the tokens. The controls themselves are the shared Button
+ * and Alert. Everything wraps at narrow widths; nothing clips the focus ring (2 px + 2 px offset).
+ */
+.studio-local {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.studio-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.studio-field input[type='file'] {
+  max-width: 100%;
+}
+
+.studio-label {
+  font-weight: 600;
+}
+
+.studio-hint {
+  margin: 0;
+  color: var(--mh-color-text-muted);
+}
+
+.studio-status {
+  margin: 0;
+}
+
+.studio-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.studio-transport-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-position {
+  margin: 0;
+}
+
+.studio-position-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
  * Score viewer (alphaTab). The notation paper stays light in both themes (T4): the viewer marks
  * its score container `data-theme="light"`, so every token inside it (paper, ink, accent for the
  * cursor and selection) takes its light value whatever the app theme is. alphaTab draws the

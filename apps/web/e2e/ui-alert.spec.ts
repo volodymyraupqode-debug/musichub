@@ -49,7 +49,7 @@ async function openInvalidFile(page: Page) {
     mimeType: 'text/plain',
     buffer: Buffer.from('not a score'),
   });
-  await expect(page.getByTestId('viewer-status')).toHaveText('failed');
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'failed');
   return () =>
     errors.filter((error) => !error.includes('[AlphaTab][ScoreLoader] Score import failed'));
 }
