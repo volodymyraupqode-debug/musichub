@@ -141,7 +141,7 @@ Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c
 
 ## GP7 compatibility matrix (MHD → GP7 → MHD; MUSIC_ENGINE.md §4.4)
 
-What a GP7 file written by `exportGp7` keeps when `importScore` reads it again. **Evidence is internal**: alphaTab 1.9.0 writes and reads the file; no independent reader and no Guitar Pro has opened it (the manual checklist is in `fixtures/export/gp7/README.md`). "Round trip" means `src/export/gp7-round-trip.test.ts` compared the re-imported document with the source and found no difference other than the listed loss. GP7 *import* of files written by Guitar Pro itself is not evaluated (no legally usable GP fixtures; Phase 7, ADR-0002 A17).
+What a GP7 file written by `exportGp7` keeps when `importScore` reads it again. **Evidence is internal**: alphaTab 1.9.0 writes and reads the file. One independent reader, MuseScore 4.7.8, opened every fixture; what it keeps, what it reads differently and the two export defects it exposed are in `fixtures/export/gp7/README.md`. No Guitar Pro has opened them (the manual checklist is in the same README). "Round trip" means `src/export/gp7-round-trip.test.ts` compared the re-imported document with the source and found no difference other than the listed loss. GP7 *import* of files written by Guitar Pro itself is not evaluated (no legally usable GP fixtures; Phase 7, ADR-0002 A17).
 
 | Feature | Export | Round trip | Loss and diagnostic | Evidence |
 |---|---|---|---|---|

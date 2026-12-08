@@ -38,7 +38,49 @@ Review the diff before committing. A change of a `.gp` file without a deliberate
 
 - **Automated, structural** (`src/export/gp7.test.ts`): the files are ZIP containers with `VERSION` `7.0` and a `Content/score.gpif` of `GPVersion` 8.1.3 written by alphaTab 1.9.0; tracks, tunings, programs, channels, endings and ottavas read from the GPIF; no fabricated tuning; no slurs or legato; the left- and right-hand finger letters of `synthetic-fingering.gp`.
 - **Internal round trip**: alphaTab 1.9.0 re-imports the files. alphaTab writes and reads them, so this is **not** independent evidence that Guitar Pro or any other application opens them (OQ2).
-- **Not verified:** opening any of these files in Guitar Pro 7 or 8, or in any other application. The Phase 1 exit criterion "GP7 and MIDI exports open in third-party apps" is **not met** until the owner has done the checks below.
+- **Independent reader: MuseScore 4.7.8** (2026-12-09, below): every file opens and most of the music reads as written. MuseScore is not Guitar Pro; its results say nothing about how Guitar Pro reads the files.
+- **Not verified:** opening any of these files in Guitar Pro 7 or 8. The Phase 1 exit criterion "GP7 and MIDI exports open in third-party apps" is **not met** until the owner has done the checks below.
+
+## Independent reader check: MuseScore 4.7.8 (2026-12-09)
+
+**Environment.** MuseScore 4.7.8 (revision `f40e076`), installed with Homebrew (`brew install --cask musescore`, the official musescore.org build), on macOS 26.7.3, x86-64. Nothing of MuseScore is in the repository. The files are the committed fixtures at commit `a6beb03`.
+
+**Procedure** (reproducible; work on copies outside the repository):
+
+```bash
+M="/Applications/MuseScore 4.app/Contents/MacOS/mscore"
+mkdir -p /tmp/gp7-check && cd /tmp/gp7-check
+for f in <repo>/packages/music-engine/fixtures/export/gp7/*.gp; do
+  "$M" -o "$(basename "$f" .gp).mscx" "$f"   # MuseScore's uncompressed score format
+done
+```
+
+Each `.mscx` was compared with the source document of its fixture (the inventory above) and with the fixture's `Content/score.gpif` (unzip the `.gp`): parts, string data, transposition, every note's sounding pitch, string and fret, fingering, articulations, spanners, repeats, voltas, markers, jumps, tempos, signatures, lyrics and texts.
+
+**Opened.** All 13 files: exit code 0, nothing in MuseScore's log, every track, staff and bar present (`many-guitars-16.gp`: 17 parts; `guitar-endings-31.gp`: one volta 1–30 and one volta 31).
+
+**Kept** (as the source document has it): sounding pitch, string and fret of every note (drop D with capo 2 and the 5-string bass included); track transposition on every staff of a two-staff track (`staff-transposition.gp`, `band.gp`); capo; MIDI program, volume and pan; short name; title, subtitle, composer and lyricist; key (minor mode included), time and tempo changes and the tempo label; repeats, endings 1–31, segno, Fine, D.S. al Fine; the section letter and text; fermata; ottava on pitched staves; voices 1–3, dots and double dots, triplets and 5:4 tuplets, ties; before-beat and on-beat graces; slides (all MHD kinds), bend, whammy bar, vibrato (note and beat), all six harmonic types, trill, palm mute, let ring, dead notes, staccato, accent, heavy accent (marcato), tremolo picking (with its speed), pick stroke, tap, slap, pop, fade-in, crescendo and decrescendo, dynamics, text, lyrics; left-hand fingering 1–4 and the thumb (MHD 5 as GPIF `P`, shown `t`); right-hand fingering; the drum keys 36, 37, 38, 40, 42, 44, 46, 49, 51, 53, 57, 59.
+
+**Interpreted differently** (the file holds MusicHub's value; how Guitar Pro shows it decides):
+- String data of a transposing guitar or bass: MuseScore stores the strings at written pitch (an octave above the file's concert tuning); notes, strings and frets come out right, so the tuning itself is kept.
+- Instrument identity: Guitar Pro's types in the file (`steelGuitar`, `electricBass`, `drumKit`) map to MuseScore instruments of its choosing (e.g. a vocal bass, a cavaquinho for a two-staff guitar); the sound program is kept.
+- Brush direction: an MHD brush up is drawn as a downward arpeggio; the direction convention of Guitar Pro's `Brush` is not checked.
+- Dynamics: the file carries a dynamic on every beat (alphaTab writes the effective dynamic, A23); MuseScore draws an *f* at the start of each staff and voice where the source had only the implicit default.
+
+**Not shown by MuseScore, although the file holds it** (MuseScore reading limits, not MusicHub defects; each checked in `score.gpif`):
+- Ghost note (`<AntiAccent>normal</AntiAccent>` is in the file). alphaTab's reader accepts any letter case; whether Guitar Pro writes `Normal` (and MuseScore expects it) is not known.
+- Tenuto (`<Accent>` flag 16, as alphaTab's GPIF reader reads it).
+- Drum techniques: the choke, rim-shot and ride-edge articulations are in the kit (`Crash high (choke)` 97, `Snare (rim shot)` 91, `Ride (edge)` 93) and on the notes; MuseScore keeps only each piece's sounding key.
+- Pickup bar (`<Anacrusis/>` in the master bar): MuseScore pads the bar with rests.
+- Instrument bank (`<LSB>8</LSB>`).
+- Album, copyright, transcriber and notes (`Album`, `Copyright`, `Tabber`, `Notices`): MuseScore appends the artist and album to the subtitle and drops the rest.
+- Staff views (standard, tab, slash, numbered; Guitar Pro keeps them in `Content/PartConfiguration`): MuseScore shows standard notation only. (alphaTab writes and reads them: all four combinations round-trip.)
+
+**Confirmed MusicHub export defects** (`synthetic-percussion.gp`):
+1. *Ottava on a percussion staff.* MHD keeps it as a display-only line that cannot be shown there (`ottava-not-displayed`, render-limited); the export still writes it on the drum beats, and MuseScore reads it as a pitch change: GM 36 and 38 under the 8va become 24 and 26. Proposed fix: leave the ottava of a percussion staff out of the GP7 file and report it (`unsupported`/warning).
+2. *Custom drum-kit pieces.* A GM key without an alphaTab articulation is written as a kit element of type `GM <key>` with the key as its input number (`GM 27`, `GM 91`; the type is not a Guitar Pro element type). For 91 that is also the input number of the built-in `Snare (rim shot)` in the same kit, so two pieces claim 91, and MuseScore plays the note as GM 40; `GM 27` reads correctly (as 27). alphaTab is unaffected (it refers to pieces by index). Proposed fix: needs a decision (e.g. give a custom piece an input number no built-in piece uses, or leave such notes out with a warning).
+
+Not a defect: left-hand finger 0, tenuto with an accent, the half-open hi-hat on GM 42, rim shot on GM 40 and the mute of a muted and soloed track are left out as the export reports (MUSIC_ENGINE.md §4.4).
 
 ## Manual check (owner, Guitar Pro 7 or 8)
 
