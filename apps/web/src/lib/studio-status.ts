@@ -1,6 +1,7 @@
 // User-facing text of `/studio/local` (DESIGN_SYSTEM.md §6 *Studio Local*): the status line and the
 // playback position. The viewer keeps its internal states (`data-state`) for code and tests; people
 // read these sentences. Plain English for now: no i18n framework yet (DESIGN_SYSTEM.md §8).
+import type { PlaybackAudioState } from '@musichub/music-engine';
 import type { PlaybackClockState } from '@musichub/music-model';
 
 /** The viewer's own states: no file, reading the file, loading it for playback, ready, failed. */
@@ -16,6 +17,11 @@ export type StatusInput = {
   trackCount: number;
   /** The last settled playback state after the score became ready; null until the first change. */
   playback: SettledPlayback | null;
+  /**
+   * Whether the latest Play produces sound (the engine's audio state). `stalled` and `failed` are
+   * said instead of the transport state, so the line never says "Playing" while nothing sounds.
+   */
+  audio?: PlaybackAudioState;
 };
 
 const tracks = (count: number) => `${count} ${count === 1 ? 'track' : 'tracks'}`;
@@ -25,7 +31,13 @@ const tracks = (count: number) => `${count} ${count === 1 ? 'track' : 'tracks'}`
  * opening once instead of twice in quick succession. A failure says only that nothing is ready to
  * play: the error itself is in the danger Alert, which is announced on its own.
  */
-export function statusMessage({ status, fileName, trackCount, playback }: StatusInput): string {
+export function statusMessage({
+  status,
+  fileName,
+  trackCount,
+  playback,
+  audio,
+}: StatusInput): string {
   const file = fileName ?? 'the file';
   switch (status) {
     case 'idle':
@@ -36,6 +48,8 @@ export function statusMessage({ status, fileName, trackCount, playback }: Status
     case 'failed':
       return 'No score is ready to play.';
     case 'ready':
+      if (audio === 'stalled') return `No sound from ${file}.`;
+      if (audio === 'failed') return `${file} could not start playing.`;
       switch (playback) {
         case 'playing':
           return `Playing ${file}.`;

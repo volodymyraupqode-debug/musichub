@@ -1,7 +1,12 @@
 // Public contract of the PlaybackController and its renderer boundary (MUSIC_ENGINE.md §5;
 // ADR-0002 A30–A32). No alphaTab type appears here: the Render Score crosses the renderer
 // boundary as an opaque handle, and everything else is MHD, `PlaybackClock` or plain data.
-import type { MhdDocument, PlaybackClock, ValidationIssue } from '@musichub/music-model';
+import type {
+  MhdDocument,
+  PlaybackClock,
+  Unsubscribe,
+  ValidationIssue,
+} from '@musichub/music-model';
 import type { Diagnostic } from '../diagnostics/diagnostic.js';
 
 declare const renderScoreHandle: unique symbol;
@@ -37,6 +42,11 @@ export type PlaybackLoadFailure =
   | 'render-failed'
   /** The Playback MIDI could not be built; the hook emptied the MIDI (fail closed). */
   | 'playback-failed'
+  /**
+   * The player could not be prepared: alphaTab reported that its SoundFont or the MIDI could not
+   * be loaded (the diagnostic `player-failed` says which). A new `load` tries again.
+   */
+  | 'player-failed'
   /** A later `load` replaced this one before it finished. */
   | 'superseded'
   /** The controller was disposed. */
@@ -51,6 +61,31 @@ export type PlaybackLoadResult =
       diagnostics: Diagnostic[];
       issues: ValidationIssue[];
     };
+
+/**
+ * Whether the latest Play produces audio (MUSIC_ENGINE.md §5 *Audio start*). The transport state
+ * stays the clock's; this says whether audio is actually rendered for it. Evidence is alphaTab's
+ * audio positions, which arrive only while samples are played: a suspended or blocked
+ * AudioContext and a browser without a usable audio output look the same and are not told apart.
+ *
+ * - `idle`: no Play since the last load, Pause or Stop, or the score ended.
+ * - `starting`: Play was accepted and no audio has been rendered yet (initialising, or audio not
+ *   yet available, e.g. a suspended AudioContext).
+ * - `running`: audio positions arrive; playback genuinely progresses.
+ * - `stalled`: the transport plays but no audio was rendered within the start deadline
+ *   (`audio-not-started`), or audio stopped being rendered (`audio-interrupted`). It returns to
+ *   `running` by itself when audio arrives.
+ * - `failed`: the player refused to start (`player-failed`).
+ */
+export type PlaybackAudioState = 'idle' | 'starting' | 'running' | 'stalled' | 'failed';
+
+export type PlaybackAudioStatus = {
+  readonly state: PlaybackAudioState;
+  /** Counts accepted Play requests; a status belongs to one attempt. 0 before the first. */
+  readonly attempt: number;
+  /** Why the state is `stalled` or `failed`; null otherwise. */
+  readonly diagnostic: Diagnostic | null;
+};
 
 /** A session override of one track's mix; an absent field keeps its current value. */
 export type TrackMixChange = { mute?: boolean; solo?: boolean; volume?: number };
@@ -90,7 +125,15 @@ export interface PlaybackController {
   /** The session playback speed, 0.25–2. */
   readonly speed: number;
   load(document: MhdDocument): Promise<PlaybackLoadResult>;
-  /** Starts or resumes; false when not ready (loading, failed, empty) or the player refused. */
+  /** Whether the latest Play produces audio; read it, or listen with `onAudioChange`. */
+  readonly audio: PlaybackAudioStatus;
+  /** Called with every change of `audio` (discrete changes, never per frame). */
+  onAudioChange(listener: (status: PlaybackAudioStatus) => void): Unsubscribe;
+  /**
+   * Starts or resumes; false when not ready (loading, failed, empty) or the player refused. While
+   * audio is starting or running a further Play does nothing and returns true (no second
+   * attempt); while `stalled` it asks the player to start the audio again (a new attempt).
+   */
   play(): boolean;
   /** alphaTab moves the position back to the start of the current beat on pause. */
   pause(): void;

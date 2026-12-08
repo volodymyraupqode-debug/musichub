@@ -20,7 +20,13 @@ import {
   repeatAfterRepeatDocument,
 } from '../test-support/playback-synthetic.js';
 import type { PlayerPosition, PlayerStateChange } from './clock-driver.js';
-import { createPlaybackController, type ControllerTarget } from './controller.js';
+import {
+  AUDIO_CHECK_INTERVAL_MS,
+  AUDIO_STALL_MS,
+  AUDIO_START_TIMEOUT_MS,
+  createPlaybackController,
+  type ControllerTarget,
+} from './controller.js';
 import type { RenderRequest, ScoreRenderer } from './controller-types.js';
 import * as entry from '../index.js';
 import { allTracksRenderer, renderScoreOf, type RenderTarget } from './renderer.js';
@@ -52,6 +58,8 @@ function fakeApi() {
       resetChannelStates: () => {
         calls.push('reset');
       },
+      soundFontLoadFailed: new EmitterOfT<Error>(),
+      midiLoadFailed: new EmitterOfT<Error>(),
     },
     midiLoad: new EmitterOfT<alphaTab.midi.MidiFile>(),
     playerReady: new Emitter(),
@@ -112,6 +120,28 @@ function fakeApi() {
 function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRenderer) {
   let time = 0;
   const fake = fakeApi();
+  // Deterministic timers on the same page time as the clock: `advance` runs the due ones in order.
+  const timers: { at: number; run: () => void; live: boolean }[] = [];
+  const schedule = (run: () => void, ms: number) => {
+    const timer = { at: time + ms, run, live: true };
+    timers.push(timer);
+    return () => {
+      timer.live = false;
+    };
+  };
+  const advance = (t: number) => {
+    for (;;) {
+      const due = timers
+        .filter((timer) => timer.live && timer.at <= t)
+        .sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      due.live = false;
+      time = due.at;
+      due.run();
+    }
+    time = t;
+  };
+  const liveTimers = () => timers.filter((timer) => timer.live).length;
   const requests: RenderRequest[] = [];
   const base = renderer ? renderer(fake.api) : allTracksRenderer(fake.api);
   const controller = createPlaybackController({
@@ -123,6 +153,7 @@ function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRende
       },
     },
     time: () => time,
+    schedule,
   });
   const position = (t: number, e: Partial<PlayerPosition>) => {
     time = t;
@@ -145,7 +176,7 @@ function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRende
     time = t;
     return controller.clock.now();
   };
-  return { ...fake, controller, requests, position, playing, at };
+  return { ...fake, controller, requests, position, playing, at, advance, liveTimers };
 }
 
 /** Channel state after the log: mute and solo since the last reset, the last volume per channel. */
@@ -561,9 +592,11 @@ describe('PlaybackController: lifecycle', () => {
     for (let i = 0; i < 5; i++) await loaded(s, melodicTracksDocument(1 + (i % 2)));
     expect(s.api.midiLoad.size).toBe(2); // hook + controller
     expect(s.api.midiLoaded.size).toBe(2); // controller + one clock driver
-    expect(s.api.playerPositionChanged.size).toBe(1);
-    expect(s.api.playerStateChanged.size).toBe(1);
+    expect(s.api.playerPositionChanged.size).toBe(2); // one clock driver + its audio check
+    expect(s.api.playerStateChanged.size).toBe(2); // controller (audio start) + one clock driver
     expect(s.api.playerReady.size).toBe(2); // hook + controller
+    expect(s.api.player.soundFontLoadFailed.size).toBe(1);
+    expect(s.api.player.midiLoadFailed.size).toBe(1);
     s.controller.dispose();
     s.controller.dispose();
     expect(
@@ -573,8 +606,10 @@ describe('PlaybackController: lifecycle', () => {
         s.api.playerPositionChanged,
         s.api.playerStateChanged,
         s.api.playerReady,
+        s.api.player.soundFontLoadFailed,
+        s.api.player.midiLoadFailed,
       ].map((e) => e.size),
-    ).toEqual([0, 0, 0, 0, 0]);
+    ).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(s.controller.status).toBe('disposed');
   });
 
@@ -637,5 +672,260 @@ describe('PlaybackController: boundaries', () => {
       'exportGp7',
       'importScore',
     ]);
+  });
+});
+
+describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', () => {
+  const audioOf = (s: ReturnType<typeof setup>) => {
+    const { state, attempt, diagnostic } = s.controller.audio;
+    return { state, attempt, code: diagnostic?.code ?? null };
+  };
+  /** Play at `t`; alphaTab's Playing state follows; returns the attempt number. */
+  const play = (s: ReturnType<typeof setup>, t: number) => {
+    s.advance(t);
+    expect(s.controller.play()).toBe(true);
+    s.playing(t);
+    return s.controller.audio.attempt;
+  };
+  /** One audio position at `t` (`ms` into the score). */
+  const audioAt = (s: ReturnType<typeof setup>, t: number, ms: number) => {
+    s.advance(t);
+    s.position(t, { currentTime: ms, currentTick: Math.floor(ms * 1.92) });
+  };
+  const stateEvent = (s: ReturnType<typeof setup>, t: number, state: 0 | 1, stopped = false) => {
+    s.advance(t);
+    s.api.playerStateChanged.trigger({ state, stopped });
+  };
+
+  it('idle until Play; starting until the first audio position; then running', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 0, code: null });
+    play(s, 100);
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 1, code: null });
+    expect(s.at(400).state).toBe('waiting'); // the transport plays; no audio yet
+    audioAt(s, 500, 0);
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 1, code: null });
+    expect(s.at(500).state).toBe('playing');
+  });
+
+  it('no audio within the start deadline: stalled, audio-not-started (not "no device")', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    s.advance(AUDIO_START_TIMEOUT_MS - 1);
+    expect(audioOf(s).state).toBe('starting');
+    s.advance(AUDIO_START_TIMEOUT_MS);
+    expect(audioOf(s)).toEqual({ state: 'stalled', attempt: 1, code: 'audio-not-started' });
+    const diagnostic = s.controller.audio.diagnostic;
+    expect(diagnostic).toMatchObject({ severity: 'error', aspect: 'playback', mhdIds: [] });
+    expect(diagnostic?.detail).toContain('cannot be told apart');
+    expect(s.at(AUDIO_START_TIMEOUT_MS + 1000).state).toBe('waiting'); // never reported as playing
+  });
+
+  it('a suspended AudioContext that resumes later: stalled, then running by itself (no retry)', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    s.advance(AUDIO_START_TIMEOUT_MS);
+    expect(audioOf(s).code).toBe('audio-not-started');
+    s.calls.length = 0;
+    audioAt(s, 7000, 0); // e.g. the user clicked the page and alphaTab's resume handler ran
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 1, code: null });
+    expect(s.calls).not.toContain('play');
+  });
+
+  it('audio stops during playback (an interrupted or closed AudioContext): stalled, audio-interrupted; it recovers', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    audioAt(s, 300, 0);
+    audioAt(s, 800, 500);
+    s.advance(800 + AUDIO_STALL_MS - AUDIO_CHECK_INTERVAL_MS);
+    expect(audioOf(s).state).toBe('running');
+    s.advance(800 + AUDIO_STALL_MS + AUDIO_CHECK_INTERVAL_MS);
+    expect(audioOf(s)).toEqual({ state: 'stalled', attempt: 1, code: 'audio-interrupted' });
+    audioAt(s, 4000, 600);
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 1, code: null });
+  });
+
+  it('positions that keep coming keep it running; no timer is left after Stop', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    for (let t = 200; t <= 10_000; t += 200) audioAt(s, t, t - 200);
+    expect(audioOf(s).state).toBe('running');
+    s.controller.stop();
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+    expect(s.liveTimers()).toBe(0);
+  });
+
+  it('the player refuses to start: failed, player-failed; a later accepted Play recovers', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.state.playResult = false;
+    expect(s.controller.play()).toBe(false);
+    expect(audioOf(s)).toEqual({ state: 'failed', attempt: 1, code: 'player-failed' });
+    expect(s.liveTimers()).toBe(0);
+    s.state.playResult = true;
+    play(s, 100);
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 2, code: null });
+    audioAt(s, 300, 0);
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 2, code: null });
+  });
+
+  it('Play while starting or running asks the player once; Play while stalled starts a new attempt', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.calls.length = 0;
+    play(s, 0);
+    expect(s.controller.play()).toBe(true);
+    expect(s.controller.play()).toBe(true);
+    expect(s.calls.filter((call) => call === 'play')).toHaveLength(1);
+    expect(audioOf(s).attempt).toBe(1);
+    s.advance(AUDIO_START_TIMEOUT_MS);
+    expect(audioOf(s).state).toBe('stalled');
+    expect(s.controller.play()).toBe(true); // the user's retry: alphaTab resumes its context again
+    expect(s.calls.filter((call) => call === 'play')).toHaveLength(2);
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 2, code: null });
+    // The first attempt's deadline is gone: the second one has its own.
+    s.advance(AUDIO_START_TIMEOUT_MS + AUDIO_START_TIMEOUT_MS - 1);
+    expect(audioOf(s).state).toBe('starting');
+    s.advance(AUDIO_START_TIMEOUT_MS * 2);
+    expect(audioOf(s)).toEqual({ state: 'stalled', attempt: 2, code: 'audio-not-started' });
+  });
+
+  it.each([
+    ['Pause', (s: ReturnType<typeof setup>) => s.controller.pause()],
+    ['Stop', (s: ReturnType<typeof setup>) => s.controller.stop()],
+  ])(
+    '%s while starting: idle; the late Playing state, positions and the deadline change nothing',
+    async (_name, act) => {
+      const s = setup();
+      await loaded(s, melodicTracksDocument(1));
+      s.advance(0);
+      s.controller.play();
+      act(s);
+      expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+      stateEvent(s, 50, 1); // alphaTab's Playing of the cancelled Play arrives late
+      audioAt(s, 100, 0);
+      s.advance(AUDIO_START_TIMEOUT_MS * 2);
+      expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+      expect(s.liveTimers()).toBe(0);
+    },
+  );
+
+  it('a Pause state still on its way from before Play does not end the new attempt', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    audioAt(s, 200, 0);
+    s.controller.pause();
+    s.advance(300);
+    s.controller.play(); // a quick resume: alphaTab's Paused state is still on its way
+    stateEvent(s, 310, 0); // the late Paused
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 2, code: null });
+    stateEvent(s, 320, 1);
+    audioAt(s, 400, 100);
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 2, code: null });
+  });
+
+  it('the end of the score (alphaTab stops the player) ends the attempt', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    audioAt(s, 200, 0);
+    stateEvent(s, 2200, 0, true);
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+    s.advance(2200 + AUDIO_STALL_MS * 2);
+    expect(audioOf(s).state).toBe('idle');
+  });
+
+  it('a new document while starting: idle; the old deadline and old positions change nothing', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    play(s, 0);
+    const next = s.controller.load(melodicTracksDocument(2)); // midiLoad: alphaTab stops the player
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+    audioAt(s, 100, 0); // a position of the old MIDI, before the new midiLoaded
+    s.advance(AUDIO_START_TIMEOUT_MS * 2);
+    expect(audioOf(s).state).toBe('idle');
+    s.deliver();
+    await expect(next).resolves.toMatchObject({ ok: true });
+    expect(audioOf(s).state).toBe('idle');
+  });
+
+  it('dispose while starting: idle once, then no listener call and no timer', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    const seen: string[] = [];
+    s.controller.onAudioChange((status) => seen.push(`${status.state} ${status.attempt}`));
+    play(s, 0);
+    s.controller.dispose();
+    audioAt(s, 100, 0);
+    stateEvent(s, 150, 1);
+    s.advance(AUDIO_START_TIMEOUT_MS * 2);
+    expect(seen).toEqual(['starting 1', 'idle 1']);
+    expect(s.controller.audio.state).toBe('idle');
+    expect(s.liveTimers()).toBe(0);
+  });
+
+  it('listeners get every change once and can unsubscribe', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    const seen: string[] = [];
+    const off = s.controller.onAudioChange((status) =>
+      seen.push(`${status.state}${status.diagnostic ? ` ${status.diagnostic.code}` : ''}`),
+    );
+    play(s, 0);
+    s.advance(AUDIO_START_TIMEOUT_MS);
+    audioAt(s, 6000, 0);
+    audioAt(s, 6100, 100); // no change: no call
+    s.controller.pause();
+    off();
+    play(s, 7000);
+    expect(seen).toEqual(['starting', 'stalled audio-not-started', 'running', 'idle']);
+  });
+});
+
+describe('PlaybackController: the player cannot be prepared', () => {
+  it('a SoundFont that fails to load fails the pending load and every later one (player-failed)', async () => {
+    const s = setup();
+    s.state.ready = false; // the SoundFont never arrives
+    const first = s.controller.load(melodicTracksDocument(1));
+    s.deliver();
+    s.api.player.soundFontLoadFailed.trigger(new Error('404 from the server'));
+    const result = await first;
+    expect(result).toMatchObject({ ok: false, reason: 'player-failed' });
+    expect(result.ok ? [] : result.diagnostics.map((d) => [d.code, d.feature])).toEqual([
+      ['player-failed', 'player.soundFont'],
+    ]);
+    expect(JSON.stringify(result)).not.toContain('404'); // no raw error text
+    expect(s.controller.status).toBe('failed');
+    await expect(s.controller.load(melodicTracksDocument(1))).resolves.toMatchObject({
+      ok: false,
+      reason: 'player-failed',
+    });
+  });
+
+  it('MIDI that fails to load fails that load only; the next load works', async () => {
+    const s = setup();
+    const first = s.controller.load(melodicTracksDocument(1));
+    s.api.player.midiLoadFailed.trigger(new Error('broken'));
+    await expect(first).resolves.toMatchObject({
+      ok: false,
+      reason: 'player-failed',
+      diagnostics: [expect.objectContaining({ code: 'player-failed', feature: 'player.midi' })],
+    });
+    await loaded(s, melodicTracksDocument(1));
+    expect(s.controller.status).toBe('ready');
+  });
+
+  it('a MIDI failure after midiLoaded (both answers for one load) does not break later loads', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.api.player.midiLoadFailed.trigger(new Error('late'));
+    await loaded(s, melodicTracksDocument(2));
+    expect(s.controller.status).toBe('ready');
   });
 });

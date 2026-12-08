@@ -16,6 +16,8 @@ export { exportGp7, type Gp7ExportResult } from './export/gp7.js';
 // The PlaybackController contract (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). Types only: the
 // controller and its alphaTab renderer are created inside this package by the web integration.
 export type {
+  PlaybackAudioState,
+  PlaybackAudioStatus,
   PlaybackController,
   PlaybackLoadFailure,
   PlaybackLoadResult,
