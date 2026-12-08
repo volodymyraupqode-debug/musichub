@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { cursorX, expectPlaybackAdvances } from './support/playback-progress';
 import { waitForScoreSettled } from './support/score-settled';
 
 // `/studio/local` (owner decision O5) against a production build: import a MusicXML fixture,
@@ -11,6 +12,8 @@ const FIXTURE = path.resolve(
   import.meta.dirname,
   '../../../packages/music-engine/fixtures/import/musicxml/mx09-multiple-parts.musicxml',
 );
+
+const LONG_FIXTURE = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');
 
 /** Well below one beat (500 ms at the fixture's 120 bpm). */
 const STOP_TOLERANCE_MS = 50;
@@ -63,6 +66,42 @@ test('imports, renders and plays a local MusicXML file', async ({ page }) => {
     .poll(async () => Number(await clock.getAttribute('data-ms')))
     .toBeLessThan(STOP_TOLERANCE_MS);
 
+  expect(errors).toEqual([]);
+});
+
+test('Play really plays: the audio clock runs and the cursor moves; Pause holds, Play resumes, Stop resets', async ({
+  page,
+}) => {
+  // A 24 s score (12 bars at 120 bpm), so playback cannot end before the checks (mx09 lasts 2 s).
+  // Regression for the first Firefox CI run: Play was accepted but no audio ever ran (no sound
+  // server on Linux), the clock stayed `waiting` and a `waiting|playing` check could not see it.
+  const errors = collectErrors(page);
+  await page.goto('/studio/local');
+  await page.getByTestId('file-input').setInputFiles(LONG_FIXTURE);
+  await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready', {
+    timeout: 30_000,
+  });
+  const clock = page.getByTestId('clock-state');
+  await waitForScoreSettled(page);
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expectPlaybackAdvances(page, await cursorX(page));
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(clock).toHaveAttribute('data-state', 'paused');
+  const pausedAt = Number(await clock.getAttribute('data-ms'));
+  const pausedX = await cursorX(page);
+  await expect.poll(async () => Number(await clock.getAttribute('data-ms'))).toBe(pausedAt);
+
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expectPlaybackAdvances(page, pausedX);
+  await expect
+    .poll(async () => Number(await clock.getAttribute('data-ms')))
+    .toBeGreaterThan(pausedAt);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(clock).toHaveAttribute('data-state', 'stopped');
+  await expect
+    .poll(async () => Number(await clock.getAttribute('data-ms')))
+    .toBeLessThan(STOP_TOLERANCE_MS);
   expect(errors).toEqual([]);
 });
 

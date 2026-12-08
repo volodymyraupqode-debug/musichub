@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { cursorX, expectPlaybackAdvances } from './support/playback-progress';
 import { waitForScoreSettled } from './support/score-settled';
 
 // `/studio/local` with Guitar Pro 7 files (MUSIC_ENGINE.md §4.1a, §4.4; ADR-0002 A44–A49). The
@@ -54,8 +55,9 @@ test('imports, renders and plays a Guitar Pro 7 file with guitar, bass and drums
 
   const clock = page.getByTestId('clock-state');
   await waitForScoreSettled(page);
+  const start = await cursorX(page);
   await page.getByRole('button', { name: 'Play' }).click();
-  await expect(clock).toHaveAttribute('data-state', /^(waiting|playing)$/);
+  await expectPlaybackAdvances(page, start);
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(clock).toHaveAttribute('data-state', 'stopped');
   expect(errors).toEqual([]);
