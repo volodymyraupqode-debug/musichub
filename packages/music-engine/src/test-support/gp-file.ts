@@ -88,17 +88,49 @@ export function count(xml: string, element: string): number {
   return [...xml.matchAll(new RegExp(`<${element}[\\s>/]`, 'g'))].length;
 }
 
-export type GpifNote = { id: number; leftFingering?: string; rightFingering?: string };
+export type GpifNote = {
+  id: number;
+  leftFingering?: string;
+  rightFingering?: string;
+  /** `<InstrumentArticulation>`: the index of the note's piece in its track's drum kit. */
+  articulation?: number;
+};
 
 /** The notes of the GPIF (`<Notes><Note id>`) in id order, with their finger letters. */
 export function gpifNotes(xml: string): GpifNote[] {
   return [...xml.matchAll(/<Note id="(\d+)">(.*?)<\/Note>/g)].map(([, id, body = '']) => {
     const left = /<LeftFingering>(\w+)<\/LeftFingering>/.exec(body)?.[1];
     const right = /<RightFingering>(\w+)<\/RightFingering>/.exec(body)?.[1];
+    const articulation = /<InstrumentArticulation>(\d+)<\/InstrumentArticulation>/.exec(body)?.[1];
     return {
       id: Number(id),
       ...(left ? { leftFingering: left } : {}),
       ...(right ? { rightFingering: right } : {}),
+      ...(articulation !== undefined ? { articulation: Number(articulation) } : {}),
     };
   });
+}
+
+export type GpifKitPiece = { element: string; name: string; inputs: number[]; output: number };
+
+/** The drum-kit pieces of a track's `<InstrumentSet>` in file order (the notes' indices). */
+export function gpifKit(xml: string, trackIndex: number): GpifKitPiece[] {
+  const track = [...xml.matchAll(/<Track id="\d+">(.*?)<\/Track>/gs)][trackIndex]?.[1] ?? '';
+  const cdata = (value: string | undefined) => (value ?? '').replace(/<!\[CDATA\[|\]\]>/g, '');
+  const pieces: GpifKitPiece[] = [];
+  for (const [, element = ''] of track.matchAll(/<Element>(.*?)<\/Element>/gs)) {
+    const elementName = cdata(/<Name>(.*?)<\/Name>/.exec(element)?.[1]);
+    for (const [, articulation = ''] of element.matchAll(/<Articulation>(.*?)<\/Articulation>/gs)) {
+      pieces.push({
+        element: elementName,
+        name: cdata(/<Name>(.*?)<\/Name>/.exec(articulation)?.[1]),
+        inputs: (/<InputMidiNumbers>(.*?)<\/InputMidiNumbers>/.exec(articulation)?.[1] ?? '')
+          .split(' ')
+          .filter(Boolean)
+          .map(Number),
+        output: Number(/<OutputMidiNumber>(.*?)<\/OutputMidiNumber>/.exec(articulation)?.[1]),
+      });
+    }
+  }
+  return pieces;
 }

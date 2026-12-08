@@ -14,6 +14,7 @@ import {
   gp7VariantsDocument,
   guitarEndingsDocument,
   manyGuitarsDocument,
+  percussionKitDocument,
   staffTranspositionDocument,
   unstrungDocument,
 } from '../test-support/export-synthetic.js';
@@ -37,6 +38,7 @@ const FIXTURES: readonly { name: string; load: () => MhdDocument }[] = [
   { name: 'gp7-features', load: gp7FeatureDocument },
   { name: 'gp7-variants', load: gp7VariantsDocument },
   { name: 'staff-transposition', load: staffTranspositionDocument },
+  { name: 'percussion-kit', load: () => percussionKitDocument() },
   { name: 'mhd-guitar-basic', load: fromRenderInputs('mhd-guitar-basic') },
   { name: 'mhd-band-repeats', load: fromRenderInputs('mhd-band-repeats') },
   { name: 'mhd-notation-semantics', load: fromRenderInputs('mhd-notation-semantics') },

@@ -10,7 +10,10 @@
 //    - slurs are removed from the copy (A46: the GP7 writer writes no note slurs);
 //    - left-hand finger 0 is reported (A49: the GP7 writer writes only the five fingers);
 //    - a staff whose transposition differs from the first staff's is reported (one per track);
-//    - a track both muted and soloed is reported (one playback state per track).
+//    - a track both muted and soloed is reported (one playback state per track);
+//    - an ottava on a percussion staff is removed from the copy and reported (display only in MHD,
+//      but a reader of the file may move the drum keys by an octave).
+// 4a. Custom drum-kit pieces get collision-free input numbers (`./percussion-inputs.ts`).
 // 3. Render Score: `toAlphaTab` of the planned copy, the only source of the file's music. The
 //    Playback Score is never built here.
 // 4. Export channels set on that fresh Score's tracks (it is never shown or played).
@@ -27,7 +30,9 @@ import {
 import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import type { Gp7ExportResult } from './types.js';
 import { allocateChannels, type ChannelPair } from '../playback/channels.js';
-import { builtInArticulations } from '../render/articulations.js';
+import { customElementType } from '../import/percussion.js';
+import { BUILT_IN_ARTICULATION_IDS, builtInArticulations } from '../render/articulations.js';
+import { allocateCustomInputs, INPUT_RANGE } from './percussion-inputs.js';
 import { toAlphaTab } from '../render/to-alphatab.js';
 
 export type Serializer = (score: alphaTab.model.Score) => Uint8Array;
@@ -238,11 +243,37 @@ export function exportGp7With(input: unknown, serialize: Serializer): Gp7ExportR
       });
     });
   }
+  // An ottava on a percussion staff is display only in MHD and cannot be shown there
+  // (`ottava-not-displayed`); in a GP7 file a reader may take it as an octave shift of the drum
+  // keys (MuseScore 4.7.8 does), so it is not written.
+  const percussionOttavas = new Set<string>();
+  for (const track of tracks) {
+    if (!track.instrument.percussion) continue;
+    const trackIndex = sourceIndex.get(track.id) ?? 0;
+    track.staves.forEach((staff, staffIndex) => {
+      staff.bars.forEach((bar, barIndex) => {
+        if (!bar.ottava) return;
+        percussionOttavas.add(bar.id);
+        diagnostics.push({
+          code: 'unsupported',
+          severity: 'warning',
+          aspect: 'export',
+          feature: 'bar.ottava',
+          mhdIds: [bar.id],
+          location: { track: trackIndex, staff: staffIndex, bar: barIndex },
+          detail: `The ${bar.ottava} line of a percussion staff is not in the Guitar Pro file: it cannot be shown on percussion, and a reader could take it as an octave shift of the drum sounds`,
+        });
+      });
+    });
+  }
   const planned: MhdDocument = {
     ...structuredClone(source),
     tracks: tracks.map((track) => {
       const copy = structuredClone(track);
       delete copy.slurs;
+      for (const staff of copy.staves) {
+        for (const bar of staff.bars) if (percussionOttavas.has(bar.id)) delete bar.ottava;
+      }
       return copy;
     }),
   };
@@ -267,6 +298,51 @@ export function exportGp7With(input: unknown, serialize: Serializer): Gp7ExportR
     if (diagnostic.code === 'render-limited') continue; // A48: display only, the file keeps it
     diagnostics.push(exportDiagnostic(diagnostic, tracks, sourceIndex));
   }
+
+  // 4a. Input numbers of custom drum-kit pieces. The Score is this export's own (fresh objects,
+  // never shown or played), so its articulations may be changed; notes refer to them by index.
+  const reserved = new Set(BUILT_IN_ARTICULATION_IDS);
+  let exhausted = false;
+  render.score.tracks.forEach((scoreTrack, index) => {
+    const custom = scoreTrack.percussionArticulations.filter(
+      (piece) => piece.elementType === customElementType(piece.outputMidiNumber),
+    );
+    if (custom.length === 0) return;
+    const track = tracks[index];
+    const trackIndex = sourceIndex.get(track?.id ?? '') ?? 0;
+    const allocation = allocateCustomInputs(
+      custom.map((piece) => piece.outputMidiNumber),
+      reserved,
+    );
+    if (!allocation.ok) {
+      exhausted = true;
+      diagnostics.push({
+        code: 'unsupported',
+        severity: 'error',
+        aspect: 'export',
+        feature: 'note.pitch',
+        mhdIds: track ? [track.id] : [],
+        location: { track: trackIndex },
+        detail: `Track "${track?.name ?? ''}" has ${allocation.keys.length} drum key(s) without a built-in kit piece whose own number belongs to a built-in piece (${allocation.keys.join(', ')}), but a Guitar Pro kit has only ${allocation.free} free input number(s) (${INPUT_RANGE.min}–${INPUT_RANGE.max} without alphaTab's built-in pieces); no file is written. Use fewer such drum keys in this track.`,
+      });
+      return;
+    }
+    for (const piece of custom) {
+      const input = allocation.inputs.get(piece.outputMidiNumber);
+      if (input === undefined || input === piece.id) continue;
+      diagnostics.push({
+        code: 'engine-policy',
+        severity: 'info',
+        aspect: 'export',
+        feature: 'note.pitch',
+        mhdIds: track ? [track.id] : [],
+        location: { track: trackIndex },
+        detail: `Drum key ${piece.outputMidiNumber} has no built-in kit piece and its number belongs to one; its custom piece is written with input number ${input} (it still sounds ${piece.outputMidiNumber})`,
+      });
+      piece.id = input;
+    }
+  });
+  if (exhausted) return failure(diagnostics, issues);
 
   let bytes: Uint8Array<ArrayBuffer>;
   try {

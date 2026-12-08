@@ -152,6 +152,7 @@ What a GP7 file written by `exportGp7` keeps when `importScore` reads it again. 
 | Staff transposition | one per track | kept on every staff (import fix) | a later staff that differs from the first: `staff.transpositionPitch`, warning | `gp7-staff-transposition`, `export-band` |
 | Tuning (guitar, drop D, 4- and 5-string bass), capo | written | kept | the fret count is not in a GP7 file (`info`) | `gp7-features`, `export-band` |
 | Percussion keys and techniques | written | kept | 42 + halfOpen comes back as 46 + halfOpen (A12, warning); rimshot on 40 lost (`note.drumTechnique`, warning; open owner decision) | `synthetic-percussion`, `gp7-features`, `percussion-paths.test.ts` |
+| Custom drum-kit pieces (GM keys alphaTab has no piece for) | written as `GM <key>` with a free input number when the key's own number is a built-in piece's | kept (identity: element `GM <key>` and its sound) | more than 34 conflicting keys in one track: export fails (error) | `percussion-kit`, `synthetic-percussion`, `percussion-inputs.test.ts` |
 | Notes, rests, chords, up to three voices | written | kept | — | `gp7-features`, `gp7-variants` |
 | Durations, dots and double dots, triplets, 5:4 tuplets, ties | written | kept | — | `gp7-features`, `gp7-variants` |
 | Grace notes (before and on the beat) | written | kept | alphaTab sets the grace duration from the group size (`beat.duration`, approximated) | `gp7-features` |
@@ -163,7 +164,7 @@ What a GP7 file written by `exportGp7` keeps when `importScore` reads it again. 
 | Text, lyrics | written | kept | — | `gp7-features` |
 | Tempo changes and labels, time and key signatures (major and minor), triplet feel, pickup bar | written | kept | — | `gp7-features`, `gp7-variants` |
 | Repeats, alternate endings 1–31, directions (segno, D.S. al Fine, Fine), sections, fermatas | written | kept | ending 32: export fails (A47); a fermata on no beat is reported (A4) | `gp7-features`, `export-guitar-endings-31`, `export-band` |
-| Ottava | written | kept | — | `gp7-features`, `export-band` |
+| Ottava | written on pitched staves; **left out** on percussion staves | kept (pitched) | percussion: `bar.ottava`, warning (display only in MHD) | `gp7-features`, `export-band`, `percussion-kit`, `synthetic-percussion` |
 | Score metadata (title, subtitle, artist, album, composer, lyricist, transcriber, copyright, notes) | written | kept | — | `gp7-variants` |
 | Slurs | left out | — | `track.slurs`, warning (A46) | `export-band` |
 | Per-note velocity, hands, extensions | not written | — | Render Score diagnostics (velocity raised to warning, A48) | `export-band`, `synthetic-finished` |

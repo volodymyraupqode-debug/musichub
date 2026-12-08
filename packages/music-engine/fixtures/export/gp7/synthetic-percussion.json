@@ -2,6 +2,19 @@
   "ok": true,
   "diagnostics": [
     {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "bar.ottava",
+      "mhdIds": ["PC0000000035"],
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 2
+      },
+      "detail": "The 8va line of a percussion staff is not in the Guitar Pro file: it cannot be shown on percussion, and a reader could take it as an octave shift of the drum sounds"
+    },
+    {
       "code": "approximated",
       "severity": "warning",
       "aspect": "export",
@@ -40,6 +53,17 @@
       "feature": "track.color",
       "mhdIds": ["PC0000000038"],
       "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["PC0000000038"],
+      "location": {
+        "track": 0
+      },
+      "detail": "Drum key 91 has no built-in kit piece and its number belongs to one; its custom piece is written with input number 0 (it still sounds 91)"
     }
   ],
   "issues": [
@@ -50,5 +74,5 @@
       "severity": "warning"
     }
   ],
-  "bytes": 3484
+  "bytes": 3465
 }

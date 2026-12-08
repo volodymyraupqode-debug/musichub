@@ -1,0 +1,76 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "bar.ottava",
+      "mhdIds": ["PK0000000028"],
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 2
+      },
+      "detail": "The 8va line of a percussion staff is not in the Guitar Pro file: it cannot be shown on percussion, and a reader could take it as an octave shift of the drum sounds"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["PK0000000031", "PK0000000063"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["PK0000000062"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    },
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["PK0000000031"],
+      "location": {
+        "track": 0
+      },
+      "detail": "Drum key 91 has no built-in kit piece and its number belongs to one; its custom piece is written with input number 0 (it still sounds 91)"
+    },
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["PK0000000031"],
+      "location": {
+        "track": 0
+      },
+      "detail": "Drum key 92 has no built-in kit piece and its number belongs to one; its custom piece is written with input number 1 (it still sounds 92)"
+    },
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.pitch",
+      "mhdIds": ["PK0000000031"],
+      "location": {
+        "track": 0
+      },
+      "detail": "Drum key 126 has no built-in kit piece and its number belongs to one; its custom piece is written with input number 2 (it still sounds 126)"
+    }
+  ],
+  "issues": [
+    {
+      "code": "ottava-not-displayed",
+      "path": ["tracks", 0, "staves", 0, "bars", 2, "ottava"],
+      "message": "An ottava is shown only on a non-percussion staff with standard notation",
+      "severity": "warning"
+    }
+  ],
+  "bytes": 3635
+}

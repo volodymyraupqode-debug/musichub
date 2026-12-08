@@ -492,3 +492,48 @@ export function gp7VariantsDocument(): MhdDocument {
     },
   });
 }
+
+/**
+ * Custom drum-kit pieces and percussion ottava (MUSIC_ENGINE.md §4.4): drums with GM keys alphaTab
+ * has no piece for, three whose number belongs to a built-in piece (91 rim shot, 92 half-open
+ * hi-hat, 126 ride middle) and one whose number is free (27), the built-in rim shot itself
+ * (38 + rimshot, input 91), and kick and snare under an 8va; a guitar with its own 8va bar.
+ * `order` reverses the custom notes (the allocation must not depend on it).
+ */
+export function percussionKitDocument(order: 'forward' | 'reverse' = 'forward'): MhdDocument {
+  const b = createBuilder('PK');
+  const drum = (pitch: number, drumTechnique?: Note['drumTechnique']) =>
+    b.beat([b.note(drumTechnique ? { pitch, drumTechnique } : { pitch })]);
+  const custom = [91, 92, 126, 27];
+  const customs = (order === 'forward' ? custom : [...custom].reverse()).map((key) => drum(key));
+  const drums = b.track(
+    'Drums',
+    [
+      b.staff([
+        b.bar([customs]),
+        b.bar([[drum(38, 'rimshot'), drum(38), drum(36), drum(42)]]),
+        b.bar([[drum(36), drum(38), drum(36), drum(38)]], { ottava: '8va' }),
+      ]),
+    ],
+    { instrument: { family: 'drums', midiProgram: 0, percussion: true } },
+  );
+  const guitar = b.track(
+    'Guitar',
+    [
+      b.staff(
+        [
+          b.bar([[0, 1, 2, 3].map(() => b.beat([b.note({ string: 2, fret: 1 })]))]),
+          b.bar([[0, 1, 2, 3].map(() => b.beat([b.note({ string: 2, fret: 3 })]))]),
+          b.bar([[0, 1, 2, 3].map(() => b.beat([b.note({ string: 1, fret: 0 })]))], {
+            ottava: '8va',
+          }),
+        ],
+        { display: tabAndStandard, stringed: { tuning: GUITAR_TUNING, capo: 0, fretCount: 24 } },
+      ),
+    ],
+    { color: 'track.2', instrument: { family: 'guitar', midiProgram: 25, percussion: false } },
+  );
+  return b.document([b.firstBar(), b.masterBar(), b.masterBar()], [drums, guitar], {
+    meta: { title: 'Percussion kit' },
+  });
+}

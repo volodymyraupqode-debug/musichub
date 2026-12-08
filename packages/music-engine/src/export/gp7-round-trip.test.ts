@@ -59,6 +59,8 @@ const EXPORT_LOSS_FIELDS = {
   'note.effects.fingering.left': ['effects', 'fingering', 'left'],
   'staff.transpositionPitch': ['transpositionPitch'],
   'track.mixer': ['mixer'],
+  // The ottava of a percussion staff is not written (display only, MHD keeps it).
+  'bar.ottava': ['ottava'],
 } as const;
 
 /** Features handled by the export plan itself (left-out tracks, slurs, channels), not by removal. */
@@ -71,7 +73,7 @@ const PLANNED = new Set(['staff.stringed', 'track.slurs', 'track.instrument']);
 const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
   'synthetic-transposing': ['staff.stringed.fretCount', 'track.color'],
   'synthetic-ottava': ['staff.stringed.fretCount', 'track.color'],
-  'synthetic-percussion': ['note.drumTechnique', 'note.pitch', 'track.color'],
+  'synthetic-percussion': ['bar.ottava', 'note.drumTechnique', 'note.pitch', 'track.color'],
   'synthetic-finished': [
     'beat.duration',
     'extensions.acme.notes',

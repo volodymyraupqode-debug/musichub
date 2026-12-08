@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. The order follows the required strategy: **web first → music engine before advanced editing → editor before community → mobile after web → AI after initial release.** Durations are rough estimates for a small team (1–2 developers + AI agents). They will be re-estimated after Phase 0. Sprints are 2 weeks.
 >
+> **Changelog v0.2.79:** Phase 1 status: GP7 export hardening on `phase1/gp7-compat-hardening` (not merged): collision-free input numbers for custom drum-kit pieces and no ottava on percussion staves in the GP7 file, after the MuseScore check. No exit criterion met.
+>
 > **Changelog v0.2.78:** Phase 1 *Exit status*, GP7: an independent-reader check with MuseScore 4.7.8 (all 13 GP7 fixtures open; MuseScore's reading limits and two confirmed export defects recorded in the GP7 fixture README). Guitar Pro still unchecked; no exit criterion met.
 >
 > **Changelog v0.2.77:** Phase 1 status: GP7 compatibility hardening implemented locally on `phase1/gp7-compat-hardening`, not merged (GPIF staff transposition on import, mute and solo reported on export, a false import warning removed, the GP7 compatibility matrix, the rimshot-on-GM-40 and MIDI-export decision briefs). No exit criterion met.
