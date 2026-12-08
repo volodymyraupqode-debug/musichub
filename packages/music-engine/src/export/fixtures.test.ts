@@ -10,8 +10,12 @@ import type { MhdDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import {
   bandDocument,
+  gp7FeatureDocument,
+  gp7VariantsDocument,
   guitarEndingsDocument,
   manyGuitarsDocument,
+  percussionKitDocument,
+  staffTranspositionDocument,
   unstrungDocument,
 } from '../test-support/export-synthetic.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
@@ -31,6 +35,10 @@ const FIXTURES: readonly { name: string; load: () => MhdDocument }[] = [
   { name: 'band', load: bandDocument },
   { name: 'many-guitars-16', load: () => manyGuitarsDocument(16, [25, 26]) },
   { name: 'guitar-endings-31', load: () => guitarEndingsDocument(31) },
+  { name: 'gp7-features', load: gp7FeatureDocument },
+  { name: 'gp7-variants', load: gp7VariantsDocument },
+  { name: 'staff-transposition', load: staffTranspositionDocument },
+  { name: 'percussion-kit', load: () => percussionKitDocument() },
   { name: 'mhd-guitar-basic', load: fromRenderInputs('mhd-guitar-basic') },
   { name: 'mhd-band-repeats', load: fromRenderInputs('mhd-band-repeats') },
   { name: 'mhd-notation-semantics', load: fromRenderInputs('mhd-notation-semantics') },

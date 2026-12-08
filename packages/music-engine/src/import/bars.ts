@@ -65,6 +65,8 @@ const BAR_LINE_HEAVY_LIGHT = 5;
 const BAR_LINE_LIGHT_HEAVY = 6;
 /** alphaTab `AutomationType.Instrument`. */
 const AUTOMATION_INSTRUMENT = 2;
+/** alphaTab `AutomationType.Bank`. */
+const AUTOMATION_BANK = 5;
 
 /** Beat fields MHD has no form for, with the feature they are reported under. */
 const UNSUPPORTED_BEAT_FIELDS: readonly [keyof AtBeat, string][] = [
@@ -384,11 +386,16 @@ function convertBeatEffects(
   if (beat.isLegatoOrigin)
     unsupported('Beat legato has no MHD form; it is not converted to slurs (K10)', 'notation');
   if (beat.deadSlapped) unsupported('Dead slap has no MHD form');
-  // An instrument automation that repeats the track's own program changes nothing.
-  const program = beat.voice.bar.staff.track.playbackInfo.program;
+  // An instrument or bank automation that repeats the track's own program or bank changes
+  // nothing. (alphaTab's GPIF reader turns a track's own sound into both, e.g. for a bank other
+  // than 0; reporting them would claim a loss where nothing is lost.)
+  const { program, bank } = beat.voice.bar.staff.track.playbackInfo;
   const changes = beat.automations.filter(
     (automation) =>
-      !((automation.type as number) === AUTOMATION_INSTRUMENT && automation.value === program),
+      !(
+        ((automation.type as number) === AUTOMATION_INSTRUMENT && automation.value === program) ||
+        ((automation.type as number) === AUTOMATION_BANK && automation.value === bank)
+      ),
   );
   if (changes.length > 0) {
     unsupported('Beat automations (instrument, volume, balance) are not imported', 'playback');
@@ -538,7 +545,7 @@ function addSpelling(
   }
   const alter = FORCED_ALTER[mode];
   if (alter === undefined) return;
-  const transposition = input.staff.displayTranspositionPitch;
+  const transposition = context.transpositionOf(input.staff);
   const writtenPitch = note.calculateRealValue(true, false) - transposition;
   const written = spellingWithAlter(writtenPitch, alter);
   // No natural step fits: alphaTab renders it like the automatic mode, nothing is lost.

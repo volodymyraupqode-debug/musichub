@@ -52,8 +52,15 @@ function convertMeta(score: alphaTab.model.Score, context: ImportContext): Meta 
   return meta;
 }
 
-export function fromAlphaTab(score: alphaTab.model.Score, options: ImportOptions): ImportResult {
-  const context = new ImportContext(options.generateId ?? generateId);
+export function fromAlphaTab(
+  score: alphaTab.model.Score,
+  options: ImportOptions,
+  source: { trackTransposition?: boolean } = {},
+): ImportResult {
+  const context = new ImportContext(
+    options.generateId ?? generateId,
+    source.trackTransposition ?? false,
+  );
   if (score.tracks.length > MAX_TRACKS || score.masterBars.length > MAX_MASTER_BARS) {
     context.report({
       code: 'limit-exceeded',

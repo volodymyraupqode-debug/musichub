@@ -24,6 +24,13 @@ export const TECHNIQUES: ReadonlyMap<number, { pitch: number; technique: DrumTec
   ],
 );
 
+/**
+ * The element type of a MusicHub custom kit piece: a GM key alphaTab has no articulation for
+ * (`../render/articulations.ts`). It names the piece in a GP7 file, where its input number may
+ * differ from the key (`../export/percussion-inputs.ts`); the output number is the key.
+ */
+export const customElementType = (pitch: number): string => `GM ${pitch}`;
+
 /** Plain hits whose id differs from their GM key. */
 export const PLAIN_ALIASES: ReadonlyMap<number, number> = new Map([[126, 59]]);
 
@@ -42,6 +49,8 @@ export function percussionNote(articulation: Articulation): PercussionNote {
   }
   const technique = TECHNIQUES.get(articulation.id);
   if (technique && technique.pitch === pitch) return { kind: 'ok', ...technique };
+  // A MusicHub custom piece: its key is its output, whatever input number the file gives it.
+  if (articulation.elementType === customElementType(pitch)) return { kind: 'ok', pitch };
   if (articulation.id === pitch || PLAIN_ALIASES.get(articulation.id) === pitch) {
     return { kind: 'ok', pitch };
   }

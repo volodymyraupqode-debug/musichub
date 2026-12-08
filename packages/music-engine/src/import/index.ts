@@ -6,6 +6,27 @@ import type { ImportOptions, ImportResult } from './types.js';
 
 export type { ImportOptions, ImportResult } from './types.js';
 
+/**
+ * Whether the bytes are a file whose score is GPIF (Guitar Pro 6–8): a GP7/GP8 ZIP container with
+ * `Content/score.gpif`, or a GP6 `.gpx` container (`BCFZ`/`BCFS`). GPIF stores one transposition
+ * per track (see `ImportContext`).
+ */
+export function isGpifFile(bytes: Uint8Array): boolean {
+  const ascii = (offset: number, text: string) =>
+    [...text].every((char, index) => bytes[offset + index] === char.charCodeAt(0));
+  if (ascii(0, 'BCFZ') || ascii(0, 'BCFS')) return true;
+  if (!(bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04)) {
+    return false;
+  }
+  // A ZIP: look for the entry name in its local headers and central directory.
+  const name = 'Content/score.gpif';
+  const first = name.charCodeAt(0);
+  for (let i = 0; i + name.length <= bytes.length; i++) {
+    if (bytes[i] === first && ascii(i, name)) return true;
+  }
+  return false;
+}
+
 function failure(code: 'unsupported-format' | 'load-failed', detail: string): ImportResult {
   return {
     ok: false,
@@ -34,7 +55,7 @@ export function importScore(bytes: Uint8Array, options: ImportOptions): ImportRe
     return failure('load-failed', 'The file could not be read');
   }
   try {
-    return fromAlphaTab(score, options);
+    return fromAlphaTab(score, options, { trackTransposition: isGpifFile(bytes) });
   } catch {
     return {
       ok: false,

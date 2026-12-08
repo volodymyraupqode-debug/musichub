@@ -10,7 +10,7 @@
 //   shares, and no conversion can change, alphaTab's global built-in objects.
 import * as alphaTab from '@coderline/alphatab';
 import type { DrumTechnique } from '@musichub/music-model';
-import { PLAIN_ALIASES, TECHNIQUES } from '../import/percussion.js';
+import { PLAIN_ALIASES, TECHNIQUES, customElementType } from '../import/percussion.js';
 
 /** Ids of alphaTab 1.9.0's built-in articulations (verified by `articulations.test.ts`). */
 export const BUILT_IN_ARTICULATION_IDS: readonly number[] = [
@@ -89,7 +89,7 @@ export type PercussionMapping =
 function customSpec(pitch: number): ArticulationSpec {
   return Object.freeze({
     id: pitch,
-    elementType: `GM ${pitch}`,
+    elementType: customElementType(pitch),
     staffLine: 0,
     noteHeadDefault: -1,
     noteHeadHalf: -1,

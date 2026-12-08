@@ -172,6 +172,25 @@ describe('percussion articulations', () => {
     });
   });
 
+  it('a MusicHub custom piece (element `GM <key>`) is its key, whatever input number it has', () => {
+    // GP7 export gives a custom piece a free input number when its own belongs to a built-in piece.
+    expect(percussionNote({ id: 0, outputMidiNumber: 91, elementType: 'GM 91' })).toEqual({
+      kind: 'ok',
+      pitch: 91,
+    });
+    expect(percussionNote({ id: 27, outputMidiNumber: 27, elementType: 'GM 27' })).toEqual({
+      kind: 'ok',
+      pitch: 27,
+    });
+    // Only the exact name of its own key: anything else is still reported.
+    expect(percussionNote({ id: 0, outputMidiNumber: 91, elementType: 'GM 90' })).toMatchObject({
+      kind: 'plain',
+    });
+    expect(percussionNote({ id: 0, outputMidiNumber: 91, elementType: 'Snare' })).toMatchObject({
+      kind: 'plain',
+    });
+  });
+
   it.each([128, -1, 36.5, Number.NaN])('rejects output key %s: no valid GM key', (key) => {
     expect(percussionNote({ id: 1, outputMidiNumber: key, elementType: 'X' }).kind).toBe('unknown');
   });

@@ -5,7 +5,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as engine from '../index.js';
 import { DOCUMENT_ID, fixtureBytes, sequentialIds } from '../test-support/fixtures.js';
-import { importScore } from './index.js';
+import * as alphaTab from '@coderline/alphatab';
+import { fromAlphaTab } from './from-alphatab.js';
+import { importScore, isGpifFile } from './index.js';
 
 const options = { documentId: DOCUMENT_ID, generateId: sequentialIds() };
 
@@ -177,5 +179,47 @@ ${note(5, 0, 'A', 2, 0)}${note(5, 2, 'B', 2, 1)}${note(4, 2, 'E', 3, 2)}${note(3
   it('reads a keyboard part with keyboard numbering (1 thumb … 5 little), the same fingers', () => {
     // alphaTab reads MusicXML fingering by the part's MIDI program (GM 1, Acoustic Grand Piano).
     expect(fingering('Piano', 1)).toEqual([0, 5, 1, 2, 3, 4]);
+  });
+});
+
+describe('importScore: Guitar Pro 6–8 (GPIF) staff transposition', () => {
+  const GP7 = (name: string) =>
+    new Uint8Array(
+      readFileSync(path.join(import.meta.dirname, '../../fixtures/export/gp7', `${name}.gp`)),
+    );
+
+  it('recognises GPIF files by their container, nothing else', () => {
+    expect(isGpifFile(GP7('band'))).toBe(true);
+    expect(isGpifFile(new TextEncoder().encode('BCFZ....'))).toBe(true); // GP6 .gpx
+    expect(isGpifFile(new TextEncoder().encode('BCFS....'))).toBe(true);
+    expect(isGpifFile(fixtureBytes('mx01-notes-rests.musicxml'))).toBe(false);
+    // A ZIP without Content/score.gpif (e.g. a compressed MusicXML .mxl) is not GPIF.
+    expect(isGpifFile(fixtureBytes('mx14-compressed.mxl'))).toBe(false);
+    expect(isGpifFile(new Uint8Array([0x50, 0x4b, 0x03]))).toBe(false);
+  });
+
+  it("alphaTab's GPIF reader sets the track transposition on the first staff only; the importer gives it to every staff", () => {
+    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
+      GP7('band'),
+      new alphaTab.Settings(),
+    );
+    // The reader bug itself (alphaTab 1.9.0): the second guitar staff comes back with 0.
+    expect(score.tracks[0]?.staves.map((staff) => staff.displayTranspositionPitch)).toEqual([
+      -12, 0,
+    ]);
+    const plain = fromAlphaTab(score, options);
+    const gpif = fromAlphaTab(score, options, { trackTransposition: true });
+    if (!plain.ok || !gpif.ok) throw new Error('import');
+    expect(plain.document.tracks[0]?.staves.map((s) => s.transpositionPitch)).toEqual([
+      -12,
+      undefined,
+    ]);
+    expect(gpif.document.tracks[0]?.staves.map((s) => s.transpositionPitch)).toEqual([-12, -12]);
+    // importScore detects the format and applies it.
+    const imported = importScore(GP7('band'), options);
+    if (!imported.ok) throw new Error('import');
+    expect(imported.document.tracks[0]?.staves.map((s) => s.transpositionPitch)).toEqual([
+      -12, -12,
+    ]);
   });
 });

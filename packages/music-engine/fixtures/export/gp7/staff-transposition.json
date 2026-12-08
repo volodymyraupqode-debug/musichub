@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "staff.transpositionPitch",
+      "mhdIds": ["ST0000000045"],
+      "location": {
+        "track": 1,
+        "staff": 1
+      },
+      "detail": "The staff's transposition (0 semitones) is not in the Guitar Pro file: it stores one transposition per track, the first staff's (-12)"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["ST0000000023", "ST0000000046"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["ST0000000011", "ST0000000022", "ST0000000034", "ST0000000045"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 3028
+}

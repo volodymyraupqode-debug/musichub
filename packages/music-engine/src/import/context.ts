@@ -1,4 +1,6 @@
-// Shared state of one `fromAlphaTab` run: the id source and the diagnostics collector.
+// Shared state of one `fromAlphaTab` run: the id source, the diagnostics collector and what the
+// source format means for staff transposition.
+import type * as alphaTab from '@coderline/alphatab';
 import type {
   Diagnostic,
   DiagnosticAspect,
@@ -20,7 +22,22 @@ export type Report = {
 export class ImportContext {
   readonly diagnostics: Diagnostic[] = [];
 
-  constructor(readonly id: () => string) {}
+  /**
+   * `trackTransposition`: the source stores one transposition per track (Guitar Pro 6–8, GPIF).
+   * alphaTab 1.9.0's GPIF reader sets it only on the staves that exist when it reads the track's
+   * `<Transpose>`; the staves it creates afterwards keep 0. For such a source every staff takes
+   * the track's value (the first staff's), which is what the file means.
+   */
+  constructor(
+    readonly id: () => string,
+    readonly trackTransposition = false,
+  ) {}
+
+  /** The display transposition of a staff in semitones, as the source file means it. */
+  transpositionOf(staff: alphaTab.model.Staff): number {
+    if (!this.trackTransposition) return staff.displayTranspositionPitch;
+    return staff.track.staves[0]?.displayTranspositionPitch ?? staff.displayTranspositionPitch;
+  }
 
   report(entry: Report): void {
     const diagnostic: Diagnostic = {

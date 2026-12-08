@@ -12,10 +12,19 @@ import {
   bandDocument,
   guitarEndingsDocument,
   manyGuitarsDocument,
+  percussionKitDocument,
   unstrungDocument,
 } from '../test-support/export-synthetic.js';
-import { containerVersion, count, gpif, gpifNotes, gpifTracks } from '../test-support/gp-file.js';
+import {
+  containerVersion,
+  count,
+  gpif,
+  gpifKit,
+  gpifNotes,
+  gpifTracks,
+} from '../test-support/gp-file.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
+import { createBuilder } from '../test-support/mhd-builder.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
 import { fingeringDocument } from '../test-support/render-synthetic.js';
 import { exportGp7 } from './gp7.js';
@@ -531,5 +540,132 @@ describe('public API (A47)', () => {
     expect(typeof engine.exportGp7).toBe('function');
     expect(Object.keys(engine)).not.toContain('exportGp7With');
     expect(engine.DIAGNOSTIC_CODES).toContain('export-failed');
+  });
+});
+
+describe('exportGp7: custom drum-kit pieces and percussion ottava (MUSIC_ENGINE.md §4.4)', () => {
+  const source = percussionKitDocument();
+  const result = exported(source);
+  const xml = gpif(result.bytes);
+  const kit = gpifKit(xml, 0);
+  const piece = (name: string) => kit.find((p) => p.name === name);
+  const drumPitches = source.tracks[0]?.staves[0]?.bars.flatMap((bar) =>
+    (bar.voices[0]?.beats ?? []).map((beat) => beat.notes[0]?.pitch),
+  );
+
+  it('custom pieces whose number belongs to a built-in piece get free numbers; built-in numbers stay', () => {
+    expect(piece('GM 91')).toMatchObject({ inputs: [0], output: 91 });
+    expect(piece('GM 92')).toMatchObject({ inputs: [1], output: 92 });
+    expect(piece('GM 126')).toMatchObject({ inputs: [2], output: 126 });
+    expect(piece('GM 27')).toMatchObject({ inputs: [27], output: 27 }); // its number is free
+    expect(piece('Snare (rim shot)')).toMatchObject({ inputs: [91], output: 38 });
+    expect(piece('Snare (hit)')).toMatchObject({ inputs: [38], output: 38 });
+    expect(piece('Kick (hit)')).toMatchObject({ inputs: [36], output: 36 });
+    const inputs = kit.flatMap((p) => p.inputs);
+    expect(new Set(inputs).size).toBe(inputs.length); // no two pieces share a number
+  });
+
+  it('every drum note refers to the piece that sounds its key (notes refer to pieces by index)', () => {
+    const notes = gpifNotes(xml).slice(0, drumPitches?.length);
+    expect(notes.map((note) => kit[note.articulation ?? -1]?.output)).toEqual(drumPitches);
+    // The built-in rim shot note keeps its piece.
+    expect(kit[notes[4]?.articulation ?? -1]?.name).toBe('Snare (rim shot)');
+  });
+
+  it('the ottava of the percussion staff is not written; the guitar’s is', () => {
+    expect([...xml.matchAll(/<Ottavia>([^<]*)<\/Ottavia>/g)].map(([, v]) => v)).toEqual([
+      '8va',
+      '8va',
+      '8va',
+      '8va',
+    ]); // the guitar's bar 3 only
+    expect(result.diagnostics.filter((d) => d.feature === 'bar.ottava')).toEqual([
+      expect.objectContaining({
+        code: 'unsupported',
+        severity: 'warning',
+        aspect: 'export',
+        mhdIds: [source.tracks[0]?.staves[0]?.bars[2]?.id],
+        location: { track: 0, staff: 0, bar: 2 },
+      }),
+    ]);
+    // The validator's warning stays.
+    expect(result.issues.map((issue) => issue.code)).toContain('ottava-not-displayed');
+  });
+
+  it('a remapped piece is reported as information, not as a loss', () => {
+    expect(
+      result.diagnostics
+        .filter((d) => d.code === 'engine-policy' && d.feature === 'note.pitch')
+        .map((d) => [d.severity, d.detail.match(/key (\d+).*number (\d+)/)?.slice(1)]),
+    ).toEqual([
+      ['info', ['91', '0']],
+      ['info', ['92', '1']],
+      ['info', ['126', '2']],
+    ]);
+  });
+
+  it('re-import: every drum key, the custom ones included, comes back unchanged and unreported', () => {
+    const back = importScore(result.bytes, {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('PK'),
+    });
+    if (!back.ok) throw new Error(JSON.stringify(back.diagnostics));
+    const drums = back.document.tracks[0]?.staves[0];
+    expect(
+      drums?.bars.flatMap((bar) => (bar.voices[0]?.beats ?? []).map((b) => b.notes[0]?.pitch)),
+    ).toEqual(drumPitches);
+    expect(drums?.bars[1]?.voices[0]?.beats[0]?.notes[0]).toMatchObject({
+      pitch: 38,
+      drumTechnique: 'rimshot',
+    });
+    expect(drums?.bars[2]).not.toHaveProperty('ottava');
+    expect(back.document.tracks[1]?.staves[0]?.bars[2]?.ottava).toBe('8va');
+    expect(back.diagnostics.filter((d) => d.feature.startsWith('note'))).toEqual([]);
+  });
+
+  it('the same mapping on every export and for any order of the notes', () => {
+    expect(exported(percussionKitDocument()).bytes).toEqual(result.bytes);
+    const reversed = gpifKit(gpif(exported(percussionKitDocument('reverse')).bytes), 0);
+    const byName = (pieces: typeof kit) =>
+      Object.fromEntries(pieces.map((p) => [p.name, p.inputs]));
+    expect(byName(reversed)).toEqual(byName(kit));
+  });
+
+  it('never changes the source document', () => {
+    const frozen = deepFreeze(percussionKitDocument());
+    const before = JSON.stringify(frozen);
+    expect(exported(frozen).ok).toBe(true);
+    expect(JSON.stringify(frozen)).toBe(before);
+  });
+
+  it('too many custom keys for the free numbers: the export fails, naming the keys', () => {
+    const b = createBuilder('EX');
+    // 34 custom keys keep the 34 free numbers themselves; 91 then has none left.
+    const keys = [...Array.from({ length: 29 }, (_, n) => n), 32, 88, 89, 90, 121, 91];
+    const bars = [];
+    for (let i = 0; i < keys.length; i += 4) {
+      bars.push(b.bar([keys.slice(i, i + 4).map((pitch) => b.beat([b.note({ pitch })]))]));
+    }
+    const last = bars[bars.length - 1];
+    const lastBeats = last?.voices[0]?.beats;
+    while (lastBeats && lastBeats.length < 4) lastBeats.push(b.rest(4));
+    const doc = b.document(
+      bars.map((_, i) => (i === 0 ? b.firstBar() : b.masterBar())),
+      [
+        b.track('Drums', [b.staff(bars)], {
+          instrument: { family: 'drums', midiProgram: 0, percussion: true },
+        }),
+      ],
+    );
+    const failed = exportGp7(doc);
+    expect(failed.ok).toBe(false);
+    expect(failed.diagnostics.filter((d) => d.severity === 'error')).toEqual([
+      expect.objectContaining({
+        code: 'unsupported',
+        feature: 'note.pitch',
+        location: { track: 0 },
+      }),
+    ]);
+    expect(failed.diagnostics.find((d) => d.severity === 'error')?.detail).toContain('(91)');
   });
 });
