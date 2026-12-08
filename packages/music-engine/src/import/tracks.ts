@@ -180,9 +180,8 @@ function convertStaff(
       fretCount: Math.max(DEFAULT_FRET_COUNT, highestFret),
     };
   }
-  if (staff.displayTranspositionPitch !== 0 && !percussion) {
-    result.transpositionPitch = staff.displayTranspositionPitch;
-  }
+  const transposition = context.transpositionOf(staff);
+  if (transposition !== 0 && !percussion) result.transpositionPitch = transposition;
   return result;
 }
 

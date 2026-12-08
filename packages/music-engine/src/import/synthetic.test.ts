@@ -401,6 +401,40 @@ describe('master bars', () => {
   });
 });
 
+describe('beat automations that repeat the track’s own sound', () => {
+  // alphaTab's GPIF reader turns a track's own sound into a bank and a program automation on its
+  // first beat; repeating the track's program and bank, they change nothing and lose nothing.
+  const automation = (type: alphaTab.model.AutomationType, value: number) => {
+    const result = new alphaTab.model.Automation();
+    result.type = type;
+    result.value = value;
+    return result;
+  };
+
+  it('a bank and an instrument automation equal to the track’s are not reported', () => {
+    const score = tex(GUITAR);
+    const track = score.tracks[0];
+    if (!track) throw new Error('track');
+    track.playbackInfo.bank = 8;
+    firstBeat(score).automations.push(
+      automation(alphaTab.model.AutomationType.Bank, 8),
+      automation(alphaTab.model.AutomationType.Instrument, track.playbackInfo.program),
+    );
+    const { doc, diagnostics } = ok(score);
+    expect(codes(diagnostics)).toEqual([]);
+    expect(doc.tracks[0]?.instrument.bank).toBe(8);
+  });
+
+  it('a bank automation that changes the bank is still reported', () => {
+    const score = tex(GUITAR);
+    const track = score.tracks[0];
+    if (!track) throw new Error('track');
+    track.playbackInfo.bank = 8;
+    firstBeat(score, 0, 1, 0).automations.push(automation(alphaTab.model.AutomationType.Bank, 3));
+    expect(codes(ok(score).diagnostics)).toEqual([['unsupported', 'warning', 'beat.effects']]);
+  });
+});
+
 describe('concert keys (K3) and spellings (K2)', () => {
   it('converts a transposing staff’s written keys and spellings to concert and sounding', () => {
     const { doc, diagnostics } = ok(tex(SYNTHETIC_TEX.clarinet));

@@ -135,8 +135,39 @@ Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c
 - MusicXML notes always carry an explicit accidental mode (from `<alter>`), so every MusicXML note gets a spelling.
 - alphaTex shares alphaTab's global built-in percussion articulation objects between Scores; tests replace an articulation instead of changing it in place.
 - Random bytes make an alphaTab importer throw something other than "unsupported format": `load-failed`, not `unsupported-format`.
-- alphaTab's GP7 reader (`GpifParser`) applies a track's `<Transpose>` only to the staves that exist when it reads it; the further staves of a multi-staff track are created later and come back with no transposition. Seen on MusicHub's own GP7 export of a two-staff guitar (`src/export/gp7-round-trip.test.ts`, asserted per staff); it applies to any GP7 file read through alphaTab 1.9.0. Not reported by the importer: alphaTab's model gives no sign of it.
+- alphaTab's GP7 reader (`GpifParser`) applies a track's `<Transpose>` only to the staves that exist when it reads it; the further staves of a multi-staff track are created later and come back with no transposition. It applies to any GP6–GP8 file read through alphaTab 1.9.0. *Handled:* `importScore` recognises a GPIF file (a ZIP with `Content/score.gpif`, or a `BCFZ`/`BCFS` `.gpx`) and gives every staff the track's value (one per track in GPIF), in the staff's MHD transposition, its sounding spellings and the concert-key derivation (`ImportContext.transpositionOf`; `import-score.test.ts` shows the reader bug and the fix on the committed `band.gp`). Other formats keep their per-staff values.
+- alphaTab's GPIF reader turns a track's own sound into a bank and a program automation on the first beat. Repeating the track's program and bank, they are not reported (a bank automation that changes the bank still is: `beat.effects`).
 - The GP7 reader gives every note an explicit spelling (the file stores the written accidental), so a GP7 import has a spelling on every pitched note.
+
+## GP7 compatibility matrix (MHD → GP7 → MHD; MUSIC_ENGINE.md §4.4)
+
+What a GP7 file written by `exportGp7` keeps when `importScore` reads it again. **Evidence is internal**: alphaTab 1.9.0 writes and reads the file; no independent reader and no Guitar Pro has opened it (the manual checklist is in `fixtures/export/gp7/README.md`). "Round trip" means `src/export/gp7-round-trip.test.ts` compared the re-imported document with the source and found no difference other than the listed loss. GP7 *import* of files written by Guitar Pro itself is not evaluated (no legally usable GP fixtures; Phase 7, ADR-0002 A17).
+
+| Feature | Export | Round trip | Loss and diagnostic | Evidence |
+|---|---|---|---|---|
+| Tracks, names, short names, MIDI program and bank, volume, pan | written | kept | the colour token and the instrument family are not in a GP7 file (`info`) | `gp7-features`, `gp7-variants`, `export-band` |
+| Mute, solo | one playback state per track | each alone kept | both together: written as solo, mute lost (`track.mixer`, warning) | `gp7-mute-and-solo`; *properties* test |
+| Tracks without strings (piano, …) | left out | — | `staff.stringed` (A45) | 19 inputs fail or lose the track for this reason |
+| Multi-staff tracks | written | kept | — | `export-band`, `gp7-staff-transposition` |
+| Staff transposition | one per track | kept on every staff (import fix) | a later staff that differs from the first: `staff.transpositionPitch`, warning | `gp7-staff-transposition`, `export-band` |
+| Tuning (guitar, drop D, 4- and 5-string bass), capo | written | kept | the fret count is not in a GP7 file (`info`) | `gp7-features`, `export-band` |
+| Percussion keys and techniques | written | kept | 42 + halfOpen comes back as 46 + halfOpen (A12, warning); rimshot on 40 lost (`note.drumTechnique`, warning; open owner decision) | `synthetic-percussion`, `gp7-features`, `percussion-paths.test.ts` |
+| Notes, rests, chords, up to three voices | written | kept | — | `gp7-features`, `gp7-variants` |
+| Durations, dots and double dots, triplets, 5:4 tuplets, ties | written | kept | — | `gp7-features`, `gp7-variants` |
+| Grace notes (before and on the beat) | written | kept | alphaTab sets the grace duration from the group size (`beat.duration`, approximated) | `gp7-features` |
+| Slides (all MHD kinds), hammer-on, bends, whammy, vibrato (note and beat), trill | written | kept | a hammer-on or slide without a following note on the string, and bends alphaTab reshapes, are reported (approximated) | `gp7-features`, `gp7-variants`, `synthetic-finished` |
+| Harmonics (all six types), palm mute, let ring, dead and ghost notes, staccato | written | kept | — | `gp7-features`, `gp7-variants` |
+| Accents, heavy accents, tenuto | written | kept | tenuto with an accent: tenuto lost (A20, warning) | `gp7-features`, `export-band` |
+| Left-hand fingering 1–5, right-hand fingering | written (`LeftFingering` I, M, A, C, P; `RightFingering`) | kept | left-hand 0 (open string) lost (warning, A49) | `gp7-features`, `synthetic-fingering` |
+| Dynamics, crescendo and decrescendo, tremolo picking, pick stroke, brush, tap, slap, pop, fade-in | written | kept | — | `gp7-features`, `gp7-variants` |
+| Text, lyrics | written | kept | — | `gp7-features` |
+| Tempo changes and labels, time and key signatures (major and minor), triplet feel, pickup bar | written | kept | — | `gp7-features`, `gp7-variants` |
+| Repeats, alternate endings 1–31, directions (segno, D.S. al Fine, Fine), sections, fermatas | written | kept | ending 32: export fails (A47); a fermata on no beat is reported (A4) | `gp7-features`, `export-guitar-endings-31`, `export-band` |
+| Ottava | written | kept | — | `gp7-features`, `export-band` |
+| Score metadata (title, subtitle, artist, album, composer, lyricist, transcriber, copyright, notes) | written | kept | — | `gp7-variants` |
+| Slurs | left out | — | `track.slurs`, warning (A46) | `export-band` |
+| Per-note velocity, hands, extensions | not written | — | Render Score diagnostics (velocity raised to warning, A48) | `export-band`, `synthetic-finished` |
+| Sustain pedal | keyboard tracks only, which have no strings: left out with them | — | `staff.stringed` | — |
 
 ## Render Score (MHD v1 → alphaTab 1.9.0, PR 4b)
 

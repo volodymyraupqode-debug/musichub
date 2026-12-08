@@ -61,7 +61,7 @@ export function concertKeys(score: Score, context: ImportContext): KeySignature[
       .map((staff) => ({ staff, track: track.index })),
   );
   const authority =
-    staves.find(({ staff }) => isKeyNeutral(staff.displayTranspositionPitch)) ?? staves[0];
+    staves.find(({ staff }) => isKeyNeutral(context.transpositionOf(staff))) ?? staves[0];
   if (!authority) {
     context.approximated(
       'masterBar.keySignature',
@@ -77,12 +77,12 @@ export function concertKeys(score: Score, context: ImportContext): KeySignature[
   score.masterBars.forEach((_, barIndex) => {
     const written = staffKey(authority.staff, barIndex);
     if (written && (barIndex === 0 || !sameKey(written, previousWritten))) {
-      const result = concertKeyFor(written, authority.staff.displayTranspositionPitch);
+      const result = concertKeyFor(written, context.transpositionOf(authority.staff));
       current = result.key;
       if (!result.reproduced) {
         context.approximated(
           'masterBar.keySignature',
-          `Written key ${keyText(written)} cannot be derived from any concert key for transposition ${authority.staff.displayTranspositionPitch}; concert key ${keyText(current)} is used`,
+          `Written key ${keyText(written)} cannot be derived from any concert key for transposition ${context.transpositionOf(authority.staff)}; concert key ${keyText(current)} is used`,
           { track: authority.track, staff: authority.staff.index, bar: barIndex },
           { aspect: 'notation' },
         );
@@ -98,7 +98,7 @@ export function concertKeys(score: Score, context: ImportContext): KeySignature[
     keys.forEach((concert, barIndex) => {
       const actual = staffKey(staff, barIndex);
       if (!actual) return;
-      const expected = writtenKeySignature(concert, staff.displayTranspositionPitch);
+      const expected = writtenKeySignature(concert, context.transpositionOf(staff));
       const state = sameKey(actual, expected)
         ? undefined
         : `${keyText(actual)}|${keyText(expected)}`;

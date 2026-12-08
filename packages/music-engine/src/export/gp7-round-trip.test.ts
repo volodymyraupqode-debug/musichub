@@ -10,8 +10,11 @@ import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import { importScore } from '../import/index.js';
 import {
   bandDocument,
+  gp7FeatureDocument,
+  gp7VariantsDocument,
   guitarEndingsDocument,
   manyGuitarsDocument,
+  staffTranspositionDocument,
 } from '../test-support/export-synthetic.js';
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
@@ -30,15 +33,32 @@ const INPUTS: readonly { name: string; load: () => MhdDocument }[] = [
   { name: 'export-band', load: bandDocument },
   { name: 'export-many-guitars-16', load: () => manyGuitarsDocument(16, [25, 26]) },
   { name: 'export-guitar-endings-31', load: () => guitarEndingsDocument(31) },
+  // The GP7 compatibility matrix (MUSIC_ENGINE.md §4.4): every feature the export can write.
+  { name: 'gp7-features', load: gp7FeatureDocument },
+  { name: 'gp7-variants', load: gp7VariantsDocument },
+  { name: 'gp7-staff-transposition', load: staffTranspositionDocument },
+  {
+    name: 'gp7-mute-and-solo',
+    load: () => {
+      const doc = gp7VariantsDocument();
+      const track = doc.tracks[0];
+      if (track) track.mixer = { ...track.mixer, mute: true, solo: true };
+      return doc;
+    },
+  },
 ];
 
 /**
  * Loss rules of the export, on top of the Render Score's: left-hand finger 0 is not written by
- * alphaTab's GP7 writer (A49), so it is lost from the file (the Render Score keeps it).
+ * alphaTab's GP7 writer (A49), so it is lost from the file (the Render Score keeps it); a staff
+ * whose transposition differs from its track's first staff is not in the file (one per track); a
+ * track both muted and soloed is written as soloed (one playback state per track).
  */
 const EXPORT_LOSS_FIELDS = {
   ...LOSS_FIELDS,
   'note.effects.fingering.left': ['effects', 'fingering', 'left'],
+  'staff.transpositionPitch': ['transpositionPitch'],
+  'track.mixer': ['mixer'],
 } as const;
 
 /** Features handled by the export plan itself (left-out tracks, slurs, channels), not by removal. */
@@ -78,6 +98,21 @@ const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
   ],
   'export-many-guitars-16': ['staff.stringed.fretCount', 'track.color'],
   'export-guitar-endings-31': ['staff.stringed.fretCount', 'track.color'],
+  'gp7-features': [
+    'beat.duration',
+    'note.effects.bend',
+    'note.effects.fingering.left',
+    'note.effects.hammerPullOrigin',
+    'staff.stringed.fretCount',
+    'track.color',
+  ],
+  'gp7-variants': ['staff.stringed.fretCount', 'track.color'],
+  'gp7-staff-transposition': [
+    'staff.stringed.fretCount',
+    'staff.transpositionPitch',
+    'track.color',
+  ],
+  'gp7-mute-and-solo': ['staff.stringed.fretCount', 'track.color', 'track.mixer'],
 };
 
 /**
@@ -122,25 +157,6 @@ function withoutAddedSpellings(reimport: MhdDocument, source: MhdDocument): void
         if (!spelled.has(`${i}/${n}`)) delete note.spelling;
       }),
     );
-}
-
-/**
- * Known alphaTab 1.9.0 GP7 reader behaviour (not MHD semantics, not an export loss: the file holds
- * the value): `GpifParser` applies a track's `<Transpose>` to the staves that exist when it reads
- * it, before it creates the further staves, so a later staff of a multi-staff track comes back
- * without the track's transposition. Asserted, then removed from the comparison.
- */
-function readerDropsLaterStaffTransposition(written: Json, reimport: MhdDocument): void {
-  const tracks = written['tracks'] as MhdDocument['tracks'];
-  tracks.forEach((track, t) => {
-    track.staves.forEach((staff, s) => {
-      if (s === 0 || staff.transpositionPitch === undefined) return;
-      expect(reimport.tracks[t]?.staves[s]?.transpositionPitch, `track ${t} staff ${s}`).toBe(
-        undefined,
-      );
-      delete staff.transpositionPitch;
-    });
-  });
 }
 
 const exportLosses = (diagnostics: readonly Diagnostic[]) =>
@@ -195,7 +211,81 @@ describe.each(INPUTS)('GP7 export round trip: $name', ({ name, load }) => {
     apply(left, fromExport, true);
     apply(right as unknown as Json, fromExport, false);
     for (const doc of [left, right as unknown as Json]) apply(doc, fromImport, false);
-    readerDropsLaterStaffTransposition(left, right);
     expect(normalise(right, written)).toEqual(normalise(left as unknown as MhdDocument, written));
+  });
+});
+
+describe('GP7 export round trip: properties that must survive (MUSIC_ENGINE.md §4.4)', () => {
+  const back = (doc: MhdDocument) => {
+    const result = exportGp7(doc);
+    if (!result.ok) throw new Error('export');
+    const imported = importScore(result.bytes, {
+      documentId: DOCUMENT_ID,
+      generateId: sequentialIds('GS'),
+    });
+    if (!imported.ok) throw new Error('reimport');
+    return { result, document: imported.document };
+  };
+
+  it('a track transposition reaches every staff of a multi-staff track (GPIF: one per track)', () => {
+    const { document } = back(staffTranspositionDocument());
+    expect(document.tracks.map((t) => t.staves.map((s) => s.transpositionPitch ?? 0))).toEqual([
+      [-12, -12],
+      [-12, -12], // the second staff's 0 is not in the file; reported on export
+    ]);
+  });
+
+  it('the band: both guitar staves keep their octave transposition', () => {
+    const { document } = back(bandDocument());
+    expect(document.tracks[0]?.staves.map((s) => s.transpositionPitch)).toEqual([-12, -12]);
+  });
+
+  it('fingering of both hands, tuning, capo, dynamics and structure survive', () => {
+    const source = gp7FeatureDocument();
+    const { document } = back(source);
+    const guitar = document.tracks[0]?.staves[0];
+    expect(guitar?.stringed).toMatchObject({ tuning: [64, 59, 55, 50, 45, 38], capo: 2 });
+    expect(document.tracks[1]?.staves[0]?.stringed?.tuning).toEqual([43, 38, 33, 28, 23]);
+    const chord = guitar?.bars[0]?.voices[0]?.beats[0];
+    expect(chord?.notes.map((n) => n.effects?.fingering)).toEqual([
+      { right: 'p' }, // left-hand 0 is not in the file (reported)
+      { left: 1, right: 'i' },
+      { left: 2, right: 'm' },
+    ]);
+    expect(chord?.dynamic).toBe('mf');
+    expect(
+      document.masterBars.map((m) => [m.repeatStart ?? false, m.alternateEndings ?? []]),
+    ).toEqual([
+      [false, []],
+      [true, []],
+      [false, [1]],
+      [false, [2]],
+      [false, []],
+      [false, []],
+    ]);
+    expect(document.masterBars.map((m) => m.direction ?? null)).toEqual(
+      source.masterBars.map((m) => m.direction ?? null),
+    );
+  });
+
+  it('mute and solo: each alone survives; both together keep the solo and report the mute', () => {
+    const mixed = (mute: boolean, solo: boolean) => {
+      const doc = gp7VariantsDocument();
+      const track = doc.tracks[0];
+      if (track) track.mixer = { ...track.mixer, mute, solo };
+      return back(doc);
+    };
+    expect(mixed(true, false).document.tracks[0]?.mixer).toMatchObject({ mute: true, solo: false });
+    expect(mixed(false, true).document.tracks[0]?.mixer).toMatchObject({ mute: false, solo: true });
+    const both = mixed(true, true);
+    expect(both.document.tracks[0]?.mixer).toMatchObject({ mute: false, solo: true });
+    expect(both.result.diagnostics.filter((d) => d.feature === 'track.mixer')).toEqual([
+      expect.objectContaining({ code: 'unsupported', severity: 'warning', location: { track: 0 } }),
+    ]);
+  });
+
+  it('a track bank survives without a reported loss on re-import', () => {
+    const { document } = back(gp7VariantsDocument());
+    expect(document.tracks[0]?.instrument).toMatchObject({ midiProgram: 27, bank: 8 });
   });
 });

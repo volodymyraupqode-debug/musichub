@@ -9,7 +9,8 @@
 //      metadata only; tracks without a channel are left out;
 //    - slurs are removed from the copy (A46: the GP7 writer writes no note slurs);
 //    - left-hand finger 0 is reported (A49: the GP7 writer writes only the five fingers);
-//    - a staff whose transposition differs from the first staff's is reported (one per track).
+//    - a staff whose transposition differs from the first staff's is reported (one per track);
+//    - a track both muted and soloed is reported (one playback state per track).
 // 3. Render Score: `toAlphaTab` of the planned copy, the only source of the file's music. The
 //    Playback Score is never built here.
 // 4. Export channels set on that fresh Score's tracks (it is never shown or played).
@@ -172,6 +173,20 @@ export function exportGp7With(input: unknown, serialize: Serializer): Gp7ExportR
           'The slur is left out of the Guitar Pro file: alphaTab 1.9.0 writes only beat legato to GP7, not slurs between notes',
       });
     }
+  }
+  // A48: a GP7 file stores one playback state per track (`<PlaybackState>` Solo, Mute or Default);
+  // alphaTab 1.9.0's writer writes Solo when a track is both soloed and muted, so the mute is lost.
+  for (const track of tracks) {
+    if (!track.mixer.mute || !track.mixer.solo) continue;
+    diagnostics.push({
+      code: 'unsupported',
+      severity: 'warning',
+      aspect: 'export',
+      feature: 'track.mixer',
+      mhdIds: [track.id],
+      location: { track: sourceIndex.get(track.id) ?? 0 },
+      detail: `Track "${track.name}" is both muted and soloed; a Guitar Pro file stores one playback state per track, so it is written as soloed and the mute is not in the file`,
+    });
   }
   // A48: a GP7 file stores one transposition per track (`<Transpose>`), which alphaTab 1.9.0's
   // writer takes from the first staff; a later staff with a different transposition loses it.

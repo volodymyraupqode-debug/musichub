@@ -1,0 +1,101 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.fingering.left",
+      "mhdIds": ["GF0000000006"],
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      },
+      "detail": "Left-hand finger 0 (open string / no finger) is left out of the Guitar Pro file: alphaTab 1.9.0 writes only the five fingers"
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["GF0000000021"],
+      "detail": "alphaTab draws this grace beat as a 1/8 (from the size of its grace group) instead of 1/16",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 0,
+        "voice": 0,
+        "beat": 6
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.hammerPullOrigin",
+      "mhdIds": ["GF0000000032"],
+      "detail": "alphaTab found no following note on the same string; the hammer-on or pull-off is not shown",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 1,
+        "voice": 0,
+        "beat": 3,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.bend",
+      "mhdIds": ["GF0000000041"],
+      "detail": "alphaTab classified the bend and changed its shape from 0:0 30:4 60:4 to 0:0 60:4",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 2,
+        "voice": 0,
+        "beat": 0,
+        "note": 0
+      }
+    },
+    {
+      "code": "approximated",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.duration",
+      "mhdIds": ["GF0000000080"],
+      "detail": "alphaTab draws this grace beat as a 1/8 (from the size of its grace group) instead of 1/16",
+      "location": {
+        "track": 0,
+        "staff": 0,
+        "bar": 5,
+        "voice": 0,
+        "beat": 3
+      }
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.color",
+      "mhdIds": ["GF0000000086", "GF0000000146", "GF0000000221"],
+      "detail": "Track colours are design tokens applied by the theme mapping; the Render Score does not hold them"
+    },
+    {
+      "code": "unsupported",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "staff.stringed.fretCount",
+      "mhdIds": ["GF0000000085", "GF0000000145"],
+      "detail": "alphaTab has no fret count; it is not in the Render Score"
+    }
+  ],
+  "issues": [],
+  "bytes": 6558
+}
