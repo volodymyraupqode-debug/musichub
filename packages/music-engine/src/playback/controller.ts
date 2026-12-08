@@ -16,11 +16,18 @@
 // of the new load: the clock driver of the new load refuses them, and each load gets a fresh
 // clock (a load is a seek to 0), so no state of an old score reaches the new one.
 //
+// Audio start (MUSIC_ENGINE.md §5 *Audio start*): the transport state is the clock's; `audio`
+// says whether the latest Play produces audio. alphaTab 1.9.0's public API exposes neither its
+// AudioContext nor the result of its `resume()` (a rejection is only logged, a promise that never
+// settles is not noticed), so the evidence is its audio positions, which arrive only while samples
+// are played. Each accepted Play is an attempt with a number; a timer or event of an older attempt
+// changes nothing. No retry is made on the user's behalf.
+//
 // Channel settings (owner decision 2): alphaTab keeps channel mute and solo across MIDI loads and
 // `resetChannelStates` also clears transposition pitches. After every MIDI load, and on every mix
 // change, the controller resets the channel states, lets the hook re-apply the Playback pitches and
 // volumes, then sets mute, solo and volume of every channel in use.
-import type * as alphaTab from '@coderline/alphatab';
+import * as alphaTab from '@coderline/alphatab';
 import type {
   MhdDocument,
   PlaybackClock,
@@ -32,6 +39,8 @@ import { toAlphaTab } from '../render/to-alphatab.js';
 import { AudioAnchoredClock, type TimeSource } from './clock.js';
 import { driveClock, type ClockDriver, type ClockDriverTarget } from './clock-driver.js';
 import type {
+  PlaybackAudioState,
+  PlaybackAudioStatus,
   PlaybackController,
   PlaybackLoadResult,
   PlaybackLoadStatus,
@@ -45,12 +54,38 @@ import { renderScoreHandle } from './renderer.js';
 import { toPlaybackScore } from './to-playback-score.js';
 import type { PlaybackBuild } from './types.js';
 
+/**
+ * No audio within this long after Play: `stalled` with `audio-not-started` (MUSIC_ENGINE.md §5
+ * *Audio start*). Seen in Playwright: first positions after 0.4–1.6 s (Chromium, WebKit, Firefox
+ * with a PulseAudio null sink); a browser without an audio output never sends one.
+ */
+export const AUDIO_START_TIMEOUT_MS = 5000;
+/** While running, no audio position for this long: `stalled` with `audio-interrupted`. */
+export const AUDIO_STALL_MS = 2000;
+/** How often a running attempt checks for positions (page time). */
+export const AUDIO_CHECK_INTERVAL_MS = 500;
+
+/** Runs `callback` after `ms` once; returns a function that cancels it (idempotent). */
+export type Schedule = (callback: () => void, ms: number) => () => void;
+
+const defaultSchedule: Schedule = (callback, ms) => {
+  const handle = setTimeout(callback, ms);
+  return () => clearTimeout(handle);
+};
+
 /** Playback speed range of the controller (MUSIC_ENGINE.md §5). */
 export const MIN_SPEED = 0.25;
 export const MAX_SPEED = 2;
 
 type ChannelPlayer = NonNullable<HookTarget['player']> &
-  Pick<alphaTab.synth.IAlphaSynth, 'setChannelMute' | 'setChannelSolo' | 'resetChannelStates'>;
+  Pick<
+    alphaTab.synth.IAlphaSynth,
+    | 'setChannelMute'
+    | 'setChannelSolo'
+    | 'resetChannelStates'
+    | 'soundFontLoadFailed'
+    | 'midiLoadFailed'
+  >;
 
 /** The part of `AlphaTabApi` the controller uses (structural, so tests can drive it). */
 export type ControllerTarget = Omit<HookTarget, 'player'> &
@@ -71,8 +106,11 @@ export function createPlaybackController(options: {
   api: ControllerTarget;
   renderer: ScoreRenderer;
   time: TimeSource;
+  /** Timers of the audio-start checks (tests inject a deterministic one). */
+  schedule?: Schedule;
 }): PlaybackController {
   const { api, renderer, time } = options;
+  const schedule = options.schedule ?? defaultSchedule;
   let disposed = false;
   let failed = false;
   let builds = new WeakMap<alphaTab.model.Score, LoadEntry>();
@@ -95,15 +133,109 @@ export function createPlaybackController(options: {
   let clock = new AudioAnchoredClock({ time });
   let clockOff: Unsubscribe = clock.onSeek(emitSeek);
   let driver: ClockDriver | undefined;
+  let offAudioPosition: Unsubscribe = () => {};
   const loadIsCurrent = () => received === requested;
   const replaceClock = (drive: boolean) => {
     driver?.detach();
     driver = undefined;
+    offAudioPosition();
+    offAudioPosition = () => {};
     clockOff();
     clock = new AudioAnchoredClock({ time });
     clockOff = clock.onSeek(emitSeek);
-    if (drive) driver = driveClock(api, clock, { accept: loadIsCurrent });
+    if (drive) {
+      driver = driveClock(api, clock, { accept: loadIsCurrent });
+      // After the driver, so the clock has taken the position when the check reads it.
+      offAudioPosition = api.playerPositionChanged.on(onAudioPosition);
+    }
   };
+
+  // Audio start (see the header). `awaitingPlay`: the attempt has seen neither alphaTab's Playing
+  // state nor an audio position yet, so a Pause or Stop state still on its way from before this
+  // Play does not end it.
+  let audio: PlaybackAudioStatus = { state: 'idle', attempt: 0, diagnostic: null };
+  const audioListeners = new Set<(status: PlaybackAudioStatus) => void>();
+  let cancelAudioTimer: (() => void) | undefined;
+  let lastAudioAt = 0;
+  let awaitingPlay = false;
+  const setAudio = (
+    state: PlaybackAudioState,
+    diagnostic: Diagnostic | null = null,
+    attempt = audio.attempt,
+  ) => {
+    if (
+      state === audio.state &&
+      attempt === audio.attempt &&
+      diagnostic?.code === audio.diagnostic?.code
+    ) {
+      return;
+    }
+    audio = { state, attempt, diagnostic };
+    for (const listener of [...audioListeners]) listener(audio);
+  };
+  const clearAudioTimer = () => {
+    cancelAudioTimer?.();
+    cancelAudioTimer = undefined;
+  };
+  const playbackDiagnostic = (
+    code: 'audio-not-started' | 'audio-interrupted' | 'player-failed',
+    feature: string,
+    detail: string,
+  ): Diagnostic => ({ code, severity: 'error', aspect: 'playback', feature, mhdIds: [], detail });
+  const NOT_STARTED = () =>
+    playbackDiagnostic(
+      'audio-not-started',
+      'player.audio',
+      `No audio was rendered within ${AUDIO_START_TIMEOUT_MS / 1000} s after Play. The browser may not be allowed to play sound on this page, or it has no usable audio output; the two cannot be told apart.`,
+    );
+  const INTERRUPTED = () =>
+    playbackDiagnostic(
+      'audio-interrupted',
+      'player.audio',
+      `Audio stopped being rendered during playback (no audio for ${AUDIO_STALL_MS / 1000} s).`,
+    );
+  const endAttempt = () => {
+    clearAudioTimer();
+    awaitingPlay = false;
+    setAudio('idle');
+  };
+  const watchProgress = (attempt: number) => {
+    clearAudioTimer();
+    const check = () => {
+      cancelAudioTimer = undefined;
+      if (disposed || audio.attempt !== attempt || audio.state !== 'running') return;
+      if (time() - lastAudioAt >= AUDIO_STALL_MS) {
+        setAudio('stalled', INTERRUPTED(), attempt);
+        return;
+      }
+      cancelAudioTimer = schedule(check, AUDIO_CHECK_INTERVAL_MS);
+    };
+    cancelAudioTimer = schedule(check, AUDIO_CHECK_INTERVAL_MS);
+  };
+  const startAttempt = (): number => {
+    clearAudioTimer();
+    const attempt = audio.attempt + 1;
+    awaitingPlay = true;
+    setAudio('starting', null, attempt);
+    cancelAudioTimer = schedule(() => {
+      cancelAudioTimer = undefined;
+      if (disposed || audio.attempt !== attempt || audio.state !== 'starting') return;
+      setAudio('stalled', NOT_STARTED(), attempt);
+    }, AUDIO_START_TIMEOUT_MS);
+    return attempt;
+  };
+  function onAudioPosition() {
+    if (disposed || !loadIsCurrent()) return;
+    if (audio.state !== 'starting' && audio.state !== 'running' && audio.state !== 'stalled')
+      return;
+    if (clock.now().state !== 'playing') return; // a seek, or not yet the first audio position
+    lastAudioAt = time();
+    awaitingPlay = false;
+    if (audio.state !== 'running') {
+      setAudio('running', null);
+      watchProgress(audio.attempt);
+    }
+  }
   const publicClock: PlaybackClock = {
     now: (): PlaybackClockReading => clock.now(),
     onSeek: (listener) => {
@@ -150,10 +282,47 @@ export function createPlaybackController(options: {
     loadIsCurrent() &&
     api.isReadyForPlayback;
 
-  const fail = (reason: 'render-failed' | 'playback-failed', detail: string) => {
+  const fail = (
+    reason: 'render-failed' | 'playback-failed' | 'player-failed',
+    detail: string,
+    failure: Diagnostic[] = [],
+  ) => {
     failed = true;
-    pending?.finish({ ok: false, reason, detail, diagnostics: [], issues: [] });
+    pending?.finish({ ok: false, reason, detail, diagnostics: failure, issues: [] });
   };
+  // alphaTab cannot prepare the player: its SoundFont (loaded once, when the API is created) or the
+  // MIDI of this load. A SoundFont failure lasts for the life of the API: every later load fails
+  // at once with the same diagnostic.
+  let playerFailure: Diagnostic | null = null;
+  const playerFailed = (what: 'soundFont' | 'midi') => {
+    const failure = playbackDiagnostic(
+      'player-failed',
+      `player.${what}`,
+      what === 'soundFont'
+        ? "The player's sound bank (SoundFont) could not be loaded; playback is not possible until the page is reloaded."
+        : 'The player could not load the MIDI of this score.',
+    );
+    if (what === 'soundFont') playerFailure = failure;
+    if (pending) fail('player-failed', failure.detail, [failure]);
+  };
+  const offSoundFontFailed = api.player?.soundFontLoadFailed.on(() => playerFailed('soundFont'));
+  // alphaTab answers a MIDI load with `midiLoaded` or, when it fails, with `midiLoadFailed`
+  // instead: both count as the answer, or every later load would wait for it. (An exception after
+  // `midiLoaded` sends both; the answer is never counted past the requests.)
+  const offMidiFailed = api.player?.midiLoadFailed.on(() => {
+    if (received < requested) received++;
+    playerFailed('midi');
+  });
+  // The transport: alphaTab's Playing confirms the attempt; a later Pause or Stop (also the end of
+  // the score) ends it.
+  const offTransport = api.playerStateChanged.on((e) => {
+    if (disposed || !loadIsCurrent() || audio.state === 'idle') return;
+    if (e.state === alphaTab.synth.PlayerState.Playing) {
+      awaitingPlay = false;
+      return;
+    }
+    if (!awaitingPlay) endAttempt();
+  });
   const finishIfReady = () => {
     if (!pending || !loadIsCurrent() || current !== pending.entry) return;
     if (!midiOk) {
@@ -168,6 +337,7 @@ export function createPlaybackController(options: {
   // Registered after the hook's listeners (the hook rewrites first) and before any clock driver.
   const offMidiLoad = api.midiLoad.on(() => {
     requested++;
+    endAttempt(); // alphaTab stops the player for every MIDI load
     midiOk = hook.state.rewritten > lastRewritten;
     lastRewritten = hook.state.rewritten;
     const entry = api.score ? builds.get(api.score) : undefined;
@@ -238,6 +408,16 @@ export function createPlaybackController(options: {
     get speed() {
       return speed;
     },
+    get audio() {
+      return audio;
+    },
+    onAudioChange(listener) {
+      const entry = (status: PlaybackAudioStatus) => listener(status);
+      audioListeners.add(entry);
+      return () => {
+        audioListeners.delete(entry);
+      };
+    },
     load(document) {
       if (disposed) {
         return Promise.resolve({ ok: false, reason: 'disposed', diagnostics: [], issues: [] });
@@ -258,6 +438,15 @@ export function createPlaybackController(options: {
           reason: 'invalid-document',
           diagnostics: playback.diagnostics,
           issues: playback.issues,
+        });
+      }
+      if (playerFailure) {
+        return Promise.resolve({
+          ok: false,
+          reason: 'player-failed',
+          detail: playerFailure.detail,
+          diagnostics: [playerFailure],
+          issues: [],
         });
       }
       pending?.finish({ ok: false, reason: 'superseded', diagnostics: [], issues: [] });
@@ -295,13 +484,29 @@ export function createPlaybackController(options: {
     },
     play() {
       if (!ready()) return false;
-      return api.play() === true;
+      // No second attempt while audio starts or runs; a stalled attempt is started again (alphaTab
+      // then asks its AudioContext to resume once more).
+      if (audio.state === 'starting' || audio.state === 'running') return true;
+      const attempt = startAttempt();
+      if (api.play() === true) return true;
+      clearAudioTimer();
+      awaitingPlay = false;
+      setAudio(
+        'failed',
+        playbackDiagnostic('player-failed', 'player.play', 'The player refused to start.'),
+        attempt,
+      );
+      return false;
     },
     pause() {
-      if (!disposed) api.pause();
+      if (disposed) return;
+      endAttempt();
+      api.pause();
     },
     stop() {
-      if (!disposed) api.stop();
+      if (disposed) return;
+      endAttempt();
+      api.stop();
     },
     seek(tick) {
       if (!ready() || !Number.isFinite(tick) || tick < 0) return false;
@@ -350,11 +555,16 @@ export function createPlaybackController(options: {
     dispose() {
       if (disposed) return;
       pending?.finish({ ok: false, reason: 'disposed', diagnostics: [], issues: [] });
+      endAttempt();
+      audioListeners.clear();
       disposed = true;
       hook.detach();
       offMidiLoad();
       offMidiLoaded();
       offReady();
+      offTransport();
+      offSoundFontFailed?.();
+      offMidiFailed?.();
       replaceClock(false); // a stopped clock at 0; nothing drives it
       seekListeners.clear();
       builds = new WeakMap();

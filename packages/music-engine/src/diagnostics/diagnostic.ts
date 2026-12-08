@@ -21,6 +21,12 @@ export const DIAGNOSTIC_CODES = [
   'limit-exceeded',
   // ADR-0002 A47 (export): alphaTab's GP7 writer failed; no file is produced.
   'export-failed',
+  // Playback start (MUSIC_ENGINE.md §5 *Audio start*): no audio was rendered after Play within the
+  // start deadline; audio stopped being rendered during playback; the player could not be prepared
+  // or refused to start. Stable codes; the details are fixed English text, never browser strings.
+  'audio-not-started',
+  'audio-interrupted',
+  'player-failed',
 ] as const;
 
 export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];

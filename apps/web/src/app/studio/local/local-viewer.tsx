@@ -1,6 +1,11 @@
 'use client';
 
-import { createBrowserPlayback, exportGp7, type BrowserPlayback } from '@musichub/music-engine';
+import {
+  createBrowserPlayback,
+  exportGp7,
+  type BrowserPlayback,
+  type PlaybackAudioStatus,
+} from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
 import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
@@ -8,6 +13,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { exportSummary, gpFileName, type ExportSummary } from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+import { loadFailureMessage, PLAYBACK_UNAVAILABLE, playbackProblem } from '@/lib/playback-problem';
 import {
   formatPosition,
   statusMessage,
@@ -25,8 +31,6 @@ const NOTATION = {
   inkMuted: colors.light['notation.inkMuted'],
   staffLine: colors.light['notation.staffLine'],
 };
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
  * Opens a local file, imports it (`importScore`) and loads it into a browser PlaybackController
@@ -58,6 +62,8 @@ export function LocalViewer() {
   const [status, setStatus] = useState<ViewerStatus>('idle');
   const [fileName, setFileName] = useState<string | null>(null);
   const [settled, setSettled] = useState<SettledPlayback | null>(null);
+  /** The engine's audio state of the latest Play (discrete changes from `onAudioChange`). */
+  const [audio, setAudio] = useState<PlaybackAudioStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
@@ -133,12 +139,14 @@ export function LocalViewer() {
           assetBaseUrl: ALPHATAB_ASSET_BASE_URL,
           notation: NOTATION,
         });
-      } catch (cause) {
+      } catch {
+        // The engine's own message is not shown: it can be browser-specific.
         setStatus('failed');
-        setError(`Playback could not start: ${message(cause)}`);
+        setError(PLAYBACK_UNAVAILABLE);
         return;
       }
       playback.current = instance;
+      instance.controller.onAudioChange(setAudio);
     }
     setStatus('loading');
     const result = await instance.controller.load(imported.document);
@@ -150,12 +158,13 @@ export function LocalViewer() {
       setStatus('ready');
     } else {
       setStatus('failed');
-      setError(`The score could not be loaded (${result.reason}).`);
+      setError(loadFailureMessage(result.reason));
     }
   };
 
   const controller = () => playback.current?.controller;
   const ready = status === 'ready';
+  const problem = ready && audio ? playbackProblem(audio) : null;
 
   /**
    * Writes the opened document as a Guitar Pro file in this browser and downloads it (D7). One
@@ -225,11 +234,29 @@ export function LocalViewer() {
         />
       </div>
       <p data-testid="viewer-status" data-state={status} role="status" className="studio-status">
-        {statusMessage({ status, fileName, trackCount: tracks.length, playback: settled })}
+        {statusMessage({
+          status,
+          fileName,
+          trackCount: tracks.length,
+          playback: settled,
+          audio: audio?.state ?? 'idle',
+        })}
       </p>
       {error ? (
         <Alert id={errorId} variant="danger" data-testid="viewer-error">
           {error}
+        </Alert>
+      ) : null}
+      {problem ? (
+        // Shown only while the latest Play produces no sound; it goes when sound comes, on Pause,
+        // Stop or a new file (the engine's audio state then changes).
+        <Alert
+          variant={problem.variant}
+          title={problem.title}
+          data-testid="playback-alert"
+          data-code={audio?.diagnostic?.code}
+        >
+          {problem.message}
         </Alert>
       ) : null}
       <div className="studio-transport">

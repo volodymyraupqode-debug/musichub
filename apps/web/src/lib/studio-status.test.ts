@@ -35,6 +35,25 @@ describe('statusMessage', () => {
     expect(statusMessage(input({ status: 'ready', playback: 'stopped' }))).toBe('Stopped song.gp.');
   });
 
+  it('never says "Playing" while no sound comes; says it plainly instead', () => {
+    expect(statusMessage(input({ status: 'ready', playback: 'playing', audio: 'stalled' }))).toBe(
+      'No sound from song.gp.',
+    );
+    expect(statusMessage(input({ status: 'ready', playback: null, audio: 'stalled' }))).toBe(
+      'No sound from song.gp.',
+    );
+    expect(statusMessage(input({ status: 'ready', audio: 'failed' }))).toBe(
+      'song.gp could not start playing.',
+    );
+    // Starting is transient: the line keeps the last settled state until sound comes.
+    expect(statusMessage(input({ status: 'ready', playback: 'paused', audio: 'starting' }))).toBe(
+      'Paused song.gp.',
+    );
+    expect(statusMessage(input({ status: 'ready', playback: 'playing', audio: 'running' }))).toBe(
+      'Playing song.gp.',
+    );
+  });
+
   it('does not repeat the error on failure (the Alert carries it)', () => {
     const text = statusMessage(input({ status: 'failed' }));
     expect(text).toBe('No score is ready to play.');

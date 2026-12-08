@@ -37,6 +37,8 @@ function fakeApi() {
       setChannelMute: () => calls.push('mute'),
       setChannelSolo: () => calls.push('solo'),
       resetChannelStates: () => calls.push('reset'),
+      soundFontLoadFailed: new EmitterOfT<Error>(),
+      midiLoadFailed: new EmitterOfT<Error>(),
     },
     midiLoad: new EmitterOfT<alphaTab.midi.MidiFile>(),
     playerReady: new Emitter(),

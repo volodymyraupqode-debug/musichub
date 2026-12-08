@@ -123,6 +123,9 @@ describe('public API (K1)', () => {
       'load-failed',
       'limit-exceeded',
       'export-failed',
+      'audio-not-started',
+      'audio-interrupted',
+      'player-failed',
     ]);
   });
 
