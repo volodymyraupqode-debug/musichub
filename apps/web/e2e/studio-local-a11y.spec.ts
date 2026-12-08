@@ -8,7 +8,7 @@ import { waitForScoreSettled } from './support/score-settled';
 // line for discrete changes, the danger Alert for errors, the labelled playback group, the
 // playback position as a `role="timer"` that is not announced, keyboard operation, both themes and
 // narrow and desktop layouts. These are DOM and accessibility-tree assertions in Playwright
-// Chromium and WebKit (WebKit is not Safari); they do not show how a screen reader announces
+// Chromium, Firefox and WebKit (WebKit is not Safari); they do not show how a screen reader announces
 // anything, and no WCAG compliance is claimed.
 const FIXTURE = path.resolve(
   import.meta.dirname,

@@ -7,7 +7,7 @@ import { waitForScoreSettled } from './support/score-settled';
 // `/studio/local` are the shared Button, styled by the compiled package CSS
 // (`@musichub/ui/styles.css`, imported in the root layout) against a production build without
 // Tailwind. Expected colours come from @musichub/design-tokens, never from copied literals.
-// Playwright Chromium and WebKit only (WebKit is not Safari); the contrast ratios are measured
+// Playwright Chromium, Firefox and WebKit only (WebKit is not Safari); the contrast ratios are measured
 // WCAG 2.x formulas on computed colours, not a WCAG audit. Playback behaviour itself is covered by
 // studio-local.spec.ts.
 const FIXTURE = path.resolve(

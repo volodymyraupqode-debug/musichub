@@ -10,7 +10,7 @@ import { waitForScoreSettled } from './support/score-settled';
 // production build: `exportGp7` of `@musichub/music-engine` runs in the browser, the file is
 // downloaded (nothing is uploaded), warnings and failures are a shared Alert. The tests look inside
 // the downloaded `.gp`; they do not show that Guitar Pro or any other application opens it (OQ2).
-// Playwright Chromium and WebKit only (WebKit is not Safari).
+// Playwright Chromium, Firefox and WebKit only (WebKit is not Safari).
 const GUITAR_AND_PIANO = path.resolve(import.meta.dirname, 'fixtures/guitar-and-piano.musicxml');
 const FLUTE_AND_CELLO = path.resolve(
   import.meta.dirname,

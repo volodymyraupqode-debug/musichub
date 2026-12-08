@@ -16,7 +16,8 @@
 // rule). After a render while not playing (e.g. a load) it never scrolls: a system at least partly
 // in the window counts as shown, so Play moves the page only at the next system; a system out of
 // the window is scrolled to when Play starts. `forceScrollTo` (pause, `scrollToCursor()`) scrolls
-// only when the cursor's system is entirely out of the window. (A "fully visible" rule was not
+// only when the cursor's system is entirely out of the window; a system in the window counts as
+// shown there too, whatever the order of the two calls after a load. (A "fully visible" rule was not
 // enough: the first system of a score near the bottom of the window is borderline, and the
 // render can finish before the page's own layout above the score has settled.) Manual scrolling is never touched. With
 // `ScrollMode.Off` it does nothing; in a horizontal layout (not used by MusicHub) it behaves like
@@ -81,11 +82,20 @@ export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
       : beat.barBounds.masterBarBounds.realBounds.y;
   }
 
-  /** `scrollToCursor()` (pause, load): scroll only when the cursor's system is out of the window. */
+  /**
+   * `scrollToCursor()` (pause, load): scroll only when the cursor's system is out of the window.
+   * A system in the window counts as shown, as after a render: playing on in it does not move the
+   * page. alphaTab calls this after a load as well, before or after the post-render update (the
+   * order varies; observed in Firefox), so it must not undo what that update recorded.
+   */
   forceScrollTo(currentBeatBounds: BeatBounds): void {
     if (this.mode === alphaTab.ScrollMode.Off) return;
-    if (this.horizontal || this.outOfView(currentBeatBounds)) this.scroll(currentBeatBounds);
-    // As alphaTab's default: the next playback update scrolls again, even in the same system.
+    if (!this.horizontal && !this.outOfView(currentBeatBounds)) {
+      this.lastScroll = this.key(currentBeatBounds);
+      return;
+    }
+    this.scroll(currentBeatBounds);
+    // As alphaTab's default after a scroll: the next playback update scrolls again.
     this.lastScroll = -1;
   }
 

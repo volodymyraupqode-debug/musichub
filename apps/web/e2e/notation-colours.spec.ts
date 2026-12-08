@@ -6,7 +6,7 @@ import { expectAttributionVisible, inspectAttribution } from './support/attribut
 // Notation colours applied when alphaTab is created (owner decisions Q1–Q4, 2026-12-03;
 // DESIGN_SYSTEM.md §5): the web app passes the light notation tokens to createBrowserPlayback,
 // which sets alphaTab's `display.resources`. Checked on the colours alphaTab writes into its SVG;
-// nothing here changes that SVG. Playwright Chromium and WebKit only (WebKit is not Safari).
+// nothing here changes that SVG. Playwright Chromium, Firefox and WebKit only (WebKit is not Safari).
 const FIXTURE = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');
 const NOTATION = colors.light;
 const THEMES: ThemeName[] = ['light', 'dark'];

@@ -135,6 +135,8 @@ Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c
 - MusicXML notes always carry an explicit accidental mode (from `<alter>`), so every MusicXML note gets a spelling.
 - alphaTex shares alphaTab's global built-in percussion articulation objects between Scores; tests replace an articulation instead of changing it in place.
 - Random bytes make an alphaTab importer throw something other than "unsupported format": `load-failed`, not `unsupported-format`.
+- alphaTab's GP7 reader (`GpifParser`) applies a track's `<Transpose>` only to the staves that exist when it reads it; the further staves of a multi-staff track are created later and come back with no transposition. Seen on MusicHub's own GP7 export of a two-staff guitar (`src/export/gp7-round-trip.test.ts`, asserted per staff); it applies to any GP7 file read through alphaTab 1.9.0. Not reported by the importer: alphaTab's model gives no sign of it.
+- The GP7 reader gives every note an explicit spelling (the file stores the written accidental), so a GP7 import has a spelling on every pitched note.
 
 ## Render Score (MHD v1 → alphaTab 1.9.0, PR 4b)
 
@@ -144,7 +146,7 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 
 | Evidence | What it shows | Tests |
 |---|---|---|
-| 10 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–8, 1–10 and 1–32 (33, 34 and more: rejected), slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
+| 11 hand-written synthetic MHD documents (`src/test-support/render-synthetic.ts`) | one mapping rule each: transposing staves, dynamics, ottava, percussion, endings 1–8, 1–10 and 1–32 (33, 34 and more: rejected), slurs, articulations, fermatas, values alphaTab changes in `finish()` | `intent.test.ts` (expected values worked out by hand) |
 | The 4 MHD v1 fixtures of music-model and the 14 S4 MusicXML fixtures imported with `importScore` | the adapter on realistic documents | all of the below |
 | Exact goldens of the complete serialized alphaTab model (`JsonConverter.scoreToJsObject`, generated alphaTab ids removed), diagnostics and validation issues for all 29 inputs (`fixtures/render/expected`) | any change of the built model is visible | `fixtures.test.ts` |
 | Round trip MHD → Render Score → production `fromAlphaTab` → MHD′ on all 29 inputs | every difference is a loss named by a diagnostic or a listed importer normalisation; the losses per input are listed explicitly | `round-trip.test.ts` |
@@ -153,6 +155,10 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 | The four adapter rules (default clef, drum-tab lines, brush without span, mixer rounding) | pinned values; drum-tab lines equal alphaTab's own alphaTex importer for the same notes | `defaults.test.ts` |
 | alphaTab's built-in articulation table and global objects | the 94 built-in ids match alphaTab 1.9.0; Scores get fresh copies; a change to one Score or to a global object leaks nowhere; passes in shuffled order | `articulations.test.ts` |
 | Strategy B regression oracle (A1): independent MHD → alphaTex → alphaTab's alphaTex importer, compared with the Render Score on the complete serialized model (see *Strategy B oracle* below) | Strategy A and alphaTab's own importer build the same model for all 29 inputs, except the pinned alphaTex gaps (D1, found here, is fixed) | `strategy-b.test.ts` |
+
+| GP7 export → `importScore` → MHD′ on every Render Score input and the three export synthetic documents (`src/export/gp7-round-trip.test.ts`; internal round trip, not evidence that Guitar Pro opens the files) | every difference is a reported export or import loss (losses pinned per input), the GP7 reader's added spellings, or the later-staff transposition above; the 19 inputs without a writable track fail with `staff.stringed` for each track (A45) | `gp7-round-trip.test.ts` |
+| One drum kit through every path (`src/integration/percussion-paths.test.ts`) | plain GM 40 and 40 + rimshot both stay GM 40 in the Render Score, the Playback Score MIDI, the NoteEvents, the GP7 file and its re-import; 38 + rimshot keeps articulation 91; the 40 + rimshot loss is reported once (aspect `all`) and passed to the export (rimshot on GM 40 is an open owner decision, ADR-0002 A6) | `percussion-paths.test.ts` |
+| Public declarations emitted in memory from `tsconfig.build.json` | no declaration reachable from `index.d.ts` mentions `@coderline/alphatab` (negative control: internal ones do) | `public-declarations.test.ts` |
 
 **Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); alphaTex export of the Render Score; conversion time on large documents. GP7 export: MUSIC_ENGINE.md §4.4 (ADR-0002 A44–A48); the source reading recorded here (alphaTab 1.9.0's GP7 writer drops every ending of a bar with ending 32) is confirmed by `src/export/gp7.test.ts`, and the export fails for such a bar. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
@@ -373,6 +379,7 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 |---|---|---|---|
 | Ending groups with several repeat ends, endings out of order, final bracket written first, no repeat start (A36) | pass rule | same order and end time | none |
 | Explicit repeat starts, D.S. al Coda, D.C. al Fine, a tempo carried across a repeat (A34) | MHD order | same order and end time | none |
+| The ported S5 order scenarios (spike S5, own work): sequential, repeats, repeat without start, volta, multi-bar volta, D.S., D.C., D.C. al Fine, coda, D.C. al Coda, segno into a repeat, jump inside a repeat, segno segno and double coda, fermatas | the spike's hand-derived order | same order and end time; **note-on parity**: every note-on of the Playback Score MIDI at the tick and key derived from the timeline alone (also for every case above with the same order; a negative control shows a wrong order is caught) | none |
 | Repeat end without its own start after an earlier repeat (A10 patterns, A37) | invariant 7 | its repeat group restarts at every closing | `unsupported`/warning `masterBar.repeatEnd` (A29) |
 | Ending bar after the group's last repeat end, not listing the final pass (A38) | skipped | played on the final pass | `unsupported`/warning `masterBar.alternateEndings` |
 | Repeat end without its own start after an ending group (A39) | repeats from the bar after the group | not repeated | `unsupported`/warning `masterBar.repeatEnd` (A29, A39 wording) |

@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 //
 // Against the production build and its served CSS: `/legal/notices` (real app links) with the
 // real Button markup rendered from the built package (`renderToStaticMarkup`) inserted into the
-// page. Playwright Chromium and WebKit only; WebKit is not Safari. Contrast is the WCAG 2.x
+// page. Playwright Chromium, Firefox and WebKit only; WebKit is not Safari. Contrast is the WCAG 2.x
 // formula on computed colours, not a WCAG audit.
 const THEMES: ThemeName[] = ['light', 'dark'];
 const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'danger'];

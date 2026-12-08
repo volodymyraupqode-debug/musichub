@@ -8,9 +8,11 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
-  // WebKit is Playwright's WebKit build, not Safari (ADR-0004).
+  // Playwright's own browser builds for the pinned @playwright/test (1.65.1: Chromium, Firefox
+  // revision 1572, WebKit). They are not Google Chrome, a Firefox release or Safari (ADR-0004).
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {

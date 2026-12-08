@@ -6,7 +6,7 @@
 import { buildTimeline, type MasterBar, type MhdDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import { createBuilder } from '../test-support/mhd-builder.js';
-import { renderMidi, steppedSynth } from '../test-support/playback-midi.js';
+import { notes, renderMidi, steppedSynth } from '../test-support/playback-midi.js';
 import { toAlphaTab } from '../render/to-alphatab.js';
 import { toPlaybackScore } from './to-playback-score.js';
 
@@ -293,4 +293,155 @@ describe('MHD timeline vs alphaTab 1.9.0', () => {
       expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
     },
   );
+});
+
+/**
+ * The order scenarios of spike S5 (`spikes/s2-mhd-to-alphatab/src/timeline/scenarios.ts`, own
+ * work), written again with this package's builder: every bar plays four quarters of pitch
+ * 60 + bar index. `order` is the spike's hand-derived MHD order (ADR-0002 A10–A15, [CONV] 1–3);
+ * the spike's second tracks, ties, grace and ottava scenarios are not ported here (ties and graces:
+ * `note-events.test.ts`).
+ */
+const S5: [string, Spec, number[]][] = [
+  ['sequential', [{}, {}, {}, {}], [0, 1, 2, 3]],
+  [
+    'repeat',
+    [
+      {},
+      { repeatStart: true },
+      { repeatEnd: { count: 2 } },
+      {},
+      { repeatStart: true, repeatEnd: { count: 3 } },
+      {},
+    ],
+    [0, 1, 2, 1, 2, 3, 4, 4, 4, 5],
+  ],
+  ['repeat-without-start', [{}, { repeatEnd: { count: 2 } }, {}], [0, 1, 0, 1, 2]],
+  [
+    'volta',
+    [
+      {},
+      { repeatStart: true },
+      { alternateEndings: [1, 2], repeatEnd: { count: 3 } },
+      { alternateEndings: [3] },
+      {},
+    ],
+    [0, 1, 2, 1, 2, 1, 3, 4],
+  ],
+  [
+    'volta-multibar',
+    [
+      {},
+      { repeatStart: true },
+      { alternateEndings: [1] },
+      { alternateEndings: [1], repeatEnd: { count: 2 } },
+      { alternateEndings: [2] },
+      {},
+    ],
+    [0, 1, 2, 3, 1, 4, 5],
+  ],
+  [
+    'dal-segno',
+    [{}, { direction: 'segno' }, {}, { direction: 'dalSegno' }, {}],
+    [0, 1, 2, 3, 1, 2, 3, 4],
+  ],
+  [
+    'da-capo-al-fine',
+    [{}, { direction: 'fine' }, {}, { direction: 'daCapoAlFine' }],
+    [0, 1, 2, 3, 0, 1],
+  ],
+  ['da-capo', [{}, {}, { direction: 'daCapo' }, {}], [0, 1, 2, 0, 1, 2, 3]],
+  [
+    'coda',
+    [
+      {},
+      { direction: 'segno' },
+      { direction: 'toCoda' },
+      { direction: 'dalSegnoAlCoda' },
+      { direction: 'coda' },
+      {},
+    ],
+    [0, 1, 2, 3, 1, 2, 4, 5],
+  ],
+  [
+    'da-capo-al-coda',
+    [{}, { direction: 'toCoda' }, { direction: 'daCapoAlCoda' }, { direction: 'coda' }],
+    [0, 1, 2, 0, 1, 3],
+  ],
+  [
+    'segno-with-repeat',
+    [
+      {},
+      { direction: 'segno', repeatStart: true },
+      { repeatEnd: { count: 2 }, direction: 'fine' },
+      { direction: 'dalSegnoAlFine' },
+    ],
+    [0, 1, 2, 1, 2, 3, 1, 2],
+  ],
+  [
+    'jump-inside-repeat',
+    [{}, { repeatStart: true }, { repeatEnd: { count: 2 }, direction: 'daCapo' }, {}],
+    [0, 1, 2, 1, 2, 0, 1, 2, 3],
+  ],
+  [
+    'segno-segno-double-coda',
+    [{}, { direction: 'segnoSegno' }, {}, { direction: 'doubleCoda' }, {}],
+    [0, 1, 2, 3, 4],
+  ],
+  [
+    'fermatas add no time',
+    [{ fermatas: [{ position: [0, 1] }] }, { fermatas: [{ position: [1, 2], type: 'long' }] }, {}],
+    [0, 1, 2],
+  ],
+];
+
+/**
+ * Note-ons expected from MHD alone: the played bars of music-model's timeline (no alphaTab), each
+ * with the four quarters of `documentOf` at its played start tick.
+ */
+function expectedNoteOns(doc: MhdDocument): string[] {
+  const timeline = buildTimeline(doc);
+  if (!timeline.ok) throw new Error(JSON.stringify(timeline.issues));
+  return timeline.timeline.played.flatMap((bar) =>
+    [0, 1, 2, 3].map((quarter) => `${bar.startTick + quarter * 960}:${60 + bar.bar}`),
+  );
+}
+
+/** Note-ons of alphaTab's MIDI of the Playback Score (the playback source, A5). */
+function alphaTabNoteOns(doc: MhdDocument): string[] {
+  const playback = toPlaybackScore(doc);
+  if (!playback.ok) throw new Error('conversion failed');
+  const midi = renderMidi(playback.score);
+  return notes(midi.file).map((note) => `${note.on - midi.tickShift}:${note.key}`);
+}
+
+describe('S5 scenarios (ported from the spike): MHD timeline vs alphaTab 1.9.0', () => {
+  it.each(S5)('%s: the MHD order is the hand-derived order', (_name, spec, order) => {
+    const timeline = buildTimeline(documentOf(spec));
+    if (!timeline.ok) throw new Error(JSON.stringify(timeline.issues));
+    expect(timeline.timeline.played.map((bar) => bar.bar)).toEqual(order);
+  });
+
+  it.each(S5)('%s: alphaTab plays the same order and duration, no warning', (_name, spec) => {
+    const result = compare(documentOf(spec));
+    expect(result.warnings).toEqual([]);
+    expect(result.mhd).toBe(result.alphaTab);
+    expect(result.durationMs).toBeCloseTo(result.alphaTabEndMs, 6);
+  });
+});
+
+describe('S5 note-on parity: every note-on alphaTab plays, at the tick and key MHD expects', () => {
+  it.each([...SAME, ...S5.map(([name, spec]): [string, Spec] => [name, spec])])(
+    '%s',
+    (_name, spec) => {
+      const doc = documentOf(spec);
+      expect(alphaTabNoteOns(doc)).toEqual(expectedNoteOns(doc));
+    },
+  );
+
+  it('detects a wrong order: a D.C. alphaTab plays differs from the same bars without it', () => {
+    const jump = documentOf([{}, {}, { direction: 'daCapo' }, {}]);
+    const straight = documentOf([{}, {}, {}, {}]);
+    expect(alphaTabNoteOns(jump)).not.toEqual(expectedNoteOns(straight));
+  });
 });
