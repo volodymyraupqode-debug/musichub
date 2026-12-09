@@ -298,6 +298,8 @@ Rules that the S5 prototype used and that match alphaTab 1.9.0 in every golden s
 - D1: implement the implicit Playback Score `repeatStart` in `music-engine` and verify the MHD order against `MidiFileGenerator`; report a failure to the owner (A10).
 - D2: implement invariant 14 in `validateDocument` with an issue code; review and adapt the S2-05 `repeats` fixture in a separately scoped task (A11).
 - Half-open hi-hat: keep the timeline on the MHD key and keep the documented exception in the parity tests (A12).
+
+*Phase 1 verification (2026-12-09, branch `phase1/s5-timeline-parity`; clarification, no new decision):* under A42 the NoteEvents are alphaTab's note-ons placed on MusicHub's timeline, so the Phase 1 parity subject is that timeline (order, bar ticks, tempo map, lead-in, end) with its NoteEvents, plus the MIDI export, compared with the MIDI the player loads; the S5 spike's comparison rules are kept (exact integers; tempo to 10⁻⁶). The audit (MUSIC_ENGINE.md §3.5 *S5 timeline parity*) finds parity on 46 scenarios and 29 inputs except the documented differences (A12, A29, A38, P5, A42/A5, A52, A51) and found no new defect. D1 remains unverified because A10 is deferred (A29), and the structure an ending bar that opens the next repeat remains refused; the S5 criterion is therefore not declared met.
 - [CONV] 1–3: implement and test them in `music-model/timeline` (A13).
 - [CONV] 4: implement invariant 15 with an issue code and test it (A14).
 - Default dynamic: decide during MHD v1 finalisation (A15).

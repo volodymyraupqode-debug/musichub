@@ -225,6 +225,22 @@ What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` check
 | Determinism, immutability | equal input → equal bytes; input unchanged (frozen input) | — | hand, fixtures (byte for byte) |
 | Failures | invalid document, an order the timeline refuses, a value MIDI cannot hold | `invalid-document`, `unsupported`, `export-failed` | hand, bytes |
 
+## S5 timeline parity (MUSIC_ENGINE.md §3.5 *S5 timeline parity*)
+
+Oracle: the MIDI the player loads (alphaTab 1.9.0 `MidiFileGenerator`, the `midiLoad` hook's Playback MIDI, `midiLoaded` end from the offline synthesizer). Subjects: music-model's timeline with the NoteEvents (`musicHubSide`) and the MIDI export projection (`exportSide`). Node only. Test: `src/playback/s5-parity.test.ts`; harness and corpus: `src/test-support/s5-parity.ts`, `s5-corpus.ts`.
+
+| Area | Scenarios | Result | Documented differences |
+|---|---|---|---|
+| Structure (repeats, endings, D.C., D.S., Fine, coda, [CONV] 1–3, segno on a pickup) | 20 (the spike's 13 order scenarios with whole notes, 7 with content) | equal | A29 (D1, both orders asserted); A38 in `timeline-parity.test.ts` |
+| Timing (time signatures, tempo positions and passes, triplet feel, pickups, rests, empty bars and voices, 17 tracks) | 9 | equal | A42/A5 (NoteEvents for tracks the Playback Score leaves out; the export fails, A53) |
+| Notes (durations, dots, tuplets, ties, articulations, trill, tremolo, brush, graces) | 9 | equal | A52 for the export (a tie carried across a D.C. meets the replayed key) |
+| Boundaries (lead-in, final pickup with tempo and pedal after its end, under-full last bar, pedal, bar 0 tempo with a lead-in) | 6 | equal | P5 (pedal note-offs only in the Playback MIDI) |
+| Percussion (kit, half-open, rim shots, choke, edge) | 2 | equal | A12 (42 + half-open sounds as 46) |
+| Render Score inputs (MHD, synthetic, MusicXML) | 29 | equal where the orders agree | A12, P5 |
+| Outside the denominator | D2 (rejected, A11); an ending bar that opens the next repeat (refused, open decision) | asserted | — |
+
+Detection: the harness fails on the timeline before the grace fix (9 checks) and on the code before the end-of-score fix (the final-pickup checks). Not established: A10 (deferred, A29); browser or audible evidence; Guitar Pro imports.
+
 ## Render Score (MHD v1 → alphaTab 1.9.0, PR 4b)
 
 Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported from the package entry point). It builds the **Render Score** only (ADR-0002 A5, A27): every MHD track, percussion included, for notation and hit-testing. It is not a Playback Score and must never be the source of MIDI playback or MIDI export: every track keeps alphaTab's default channels 0/0 as a placeholder (no channel allocation), no implicit repeat start is added (A10), and no `midiLoad` hook exists. Those are PR 4c.
