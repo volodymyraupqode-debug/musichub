@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "resolution": 960,
+  "tempo": [[0, 500000]],
+  "timeSignatures": [[0, 33, 32]],
+  "keySignatures": [[0, 0, false]],
+  "tracks": [
+    {
+      "name": "MusicHub S4 mx10-grace-notes",
+      "controls": [],
+      "notes": [],
+      "copyright": "Original MusicHub test fixture (own work)"
+    },
+    {
+      "name": "Piano",
+      "controls": [
+        [0, 176, 0, 0],
+        [0, 176, 7, 119],
+        [0, 176, 10, 64],
+        [0, 176, 32, 0],
+        [0, 192, 0, 0]
+      ],
+      "notes": [
+        [0, 0, 74, 95, 120],
+        [120, 0, 72, 95, 960],
+        [1080, 0, 76, 95, 120],
+        [1200, 0, 74, 95, 840],
+        [2040, 0, 77, 95, 120],
+        [2160, 0, 76, 95, 1800]
+      ]
+    }
+  ]
+}

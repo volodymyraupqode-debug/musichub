@@ -4,6 +4,8 @@
 > Product name: **MusicHub** (approved 2026‑11‑21, Q1 resolved). The earlier working name "Guitar Studio" is retired.
 > Documentation language: English. The root `*.md` files are the source of truth. If two of them disagree, fix the docs before writing code.
 >
+> **Changelog v0.2.14:** §2.1: the MIDI file export row names `exportMidi` (MUSIC_ENGINE.md §4.5; ADR-0002 Amendment 21, proposed): an own SMF writer with the notes from NoteEvents, instead of the file from alphaTab's MIDI generator.
+>
 > **Changelog v0.2.13:** §7: the alphaTab attribution's colour may follow alphaTab's public `display.resources.staffLineColor` setting (owner decision 2026-12-03, Option D): shape, size, geometry and placement stay alphaTab's; ≥ 3:1 against the notation paper; no post-processing, overlays, clipping, replacement or per-bar styling of the attribution-bearing bar. All other attribution rules unchanged.
 >
 > **Changelog v0.2.12:** Q22 resolved (SeaweedFS); D1 (ESLint 10), D2 (single TypeScript 6), D3 (PHP 8.4 via `php84`) recorded in §5 and ADR‑0006/0007.
@@ -80,7 +82,7 @@
 | MusicXML (`.xml .musicxml .mxl`) | ✅ | ❌ not in v1 (Q3 resolved: post‑v1; alphaTab has no exporter) |
 | Capella (`.capx`) | ✅ | ❌ |
 | alphaTex (text) | ✅ | ✅ |
-| MIDI file (`.mid`) | ❌ not in v1 (Q4 resolved: post‑v1; alphaTab has no importer) | ✅ (SMF via alphaTab MIDI generator) |
+| MIDI file (`.mid`) | ❌ not in v1 (Q4 resolved: post‑v1; alphaTab has no importer) | ✅ (Standard MIDI File format 1, `exportMidi`; notes from alphaTab's MIDI generator through NoteEvents; MUSIC_ENGINE.md §4.5, contract proposed) |
 | Audio (WAV) | — | ✅ (alphaTab `exportAudio` gives 32‑bit float PCM; we encode WAV) |
 | MusicHub document (`.mhd.json`) | ✅ | ✅ (native, MUSIC_ENGINE.md §3) |
 

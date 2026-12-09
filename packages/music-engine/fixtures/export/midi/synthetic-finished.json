@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "beat.grace",
+      "mhdIds": ["FI0000000002"],
+      "detail": "A leading before-beat grace starts 120 ticks before the first bar, earlier than the timeline's lead-in of 60 ticks; the whole file starts at the grace"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.bend",
+      "mhdIds": ["FI0000000012", "FI0000000014", "FI0000000018"],
+      "detail": "Bends are not written to the MIDI file (no pitch-bend events in this version); the note sounds at its unbent pitch"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "beat.effects.whammy",
+      "mhdIds": ["FI0000000019"],
+      "detail": "Whammy bar is not written to the MIDI file (no pitch-bend events in this version)"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.slideOut",
+      "mhdIds": ["FI0000000022"],
+      "detail": "Slides are not written to the MIDI file (no pitch-bend events in this version); after a legato slide the target note is not struck again and the first note is held at its own pitch"
+    }
+  ],
+  "issues": [],
+  "bytes": 207
+}

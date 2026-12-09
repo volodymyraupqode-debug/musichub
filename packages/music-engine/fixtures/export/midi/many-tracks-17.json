@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["MT0000000192", "MT0000000024"],
+      "detail": "Track \"Synth 16\" shares MIDI channel 2 with track \"Synth 2\" (same program, bank, volume and pan)"
+    },
+    {
+      "code": "engine-policy",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["MT0000000204", "MT0000000012"],
+      "detail": "Track \"Synth 17\" shares MIDI channel 1 with track \"Synth 1\" (same program, bank, volume and pan)"
+    }
+  ],
+  "issues": [],
+  "bytes": 1435
+}

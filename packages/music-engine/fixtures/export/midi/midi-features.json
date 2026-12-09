@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "playback-ignored",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["MI0000000113"],
+      "detail": "Mute and solo are mixer states, not MIDI data: every track is written and sounds"
+    },
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.duration",
+      "mhdIds": ["MI0000000016"],
+      "detail": "A note is struck again on the same key and MIDI channel while it still sounds; the sounding note ends where the new one starts"
+    }
+  ],
+  "issues": [],
+  "bytes": 837
+}

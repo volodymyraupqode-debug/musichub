@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "diagnostics": [],
+  "issues": [
+    {
+      "code": "ottava-not-displayed",
+      "path": ["tracks", 0, "staves", 0, "bars", 2, "ottava"],
+      "message": "An ottava is shown only on a non-percussion staff with standard notation",
+      "severity": "warning"
+    }
+  ],
+  "bytes": 241
+}
