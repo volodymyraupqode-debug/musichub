@@ -341,10 +341,28 @@ describe('lead-in and pickups', () => {
       [0, 33, 32],
       [3960, 4, 4],
     ]);
-    // The timeline's lead-in (60) is shorter than where alphaTab places the grace (120): reported.
-    expect(diagnostics).toContainEqual(
-      expect.objectContaining({ code: 'approximated', feature: 'beat.grace' }),
-    );
+    // The timeline's lead-in is the grace's 120 ticks (group of one: a 32nd's playback length), so
+    // the file needs no correction of its own and reports none.
+    expect(diagnostics.filter((d) => d.feature === 'beat.grace')).toEqual([]);
+  });
+
+  it('note-ons are where the Playback MIDI plays them: one origin, no export-only shift', () => {
+    for (const doc of [finishedDocument(), midiFeatureDocument(), midiGuitarDocument()]) {
+      const playback = toPlaybackScore(doc);
+      if (!playback.ok) throw new Error('setup');
+      const settings = new alphaTab.Settings();
+      settings.core.logLevel = alphaTab.LogLevel.None;
+      const { midi } = generatePlaybackMidi(playback.score, settings);
+      const played = midi.events
+        .filter((e): e is alphaTab.midi.NoteOnEvent => e instanceof alphaTab.midi.NoteOnEvent)
+        .map((e) => e.tick)
+        .sort((a, b) => a - b);
+      const { file } = project(doc);
+      const written = file.tracks
+        .flatMap((t) => of(t.events, 'noteOn').map((e) => e.tick))
+        .sort((a, b) => a - b);
+      expect(written).toEqual(played);
+    }
   });
 
   it("pickup convention (A51): the first bar's real length in the file, the MHD signature unchanged", () => {

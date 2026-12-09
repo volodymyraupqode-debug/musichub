@@ -2,14 +2,6 @@
   "ok": true,
   "diagnostics": [
     {
-      "code": "approximated",
-      "severity": "info",
-      "aspect": "export",
-      "feature": "beat.grace",
-      "mhdIds": ["FI0000000002"],
-      "detail": "A leading before-beat grace starts 120 ticks before the first bar, earlier than the timeline's lead-in of 60 ticks; the whole file starts at the grace"
-    },
-    {
       "code": "unsupported",
       "severity": "warning",
       "aspect": "export",

@@ -89,11 +89,30 @@ function beatTicks(beat: Beat): number {
   return ticks;
 }
 
-/** A grace beat's playback length in alphaTab 1.9.0 (`Beat.updateDurations`). */
-function graceTicks(beat: Beat): number {
-  if (beat.duration.value === 16) return valueToTicks(64);
-  if (beat.duration.value === 32) return valueToTicks(128);
-  return valueToTicks(32);
+/**
+ * A grace beat's playback length in alphaTab 1.9.0, from the size of its group (consecutive grace
+ * beats of one voice), never from its written value: `Beat.finish` sets a grace's duration to an
+ * eighth for a group of one, a 16th for two and a 32nd for three or more, and
+ * `Beat.updateDurations` then plays an eighth as a 32nd (120 ticks), a 16th as a 64th (60) and a
+ * 32nd as a 128th (30). The written value only affects notation (the Render Score reports it as
+ * approximated).
+ */
+function graceTicks(groupSize: number): number {
+  if (groupSize === 1) return valueToTicks(32);
+  if (groupSize === 2) return valueToTicks(64);
+  return valueToTicks(128);
+}
+
+/** For every beat, the size of the grace group it belongs to (0 for a main beat). */
+function graceGroupSizes(beats: readonly Beat[]): number[] {
+  const sizes = beats.map(() => 0);
+  let start = 0;
+  for (let index = 0; index <= beats.length; index++) {
+    if (index < beats.length && beats[index]?.grace) continue;
+    for (let member = start; member < index; member++) sizes[member] = index - start;
+    start = index + 1;
+  }
+  return sizes;
 }
 
 type Laid = { start: number; length: number };
@@ -109,9 +128,10 @@ function voiceLayout(beats: readonly Beat[]): { firstStart: number; length: numb
   let tick = 0;
   let group: { beat: Beat; laid: Laid }[] = [];
   let previousMain: Laid | undefined;
-  for (const beat of beats) {
+  const groupSizes = graceGroupSizes(beats);
+  for (const [index, beat] of beats.entries()) {
     if (beat.grace) {
-      const entry = { start: tick, length: graceTicks(beat) };
+      const entry = { start: tick, length: graceTicks(groupSizes[index] ?? 1) };
       laid.push(entry);
       group.push({ beat, laid: entry });
       tick += entry.length;
