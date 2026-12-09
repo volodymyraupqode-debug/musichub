@@ -487,3 +487,78 @@ describe('lead-in: a before-beat grace at the very start (alphaTab tick shift)',
     );
   });
 });
+
+describe('grace lengths: alphaTab 1.9.0 sets them from the group size, not the written value (A40)', () => {
+  // alphaTab `Voice.finish` groups consecutive grace beats; `Beat.finish` replaces each grace's
+  // duration by the group size (1 → eighth, 2 → 16th, 3+ → 32nd) before `updateDurations` turns
+  // it into a playback length (eighth → 32nd = 120 ticks, 16th → 64th = 60, 32nd → 128th = 30).
+  const grace = (value: 4 | 8 | 16 | 32, kind: 'beforeBeat' | 'onBeat' = 'beforeBeat') =>
+    beat(value, [note({ pitch: 59 })], { grace: kind });
+  const main = () => beat(1, [note({ pitch: 60 })]);
+  const leadOf = (...beats: ReturnType<typeof beat>[]) =>
+    timelineOf(documentOf([{}], [track('piano', [pitchStaff([bar(beats)])])]));
+
+  it.each([
+    ['one 16th', [16], 120],
+    ['one 32nd', [32], 120],
+    ['one quarter', [4], 120],
+    ['two 8ths', [8, 8], 120],
+    ['two 32nds', [32, 32], 120],
+    ['three 8ths', [8, 8, 8], 90],
+    ['three 16ths', [16, 16, 16], 90],
+    ['five 16ths', [16, 16, 16, 16, 16], 150],
+  ] as const)('a leading group of %s', (_name, values, lead) => {
+    const t = leadOf(...values.map((value) => grace(value)), main());
+    expect(t.leadInTicks).toBe(lead);
+    expect(t.tempo[0]).toEqual({ tick: -lead, bpm: 120, ms: 0 });
+    expect(tickToMs(t, 0)).toBe((lead * 60_000) / (120 * 960));
+    expect(t.played.map((b) => b.startTick)).toEqual([0]); // score positions are not shifted
+    expect(t.durationMs).toBe(((lead + 3840) * 60_000) / (120 * 960));
+  });
+
+  it('regression: one leading 16th grace (synthetic-finished) is 120 ticks, not 60', () => {
+    const t = leadOf(grace(16), beat(4, [note({ pitch: 59 })]), beat(2, [note({ pitch: 60 })]));
+    expect(t.leadInTicks).toBe(120);
+    expect(tickToMs(t, -120)).toBe(0);
+    expect(tickToMs(t, 0)).toBe(62.5);
+  });
+
+  it('a pickup: the group-size length is in the pickup and in the lead-in', () => {
+    const pickupOf = (...beats: ReturnType<typeof beat>[]) =>
+      timelineOf(
+        documentOf(
+          [{ isAnacrusis: true }, {}],
+          [track('piano', [pitchStaff([bar(beats), bar([rest(1)])])])],
+        ),
+      );
+    const one = pickupOf(grace(16), beat(4, [note({ pitch: 60 })]));
+    expect([one.written.barLengthTicks[0], one.leadInTicks]).toEqual([960 + 120, 120]);
+    const three = pickupOf(grace(8), grace(8), grace(8), beat(4, [note({ pitch: 60 })]));
+    expect([three.written.barLengthTicks[0], three.leadInTicks]).toEqual([960 + 90, 90]);
+    // On-beat graces take their time from the main beat: no pickup growth, no lead-in.
+    const onBeat = pickupOf(
+      grace(16, 'onBeat'),
+      grace(16, 'onBeat'),
+      beat(4, [note({ pitch: 60 })]),
+    );
+    expect([onBeat.written.barLengthTicks[0], onBeat.leadInTicks]).toEqual([960, 0]);
+  });
+
+  it('several voices and staves: the earliest group decides the lead-in', () => {
+    const upper = bar([grace(16), grace(16), grace(16), main()]); // 90
+    const lower = bar([grace(32), main()]); // 120
+    const t = timelineOf(
+      documentOf([{}], [track('piano', [pitchStaff([upper]), pitchStaff([lower])])]),
+    );
+    expect(t.leadInTicks).toBe(120);
+  });
+
+  it('graces later in the bar, on-beat graces at the start and scores without graces: no lead-in', () => {
+    expect(
+      leadOf(beat(2, [note({ pitch: 57 })]), grace(16), beat(2, [note({ pitch: 60 })])).leadInTicks,
+    ).toBe(0);
+    expect(leadOf(grace(16, 'onBeat'), main()).leadInTicks).toBe(0);
+    const plain = leadOf(main());
+    expect([plain.leadInTicks, plain.totalTicks, plain.durationMs]).toEqual([0, 3840, 2000]);
+  });
+});

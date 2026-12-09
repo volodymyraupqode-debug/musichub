@@ -441,23 +441,9 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
   for (const d of noteEvents.diagnostics) {
     if (d.feature !== 'note.velocity') diagnostics.push({ ...d, aspect: 'export' });
   }
-  // The file starts at the earliest sound: the timeline's lead-in, or an earlier note event (a
-  // leading before-beat grace whose MHD duration alphaTab 1.9.0 changes; the timeline's lead-in is
-  // then shorter than where alphaTab's generator places the grace). One shift for the whole file.
-  const earliest = noteEvents.events.reduce((min, event) => Math.min(min, event.startTick), 0);
-  const lead = Math.max(timeline.leadInTicks, Math.ceil(-earliest));
-  if (lead > timeline.leadInTicks) {
-    diagnostics.push({
-      code: 'approximated',
-      severity: 'info',
-      aspect: 'export',
-      feature: 'beat.grace',
-      mhdIds: noteEvents.events
-        .filter((event) => event.startTick < -timeline.leadInTicks)
-        .map((event) => event.noteId),
-      detail: `A leading before-beat grace starts ${lead} ticks before the first bar, earlier than the timeline's lead-in of ${timeline.leadInTicks} ticks; the whole file starts at the grace`,
-    });
-  }
+  // The file's tick 0 is the timeline's audio-time origin (score tick −leadInTicks), the same
+  // origin playback and NoteEvents use; no NoteEvent starts before it (MUSIC_ENGINE.md §3.5).
+  const lead = timeline.leadInTicks;
   const at = (tick: number) => Math.round(tick + lead);
   const endTick = at(timeline.totalTicks);
 
