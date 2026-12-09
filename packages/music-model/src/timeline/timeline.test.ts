@@ -562,3 +562,143 @@ describe('grace lengths: alphaTab 1.9.0 sets them from the group size, not the w
     expect([plain.leadInTicks, plain.totalTicks, plain.durationMs]).toEqual([0, 3840, 2000]);
   });
 });
+
+describe('the end of the score: nothing positioned at or after it takes effect', () => {
+  // The score ends at the end of its last played bar (`totalTicks`). Positions are fractions of
+  // the nominal bar (A33), so in a pickup played last, a position past its real length lies after
+  // the end. alphaTab 1.9.0 writes such a tempo change anyway and its MIDI then ends there: a
+  // silent tail. The tempo map holds no point at or after the end.
+  const quarter = () => bar([beat(4, [note({ pitch: 60 })])]);
+  const piano = (bars: ReturnType<typeof bar>[]) => [track('piano', [pitchStaff(bars)])];
+  const tempoOf = (t: Timeline) => t.tempo.map((p) => [p.tick, p.bpm, p.ms]);
+
+  it('regression: a one-bar pickup with a change at 1/2 of 4/4 ends at 960 ticks / 500 ms, no point at 1920', () => {
+    const t = timelineOf(
+      documentOf(
+        [
+          {
+            isAnacrusis: true,
+            tempoChanges: [
+              { position: [0, 1], bpm: 120 },
+              { position: [1, 2], bpm: 90 },
+            ],
+          },
+        ],
+        piano([quarter()]),
+      ),
+    );
+    expect([t.totalTicks, t.durationMs]).toEqual([960, 500]);
+    expect(tempoOf(t)).toEqual([[0, 120, 0]]);
+  });
+
+  it('a change exactly at the pickup end is after the last tick: dropped; one inside it stays', () => {
+    const at = (position: [number, number]) =>
+      timelineOf(
+        documentOf(
+          [
+            {
+              isAnacrusis: true,
+              tempoChanges: [
+                { position: [0, 1], bpm: 120 },
+                { position, bpm: 60 },
+              ],
+            },
+          ],
+          piano([quarter()]),
+        ),
+      );
+    expect(tempoOf(at([1, 4]))).toEqual([[0, 120, 0]]);
+    const inside = at([1, 8]);
+    expect(tempoOf(inside)).toEqual([
+      [0, 120, 0],
+      [480, 60, 250],
+    ]);
+    expect(inside.durationMs).toBe(250 + 500);
+  });
+
+  it('a pickup that is not played last keeps its change: it falls inside the next bar (A33, unchanged)', () => {
+    const t = timelineOf(
+      documentOf(
+        [
+          {
+            isAnacrusis: true,
+            tempoChanges: [
+              { position: [0, 1], bpm: 120 },
+              { position: [1, 2], bpm: 60 },
+            ],
+          },
+          {},
+        ],
+        piano([quarter(), bar([rest(1)])]),
+      ),
+    );
+    expect(tempoOf(t)).toEqual([
+      [0, 120, 0],
+      [1920, 60, 1000],
+    ]);
+    expect(t.durationMs).toBe(1000 + 3000); // 960 → 1920 at 120 bpm, then 2880 ticks at 60 bpm
+  });
+
+  it('D.C. al Fine ending in the pickup: the change counts on the first pass, not after the end', () => {
+    const t = timelineOf(
+      documentOf(
+        [
+          {
+            isAnacrusis: true,
+            direction: 'fine',
+            tempoChanges: [
+              { position: [0, 1], bpm: 120 },
+              { position: [1, 2], bpm: 60 },
+            ],
+          },
+          {},
+          { direction: 'daCapoAlFine' },
+        ],
+        piano([quarter(), bar([rest(1)]), bar([rest(1)])]),
+      ),
+    );
+    expect(t.played.map((b) => [b.bar, b.startTick])).toEqual([
+      [0, 0],
+      [1, 960],
+      [2, 4800],
+      [0, 8640],
+    ]);
+    expect(t.totalTicks).toBe(9600);
+    // The first pass's change at 1920; the last pass's at 8640 + 1920 = 10560 is after the end.
+    expect(t.tempo.map((p) => [p.tick, p.bpm])).toEqual([
+      [0, 120],
+      [1920, 60],
+      [8640, 120],
+    ]);
+    expect(t.durationMs).toBe(1000 + 7000 + 500); // 0–1920 at 120, 1920–8640 at 60, 8640–9600 at 120
+  });
+
+  it('a leading grace with a terminal pickup: the change (written lead-in ticks earlier) is still after the end', () => {
+    const pickup = bar([
+      beat(8, [note({ pitch: 59 })], { grace: 'beforeBeat' }),
+      beat(4, [note({ pitch: 60 })]),
+    ]);
+    const t = timelineOf(
+      documentOf(
+        [
+          {
+            isAnacrusis: true,
+            tempoChanges: [
+              { position: [0, 1], bpm: 120 },
+              { position: [1, 2], bpm: 90 },
+            ],
+          },
+        ],
+        piano([pickup]),
+      ),
+    );
+    expect([t.leadInTicks, t.totalTicks]).toEqual([120, 1080]);
+    expect(tempoOf(t)).toEqual([[-120, 120, 0]]);
+    expect(t.durationMs).toBe(((120 + 1080) * 60_000) / (120 * 960));
+  });
+
+  it('an under-full last bar (not a pickup) lasts its nominal length: the rest is notated silence', () => {
+    const t = timelineOf(documentOf([{}, {}], piano([bar([rest(1)]), quarter()])));
+    expect([t.totalTicks, t.durationMs]).toEqual([7680, 4000]);
+  });
+});

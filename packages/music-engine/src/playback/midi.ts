@@ -40,6 +40,7 @@ export function generatePlaybackMidi(
   );
   generator.applyTranspositionPitches = false;
   generator.generate();
+  dropTempoAfterEnd(midi, endTick(generator.tickLookup, midi.tickShift));
   return {
     midi,
     naturalTickShift: natural,
@@ -47,4 +48,25 @@ export function generatePlaybackMidi(
     transpositionPitches: new Map(generator.transpositionPitches),
     tickLookup: generator.tickLookup,
   };
+}
+
+/** The end of the score in MIDI ticks: the end of the last played master bar, shifted. */
+export function endTick(lookup: alphaTab.midi.MidiTickLookup, tickShift: number): number {
+  const last = lookup.masterBars[lookup.masterBars.length - 1];
+  return (last?.end ?? 0) + tickShift;
+}
+
+/**
+ * The score ends at `end` (MUSIC_ENGINE.md §3.5 *End of the score*). alphaTab 1.9.0 writes a tempo
+ * change positioned past the real length of a pickup played last after the End of Track, and its
+ * player then ends at that event: a silent tail. Such a change takes no effect, so it is removed;
+ * every other event is kept.
+ */
+function dropTempoAfterEnd(midi: alphaTab.midi.MidiFile, end: number): void {
+  for (const track of midi.tracks) {
+    const kept = track.events.filter(
+      (event) => !(event instanceof alphaTab.midi.TempoChangeEvent && event.tick >= end),
+    );
+    if (kept.length !== track.events.length) track.events.splice(0, track.events.length, ...kept);
+  }
 }
