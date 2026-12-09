@@ -234,16 +234,19 @@ export function pedalIntervals(
       }
     });
   }
-  transitions.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  // A marking at or after the end of the score takes no effect (MUSIC_ENGINE.md §3.5 *End of the
+  // score*); a pedal still down there is released at the end.
+  const effective = transitions.filter((transition) => transition.tick < timeline.totalTicks);
+  effective.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const staves = new Map<number, boolean>();
   const isDown = () => [...staves.values()].some(Boolean);
   const intervals: { down: number; up: number }[] = [];
   let downAt: number | undefined;
-  for (let i = 0; i < transitions.length;) {
-    const tick = transitions[i]?.tick ?? 0;
+  for (let i = 0; i < effective.length;) {
+    const tick = effective[i]?.tick ?? 0;
     const before = isDown();
-    for (; i < transitions.length && transitions[i]?.tick === tick; i++) {
-      const transition = transitions[i];
+    for (; i < effective.length && effective[i]?.tick === tick; i++) {
+      const transition = effective[i];
       if (transition) staves.set(transition.staff, transition.down);
     }
     const after = isDown();

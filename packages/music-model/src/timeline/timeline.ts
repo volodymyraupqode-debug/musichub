@@ -18,7 +18,8 @@
 // alphaTab's `Voice.finish` does, from per-beat truncated durations. MHD fractions stay exact.
 // Tempo (A34): every played occurrence of a bar applies its tempo changes at their positions
 // (measured against the nominal bar length, also in a pickup bar); otherwise the last tempo played
-// continues. Fermatas add no time (A41).
+// continues. Fermatas add no time (A41). The score ends at the end of the last played bar: a
+// change at or after it (a position past the real length of a pickup played last) takes no effect.
 import { PPQ } from '../constants.js';
 import type { Beat, MasterBar, MhdDocument, TimeSignature } from '../schema/document.js';
 import { ISSUE_CODES, type ValidationIssue } from '../validate/issues.js';
@@ -264,8 +265,12 @@ export function buildTimeline(doc: MhdDocument): TimelineResult {
     })),
   );
   changes.sort((a, b) => a.tick - b.tick);
+  // The score ends at `totalTicks`. A change at or after it takes no effect (a position past a
+  // pickup's real length in the last played bar, A33): it is not in the tempo map, so no consumer
+  // (the MIDI export's conductor track among them) extends the score with a silent tail.
+  const effective = changes.filter((change, index) => index === 0 || change.tick < totalTicks);
   const tempo: TempoPoint[] = [];
-  for (const change of changes) {
+  for (const change of effective) {
     const previous = tempo[tempo.length - 1];
     if (previous && previous.tick === change.tick) {
       previous.bpm = change.bpm;
