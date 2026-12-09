@@ -26,7 +26,7 @@ import {
 import { DOCUMENT_ID, sequentialIds } from '../test-support/fixtures.js';
 import { createBuilder } from '../test-support/mhd-builder.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
-import { fingeringDocument } from '../test-support/render-synthetic.js';
+import { finishedDocument, fingeringDocument } from '../test-support/render-synthetic.js';
 import { exportGp7 } from './gp7.js';
 import { exportGp7With } from './gp7-pipeline.js';
 
@@ -514,6 +514,51 @@ describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when al
     if (!ok.ok) throw new Error('no Render Score');
     const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(ok.score, settings()));
     expect(count(xml, 'Legato')).toBe(0); // and note slurs are not written at all
+  });
+
+  it('grace durations: Gp7Exporter re-runs finish() on a clone, so a duration set on the export Score is replaced', () => {
+    // Why the export cannot restore an MHD grace duration (the `approximated` beat.duration of the
+    // Render Score): `_cloneScore` goes through JsonConverter, which calls Score.finish() again and
+    // sets every grace beat's duration from its group size (one grace: an eighth).
+    const render = toAlphaTab(finishedDocument());
+    if (!render.ok) throw new Error('no Render Score');
+    const grace = render.score.tracks[0]?.staves[0]?.bars[0]?.voices[0]?.beats[0];
+    expect(grace?.graceType).toBe(alphaTab.model.GraceType.BeforeBeat);
+    if (!grace) throw new Error('no grace beat');
+    grace.duration = alphaTab.model.Duration.ThirtySecond;
+    const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(render.score, settings()));
+    expect(xml).not.toContain('<NoteValue>32nd</NoteValue>');
+    expect(grace.duration).toBe(alphaTab.model.Duration.ThirtySecond); // the input is not changed
+  });
+
+  it('fret count: GpifWriter writes 24 for every staff, whatever the staff has', () => {
+    const doc = bandDocument();
+    const stringed = doc.tracks[0]?.staves[0]?.stringed;
+    if (!stringed) throw new Error('no stringed staff');
+    stringed.fretCount = 22;
+    const result = exported(doc);
+    const xml = gpif(result.bytes);
+    expect([...xml.matchAll(/"FretCount"><Fret>(\d+)</g)].map((m) => m[1])).toEqual([
+      '24',
+      '24',
+      '24',
+      '24',
+    ]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ feature: 'staff.stringed.fretCount', severity: 'info' }),
+    );
+  });
+
+  it('tenuto with accent: one accentuation per note in alphaTab, so the file holds the accent only', () => {
+    // GPIF's <Accent> is a bit set (8 accent, 16 tenuto) and could hold both; alphaTab's
+    // Note.accentuated holds one value, so the writer never sets both bits.
+    const result = exported(bandDocument());
+    expect([...gpif(result.bytes).matchAll(/<Accent>(\d+)<\/Accent>/g)].map((m) => m[1])).toEqual([
+      '8',
+    ]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ feature: 'note.effects.tenuto', severity: 'warning' }),
+    );
   });
 });
 
