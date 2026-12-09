@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "playback-ignored",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.velocity",
+      "mhdIds": ["MI0000000008"],
+      "detail": "The MIDI file uses the velocity MusicHub playback plays (from the dynamics and accents); a note's own velocity is not used in playback and is not written"
+    },
+    {
+      "code": "playback-ignored",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "track.mixer",
+      "mhdIds": ["MI0000000113"],
+      "detail": "Mute and solo are mixer states, not MIDI data: every track is written and sounds"
+    },
+    {
+      "code": "approximated",
+      "severity": "info",
+      "aspect": "export",
+      "feature": "note.duration",
+      "mhdIds": ["MI0000000016"],
+      "detail": "A note is struck again on the same key and MIDI channel while it still sounds; the sounding note ends where the new one starts"
+    }
+  ],
+  "issues": [],
+  "bytes": 837
+}

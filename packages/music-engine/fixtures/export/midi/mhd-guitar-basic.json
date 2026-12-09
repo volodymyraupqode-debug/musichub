@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "diagnostics": [
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.bend",
+      "mhdIds": ["GA0000000107"],
+      "detail": "Bends are not written to the MIDI file (no pitch-bend events in this version); the note sounds at its unbent pitch"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.slideOut",
+      "mhdIds": ["GA0000000209"],
+      "detail": "Slides are not written to the MIDI file (no pitch-bend events in this version); after a legato slide the target note is not struck again and the first note is held at its own pitch"
+    },
+    {
+      "code": "unsupported",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.effects.vibrato",
+      "mhdIds": ["GA0000000305"],
+      "detail": "Vibrato is not written to the MIDI file (no pitch-bend events in this version)"
+    }
+  ],
+  "issues": [],
+  "bytes": 309
+}

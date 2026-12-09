@@ -1,0 +1,39 @@
+{
+  "ok": false,
+  "diagnostics": [
+    {
+      "code": "invalid-document",
+      "severity": "error",
+      "aspect": "export",
+      "feature": "document",
+      "mhdIds": [],
+      "detail": "The document fails validateDocument with 4 error(s); it is not exported"
+    }
+  ],
+  "issues": [
+    {
+      "code": "schema.invalid_type",
+      "path": ["id"],
+      "message": "Invalid input: expected string, received undefined",
+      "severity": "error"
+    },
+    {
+      "code": "schema.invalid_type",
+      "path": ["meta"],
+      "message": "Invalid input: expected object, received undefined",
+      "severity": "error"
+    },
+    {
+      "code": "schema.invalid_type",
+      "path": ["masterBars"],
+      "message": "Invalid input: expected array, received undefined",
+      "severity": "error"
+    },
+    {
+      "code": "schema.invalid_type",
+      "path": ["tracks"],
+      "message": "Invalid input: expected array, received undefined",
+      "severity": "error"
+    }
+  ]
+}

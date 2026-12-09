@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "diagnostics": [],
+  "issues": [
+    {
+      "code": "fermata-not-on-beat",
+      "path": ["masterBars", 1, "fermatas", 0, "position"],
+      "message": "No beat of any voice starts at the fermata position",
+      "severity": "warning"
+    }
+  ],
+  "bytes": 583
+}

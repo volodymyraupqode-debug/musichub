@@ -2,6 +2,8 @@
 
 > Status: Draft v0.2 (audited 2026‑11‑21) — awaiting approval. Consistent with PROJECT_SPEC.md v0.2.
 >
+> **Changelog v0.2.15:** §3 package layout: music-engine's exports named: GP7 through alphaTab's writer, MIDI through MusicHub's own SMF writer with the notes from NoteEvents (`exportMidi`, ADR-0002 Amendment 21, A50; local on `phase1/midi-export`, not merged).
+>
 > **Changelog v0.2.14:** §4: the GP7 export (`exportGp7` in `music-engine`, ADR-0002 A44–A48; local on `phase1/gp7-export`, not merged): the web app downloads `.gp` files through it without touching alphaTab. `/studio/local` accessibility pass merged (PR #54).
 >
 > **Changelog v0.2.13:** §4: `/studio/local` accessibility and interaction structure (local on `phase1/studio-local-accessibility`, not merged): the 4 Hz timer writes the playback position into a `role="timer"` and sets React state only when the playback state settles on a new value; one polite status line.
@@ -97,7 +99,8 @@ musichub/
 │  │                     (tab, notation, piano-roll, MIDI step entry), fret assignment. Pure TS.
 │  ├─ music-engine/      alphaTab adapter: import/export, MHD ⇄ Score, render controller,
 │  │                     playback controller, audio-anchored clock, WebView bridge protocol.
-│  │                     The ONLY package that imports alphaTab.
+│  │                     Exports: GP7 (alphaTab's writer); MIDI (own SMF writer, notes
+│  │                     from NoteEvents). The ONLY package that imports alphaTab.
 │  ├─ midi-engine/       MIDI device access (Web MIDI impl + interface for native impls),
 │  │                     input normalisation (chords, sustain), MIDI-out scheduler. No alphaTab.
 │  ├─ practice-core/     Practice session state machine (wait mode, loop, hands), performance

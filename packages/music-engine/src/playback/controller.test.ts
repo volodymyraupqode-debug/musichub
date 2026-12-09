@@ -670,6 +670,7 @@ describe('PlaybackController: boundaries', () => {
       'buildNoteEvents',
       'createBrowserPlayback',
       'exportGp7',
+      'exportMidi',
       'importScore',
     ]);
   });

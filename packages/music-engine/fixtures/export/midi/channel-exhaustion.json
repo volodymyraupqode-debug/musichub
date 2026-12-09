@@ -1,0 +1,28 @@
+{
+  "ok": false,
+  "diagnostics": [
+    {
+      "code": "limit-exceeded",
+      "severity": "error",
+      "aspect": "export",
+      "feature": "track.instrument",
+      "mhdIds": ["MT0000000192"],
+      "location": {
+        "track": 16
+      },
+      "detail": "Track \"Synth 16\" cannot have a MIDI channel of its own or share one with a track of the same instrument (all 15 melodic channels are in use and none has program 15, bank 0); the MIDI file is not written"
+    },
+    {
+      "code": "limit-exceeded",
+      "severity": "error",
+      "aspect": "export",
+      "feature": "track.instrument",
+      "mhdIds": ["MT0000000204"],
+      "location": {
+        "track": 17
+      },
+      "detail": "Track \"Synth 17\" cannot have a MIDI channel of its own or share one with a track of the same instrument (all 15 melodic channels are in use and none has program 16, bank 0); the MIDI file is not written"
+    }
+  ],
+  "issues": []
+}
