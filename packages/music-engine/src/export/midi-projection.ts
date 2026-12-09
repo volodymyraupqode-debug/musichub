@@ -31,6 +31,10 @@ import {
 } from '@musichub/music-model';
 import type { Diagnostic, DiagnosticSeverity } from '../diagnostics/diagnostic.js';
 import { allocateChannels, type TrackChannels } from '../playback/channels.js';
+
+const sameInstrument = (a: Track, b: Track): boolean =>
+  a.instrument.midiProgram === b.instrument.midiProgram &&
+  (a.instrument.bank ?? 0) === (b.instrument.bank ?? 0);
 import { buildNoteEvents } from '../playback/note-events.js';
 import type { SmfEvent, SmfFile, SmfTrack } from './smf.js';
 
@@ -433,7 +437,7 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
   }
 
   const diagnostics: Diagnostic[] = [];
-  // Note.velocity is written (A52), so its NoteEvents loss report does not apply here.
+  // A52 (owner decision 2026-12-09): the playback velocity; `Note.velocity` is reported below.
   for (const d of noteEvents.diagnostics) {
     if (d.feature !== 'note.velocity') diagnostics.push({ ...d, aspect: 'export' });
   }
@@ -457,31 +461,51 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
   const at = (tick: number) => Math.round(tick + lead);
   const endTick = at(timeline.totalTicks);
 
-  const notes = new Map<string, Note>();
-  for (const track of doc.tracks)
-    for (const staff of track.staves)
-      for (const bar of staff.bars)
-        for (const voice of bar.voices)
-          for (const beat of voice.beats) for (const note of beat.notes) notes.set(note.id, note);
-
+  // A53 (owner decision 2026-12-09): every track is written or the export fails. A track the
+  // channel plan cannot place, and a percussion track whose program or bank differs from the
+  // first percussion track's (all share channel 10), would need incompatible sharing.
   const plan = allocateChannels(doc);
   const written: { track: Track; channels: TrackChannels; channel: number }[] = [];
+  const unplaceable: { track: Track; trackIndex: number; reason: string }[] = [];
+  let firstKit: Track | undefined;
   for (const entry of plan.tracks) {
     const track = doc.tracks[entry.trackIndex];
     if (!track) continue;
     if (!entry.playback) {
-      diagnostics.push({
-        code: 'engine-policy',
-        severity: 'warning',
-        aspect: 'export',
-        feature: 'track.instrument',
-        mhdIds: [track.id],
-        location: { track: entry.trackIndex },
-        detail: `Track "${track.name}" is left out of the MIDI file: all 15 melodic MIDI channels are in use and none has its program and bank`,
+      unplaceable.push({
+        track,
+        trackIndex: entry.trackIndex,
+        reason: `all 15 melodic channels are in use and none has program ${track.instrument.midiProgram}, bank ${track.instrument.bank ?? 0}`,
       });
       continue;
     }
+    if (track.instrument.percussion) {
+      if (!firstKit) firstKit = track;
+      else if (!sameInstrument(firstKit, track)) {
+        unplaceable.push({
+          track,
+          trackIndex: entry.trackIndex,
+          reason: `percussion shares channel 10, and its program ${track.instrument.midiProgram}, bank ${track.instrument.bank ?? 0} differs from track "${firstKit.name}"`,
+        });
+        continue;
+      }
+    }
     written.push({ track, channels: entry, channel: entry.playback.primary });
+  }
+  if (unplaceable.length > 0) {
+    return {
+      ok: false,
+      diagnostics: unplaceable.map(({ track, trackIndex, reason }) => ({
+        code: 'limit-exceeded',
+        severity: 'error',
+        aspect: 'export',
+        feature: 'track.instrument',
+        mhdIds: [track.id],
+        location: { track: trackIndex },
+        detail: `Track "${track.name}" cannot have a MIDI channel of its own or share one with a track of the same instrument (${reason}); the MIDI file is not written`,
+      })),
+      issues: [],
+    };
   }
 
   const report: Collector = new Map();
@@ -490,6 +514,28 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
     written.map((w) => w.track),
     losses,
   );
+  const explicit = written.flatMap((w) =>
+    w.track.staves.flatMap((staff) =>
+      staff.bars.flatMap((bar) =>
+        bar.voices.flatMap((voice) =>
+          voice.beats.flatMap((beat) =>
+            beat.notes.flatMap((note) => (note.velocity === undefined ? [] : [note.id])),
+          ),
+        ),
+      ),
+    ),
+  );
+  if (explicit.length > 0) {
+    diagnostics.push({
+      code: 'playback-ignored',
+      severity: 'warning',
+      aspect: 'export',
+      feature: 'note.velocity',
+      mhdIds: explicit,
+      detail:
+        "The MIDI file uses the velocity MusicHub playback plays (from the dynamics and accents); a note's own velocity is not used in playback and is not written",
+    });
+  }
   const mixed = written.filter((w) => w.track.mixer.mute || w.track.mixer.solo);
   if (mixed.length > 0) {
     diagnostics.push({
@@ -560,7 +606,6 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
 
     const list = placed.get(channel) ?? [];
     (byTrack.get(track.id) ?? []).forEach((event, sequence) => {
-      const note = notes.get(event.noteId);
       if (event.pitch < 0 || event.pitch > MAX_7BIT) {
         collect(
           report,
@@ -588,7 +633,7 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
         trackOrder,
         sequence,
         key: event.pitch,
-        velocity: Math.min(MAX_7BIT, Math.max(1, Math.round(note?.velocity ?? event.velocity))),
+        velocity: Math.min(MAX_7BIT, Math.max(1, Math.round(event.velocity))),
         start,
         end,
       });

@@ -3,6 +3,14 @@
   "diagnostics": [
     {
       "code": "playback-ignored",
+      "severity": "warning",
+      "aspect": "export",
+      "feature": "note.velocity",
+      "mhdIds": ["MI0000000008"],
+      "detail": "The MIDI file uses the velocity MusicHub playback plays (from the dynamics and accents); a note's own velocity is not used in playback and is not written"
+    },
+    {
+      "code": "playback-ignored",
       "severity": "info",
       "aspect": "export",
       "feature": "track.mixer",

@@ -2,10 +2,13 @@
 // worked out by hand from the source documents, the public result, failures and determinism. The
 // bytes themselves are checked in `smf.test.ts` and, by an independent reader, in
 // fixtures/export/midi/README.md.
+import * as alphaTab from '@coderline/alphatab';
 import type { MhdDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import * as engine from '../index.js';
+import { generatePlaybackMidi } from '../playback/midi.js';
 import { buildNoteEvents } from '../playback/note-events.js';
+import { toPlaybackScore } from '../playback/to-playback-score.js';
 import { createBuilder } from '../test-support/mhd-builder.js';
 import {
   midiFeatureDocument,
@@ -151,7 +154,7 @@ describe('the MIDI feature document (values worked out by hand)', () => {
       [0, 60, 960, 95], // the pickup, default dynamic f (alphaTab 15 + 16 × 5)
       [960, 48, 3840, 95], // lower staff whole note
       [960, 62, 960, 95], // second voice's half note, ended where the key is struck again
-      [960, 64, 960, 100], // Note.velocity 100 (NoteEvents give 95)
+      [960, 64, 960, 95], // Note.velocity 100 is not played, so not written (A52)
       [1920, 62, 960, 95],
       [2880, 67, 1920, 95], // a tied pair: one note
       [4800, 43, 2880, 95],
@@ -178,6 +181,12 @@ describe('the MIDI feature document (values worked out by hand)', () => {
     expect(diagnostics).toContainEqual(
       expect.objectContaining({ code: 'approximated', feature: 'note.duration' }),
     );
+    // The one note with its own velocity is reported once, with its id.
+    const explicit = diagnostics.filter((d) => d.feature === 'note.velocity');
+    expect(explicit).toEqual([
+      expect.objectContaining({ code: 'playback-ignored', severity: 'warning', aspect: 'export' }),
+    ]);
+    expect(explicit[0]?.mhdIds).toHaveLength(1);
   });
 
   it('sustain pedal: controller 64, both staves combined (down 960 … up 3840), each pass', () => {
@@ -240,6 +249,83 @@ describe('agreement with NoteEvents (the notes are the established NoteEvent con
   });
 });
 
+describe('velocity follows playback (A52, owner decision 2026-12-09)', () => {
+  /** Velocities of every note-on of the Playback Score's MIDI, as MusicHub playback plays it. */
+  function playbackVelocities(doc: MhdDocument): number[] {
+    const playback = toPlaybackScore(doc);
+    if (!playback.ok) throw new Error('no Playback Score');
+    const settings = new alphaTab.Settings();
+    settings.core.logLevel = alphaTab.LogLevel.None;
+    const { midi } = generatePlaybackMidi(playback.score, settings);
+    return midi.events
+      .filter((e): e is alphaTab.midi.NoteOnEvent => e instanceof alphaTab.midi.NoteOnEvent)
+      .map((e) => e.noteVelocity)
+      .sort((a, b) => a - b);
+  }
+  const exportedVelocities = (doc: MhdDocument) =>
+    project(doc)
+      .file.tracks.flatMap((t) => of(t.events, 'noteOn').map((e) => e.velocity))
+      .sort((a, b) => a - b);
+
+  // Inputs whose MHD order equals alphaTab's (A29) and in which no two notes merge: the Playback
+  // MIDI plays exactly the exported note-ons, so their velocities must be the same multiset.
+  const comparable = RENDER_INPUTS.filter((input) => {
+    const result = projectMidi(input.load());
+    return (
+      result.ok &&
+      !result.diagnostics.some(
+        (d) =>
+          d.feature === 'masterBar.repeatEnd' ||
+          (d.feature === 'note.pitch' && d.code === 'approximated'),
+      )
+    );
+  });
+
+  it('most Render Score inputs are comparable', () => {
+    expect(comparable.length).toBeGreaterThanOrEqual(25);
+  });
+
+  it.each(comparable.map((input) => [input.name, input] as const))(
+    '%s: the exported velocities are the Playback MIDI velocities',
+    (_name, input) => {
+      const doc = input.load();
+      expect(exportedVelocities(doc)).toEqual(playbackVelocities(doc));
+    },
+  );
+
+  it('the feature document: dynamics, accents and an explicit Note.velocity as playback plays them', () => {
+    const doc = midiFeatureDocument();
+    expect(exportedVelocities(doc)).toEqual(playbackVelocities(doc));
+    expect(exportedVelocities(doc)).not.toContain(100); // the explicit Note.velocity
+  });
+
+  it('accents and a ghost note change the velocity as in playback', () => {
+    const b = createBuilder('VE');
+    const piano = b.track('Piano', [
+      b.staff([
+        b.bar([
+          [
+            b.beat([b.note({ pitch: 60 })], { dynamic: 'mf' }),
+            b.beat([b.note({ pitch: 62, effects: { accent: 'normal' } })]),
+            b.beat([b.note({ pitch: 64, effects: { accent: 'heavy' } })]),
+            b.beat([b.note({ pitch: 65, effects: { ghost: true }, velocity: 127 })]),
+          ],
+        ]),
+      ]),
+    ]);
+    const doc = b.document([b.firstBar()], [piano]);
+    const velocities = notes(project(doc).file, 1).map(([, , , v]) => v);
+    expect(velocities).toEqual(
+      buildNoteEvents(doc).ok
+        ? (buildNoteEvents(doc) as { events: { velocity: number }[] }).events.map((e) => e.velocity)
+        : [],
+    );
+    expect([...velocities].sort((x, y) => x - y)).toEqual(playbackVelocities(doc));
+    expect(velocities[0]).toBe(79); // mf: 15 + 16 × 4
+    expect(new Set(velocities).size).toBeGreaterThan(1);
+  });
+});
+
 describe('lead-in and pickups', () => {
   it('a leading before-beat grace: the file starts at the grace, the first bar is 33/32', () => {
     const { file, diagnostics } = project(finishedDocument());
@@ -259,6 +345,23 @@ describe('lead-in and pickups', () => {
     expect(diagnostics).toContainEqual(
       expect.objectContaining({ code: 'approximated', feature: 'beat.grace' }),
     );
+  });
+
+  it("pickup convention (A51): the first bar's real length in the file, the MHD signature unchanged", () => {
+    const doc = midiFeatureDocument();
+    const before = structuredClone(doc.masterBars[0]?.timeSignature);
+    const { file } = project(doc);
+    expect(doc.masterBars[0]?.timeSignature).toEqual(before); // 4/4 stays 4/4 in MHD
+    expect(
+      of(file.tracks[0]?.events ?? [], 'timeSignature')
+        .slice(0, 2)
+        .map((e) => [e.tick, e.numerator, e.denominator]),
+    ).toEqual([
+      [0, 1, 4], // the pickup lasts one quarter (960 ticks)
+      [960, 4, 4], // the nominal signature from the second played bar
+    ]);
+    // Bar lines: the second bar starts at 960 and the first note of bar 2 is there.
+    expect(notes(file, 1).find(([tick]) => tick === 960)).toBeDefined();
   });
 
   it('a whole first bar has the nominal signature only', () => {
@@ -292,18 +395,49 @@ describe('channels (A5 plan, primary channel)', () => {
     expect(diagnostics.filter((d) => d.feature === 'track.mixer')).toHaveLength(2);
   });
 
-  it('a 16th melodic track with a program no earlier track has is left out (warning)', () => {
+  it('a 16th and 17th melodic track with programs no earlier track has: the export fails, no file (A53)', () => {
     const programs = Array.from({ length: 17 }, (_, i) => i);
     const result = exportMidi(midiManyTracksDocument(17, programs));
-    if (!result.ok) throw new Error('setup');
-    const left = result.diagnostics.filter(
-      (d) => d.feature === 'track.instrument' && d.severity === 'warning',
-    );
-    expect(left.map((d) => d.detail)).toEqual([
-      expect.stringContaining('Track "Synth 16" is left out of the MIDI file'),
-      expect.stringContaining('Track "Synth 17" is left out of the MIDI file'),
+    expect(result.ok).toBe(false);
+    expect('bytes' in result).toBe(false);
+    expect(result.diagnostics.map((d) => [d.code, d.severity, d.feature])).toEqual([
+      ['limit-exceeded', 'error', 'track.instrument'],
+      ['limit-exceeded', 'error', 'track.instrument'],
     ]);
-    expect(project(midiManyTracksDocument(17, programs)).file.tracks).toHaveLength(17);
+    expect(result.diagnostics.map((d) => d.detail)).toEqual([
+      expect.stringContaining('Track "Synth 16" cannot have a MIDI channel'),
+      expect.stringContaining('Track "Synth 17" cannot have a MIDI channel'),
+    ]);
+    expect(result.diagnostics.map((d) => d.location?.track)).toEqual([16, 17]);
+  });
+
+  it('15 melodic tracks of 15 programs fit exactly; one more of the same program as an earlier one is shared', () => {
+    const fifteen = Array.from({ length: 15 }, (_, i) => i);
+    expect(exportMidi(midiManyTracksDocument(15, fifteen)).ok).toBe(true);
+    const result = exportMidi(midiManyTracksDocument(16, [...fifteen, 3]));
+    if (!result.ok) throw new Error('setup');
+    expect(result.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'engine-policy', severity: 'info', feature: 'track.mixer' }),
+    );
+  });
+
+  it('two drum kits with different programs cannot share channel 10: the export fails', () => {
+    const b = createBuilder('KI');
+    const kit = (name: string, program: number) =>
+      b.track(name, [b.staff([b.bar([b.quarters(36)])])], {
+        instrument: { family: 'drums', midiProgram: program, percussion: true },
+      });
+    const result = exportMidi(b.document([b.firstBar()], [kit('Standard', 0), kit('Brush', 40)]));
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'limit-exceeded',
+        severity: 'error',
+        feature: 'track.instrument',
+        detail: expect.stringContaining('Track "Brush"'),
+      }),
+    ]);
   });
 
   it('two drum tracks share channel 9; different mixer values are a warning', () => {
@@ -461,13 +595,13 @@ describe('notes on one channel', () => {
     const piano = b.track('Piano', [
       b.staff([
         b.bar([
-          [b.beat([b.note({ pitch: 60, velocity: 40 })], { duration: b.duration(1) })],
-          [b.beat([b.note({ pitch: 60, velocity: 90 })], { duration: b.duration(2) }), b.rest(2)],
+          [b.beat([b.note({ pitch: 60 })], { duration: b.duration(1), dynamic: 'pp' })],
+          [b.beat([b.note({ pitch: 60 })], { duration: b.duration(2), dynamic: 'ff' }), b.rest(2)],
         ]),
       ]),
     ]);
     const { file, diagnostics } = project(b.document([b.firstBar()], [piano]));
-    expect(notes(file, 1)).toEqual([[0, 60, 3840, 90]]);
+    expect(notes(file, 1)).toEqual([[0, 60, 3840, 111]]); // the whole note's length, ff's velocity
     expect(diagnostics).toContainEqual(
       expect.objectContaining({ code: 'approximated', feature: 'note.pitch', severity: 'info' }),
     );

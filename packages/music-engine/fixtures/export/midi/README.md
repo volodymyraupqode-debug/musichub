@@ -1,6 +1,6 @@
 # MIDI export fixtures
 
-Standard MIDI Files written by the production `exportMidi` (MUSIC_ENGINE.md §4.5; ADR-0002 Amendment 21, A50–A55, proposed). Own work, generated from MusicHub's own test documents and the committed MHD and MusicXML fixtures; no third-party file.
+Standard MIDI Files written by the production `exportMidi` (MUSIC_ENGINE.md §4.5; ADR-0002 Amendment 21, A50–A55, approved 2026-12-09). Own work, generated from MusicHub's own test documents and the committed MHD and MusicXML fixtures; no third-party file.
 
 Per fixture: `<name>.mid` (the file), `<name>.json` (the export's diagnostics and validation issues) and `<name>.expected.json` (the intended events, from the export projection, for the independent reader check). `src/export/midi-fixtures.test.ts` checks that a fresh export equals every file byte for byte.
 
@@ -19,7 +19,7 @@ Review the diff before committing. A changed `.mid` file without a deliberate ch
 | Fixture | Source | Checks |
 |---|---|---|
 | `midi-guitar.mid` | `midiGuitarDocument` | the smallest file: one guitar, 4/4, 120 bpm |
-| `midi-features.mid` | `midiFeatureDocument` | pickup (1/4), tempo change mid-bar, 3/4 and 6/8, a minor key, a repeat (played order 0 1 2 1 2 3), two-staff piano with pedal (CC 64), explicit velocity, tie, a key struck again, dynamics *p* and *ff*, guitar with capo 2 and octave transposition, natural harmonic, dead note, drums on channel 10, copyright, a muted track |
+| `midi-features.mid` | `midiFeatureDocument` | pickup (1/4), tempo change mid-bar, 3/4 and 6/8, a minor key, a repeat (played order 0 1 2 1 2 3), two-staff piano with pedal (CC 64), a `Note.velocity` (reported, not written: the playback velocity is), tie, a key struck again, dynamics *p* and *ff*, guitar with capo 2 and octave transposition, natural harmonic, dead note, drums on channel 10, copyright, a muted track |
 | `many-tracks-17.mid` | `midiManyTracksDocument(17, [0, 1])` | drums and 17 synths: 15 melodic channels, the 16th and 17th tracks share channels with tracks of the same program |
 | `export-band.mid` | `bandDocument` (GP7 export synthetic) | a realistic arrangement: two-staff guitar, bass, drums, piano |
 | `mhd-guitar-basic.mid` | music-model `guitar-basic` | guitar techniques; bends, slides and vibrato reported as not written |
@@ -33,6 +33,7 @@ Review the diff before committing. A changed `.mid` file without a deliberate ch
 | `musicxml-mx03-ties-tuplets.mid` | `fixtures/import` mx03 | ties and tuplets |
 | `musicxml-mx10-grace-notes.mid` | `fixtures/import` mx10 | grace notes, leading grace |
 | `invalid-document.json` | an incomplete document | failure: `invalid-document`, no file |
+| `channel-exhaustion.json` | `midiManyTracksDocument(17, [0 … 16])` | failure: 17 melodic tracks of 17 programs, the 16th and 17th have no compatible channel (`limit-exceeded`), no file |
 
 ## Independent reader check: Apple AudioToolbox (2026-12-09)
 

@@ -82,7 +82,7 @@
 | MusicXML (`.xml .musicxml .mxl`) | ✅ | ❌ not in v1 (Q3 resolved: post‑v1; alphaTab has no exporter) |
 | Capella (`.capx`) | ✅ | ❌ |
 | alphaTex (text) | ✅ | ✅ |
-| MIDI file (`.mid`) | ❌ not in v1 (Q4 resolved: post‑v1; alphaTab has no importer) | ✅ (Standard MIDI File format 1, `exportMidi`; notes from alphaTab's MIDI generator through NoteEvents; MUSIC_ENGINE.md §4.5, contract proposed) |
+| MIDI file (`.mid`) | ❌ not in v1 (Q4 resolved: post‑v1; alphaTab has no importer) | ✅ (Standard MIDI File format 1, `exportMidi`; notes from alphaTab's MIDI generator through NoteEvents; MUSIC_ENGINE.md §4.5; ADR-0002 Amendment 21) |
 | Audio (WAV) | — | ✅ (alphaTab `exportAudio` gives 32‑bit float PCM; we encode WAV) |
 | MusicHub document (`.mhd.json`) | ✅ | ✅ (native, MUSIC_ENGINE.md §3) |
 

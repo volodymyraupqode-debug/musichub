@@ -45,8 +45,16 @@ const FIXTURES: readonly { name: string; load: () => unknown }[] = [
   { name: 'synthetic-finished', load: fromRenderInputs('synthetic-finished') },
   { name: 'musicxml-mx03-ties-tuplets', load: fromRenderInputs('musicxml-mx03-ties-tuplets') },
   { name: 'musicxml-mx10-grace-notes', load: fromRenderInputs('musicxml-mx10-grace-notes') },
-  // Failure: no file, the diagnostics and issues only.
+  // Failures: no file, the diagnostics and issues only.
   { name: 'invalid-document', load: () => ({ format: 'musichub', schemaVersion: 1 }) },
+  {
+    name: 'channel-exhaustion',
+    load: () =>
+      midiManyTracksDocument(
+        17,
+        Array.from({ length: 17 }, (_, i) => i),
+      ),
+  },
 ];
 
 describe.each(FIXTURES)('MIDI export fixture: $name', ({ name, load }) => {

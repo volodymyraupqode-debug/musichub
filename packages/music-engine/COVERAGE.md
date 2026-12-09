@@ -5,7 +5,7 @@ Two directions, each with its own evidence:
 - **Import** (alphaTab Score → MHD v1; Phase 1 PR 4a, MUSIC_ENGINE.md §4.1a–4.2, ADR-0002 A17, A26): the sections from *Evidence and its limits* to *Known alphaTab importer behaviour*. Tests in `src/import/`.
 - **Render Score** (MHD v1 → alphaTab Score for notation and hit-testing; Phase 1 PR 4b, MUSIC_ENGINE.md §4.1b, ADR-0002 A27): the section *Render Score* at the end. Tests in `src/render/`.
 
-The MIDI export (MHD → Standard MIDI File; MUSIC_ENGINE.md §4.5, ADR-0002 A50–A55, proposed) has its own section, *MIDI export matrix*, after the GP7 sections.
+The MIDI export (MHD → Standard MIDI File; MUSIC_ENGINE.md §4.5, ADR-0002 A50–A55, approved 2026-12-09) has its own section, *MIDI export matrix*, after the GP7 sections.
 
 Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c and later); the GP7 export's feature status is in MUSIC_ENGINE.md §4.4 (ADR-0002 A48), since it writes the Render Score and adds only the losses listed there. Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
 
@@ -197,7 +197,7 @@ Every known GP7 export loss, classified by who owns it. *Owner* is where the beh
 
 ## MIDI export matrix (MHD → Standard MIDI File; MUSIC_ENGINE.md §4.5)
 
-What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` checks values worked out by hand from the source document; "bytes" = `src/export/smf.test.ts` checks bytes written out by hand from the SMF specification; "reader" = Apple AudioToolbox (`MusicSequenceFileLoad`, macOS, local) read the committed fixtures and agreed with the intended events (`fixtures/export/midi/README.md`); MuseScore 4.7.8 opened all 14. No DAW has opened them; nothing was listened to. The contract is proposed (ADR-0002 Amendment 21).
+What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` checks values worked out by hand from the source document; "bytes" = `src/export/smf.test.ts` checks bytes written out by hand from the SMF specification; "reader" = Apple AudioToolbox (`MusicSequenceFileLoad`, macOS, local) read the committed fixtures and agreed with the intended events (`fixtures/export/midi/README.md`); MuseScore 4.7.8 opened all 14. No DAW has opened them; nothing was listened to. The contract is approved (ADR-0002 Amendment 21, owner decision 2026-12-09).
 
 | Feature | In the file | Loss and diagnostic | Evidence |
 |---|---|---|---|
@@ -207,13 +207,13 @@ What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` check
 | Played order | repeats, endings and jumps expanded in MHD order | alphaTab's different order (A29, A38, A39): NoteEvents' warning passed on | hand (`midi-features`), reader |
 | Tempo map | every timeline tempo point, µs per quarter rounded (90 bpm → 666 667 µs, read back as 89.99996 bpm) | — | hand, reader (`midi-features`, `mhd-piano-grand-staff`) |
 | Time signatures | at every played bar where they change | — | hand, reader, MuseScore |
-| Pickup bar, leading grace | first bar written with its own length (1/4, 33/32), nominal signature from bar 2 | a length no signature can express: nominal kept (`masterBar.isAnacrusis`, info) | hand, reader, MuseScore (bar lines where the score has them) |
+| Pickup bar, leading grace | first bar written with its own length (1/4, 33/32), nominal signature from bar 2 (file representation only; the MHD signature is unchanged) | a length no signature can express: nominal kept (`masterBar.isAnacrusis`, info) | hand, reader, MuseScore (bar lines where the score has them) |
 | Key signatures | concert key (FF 59) where it changes in played order | MuseScore 4.7.8 ignores them and infers a key (reader limit) | hand, reader |
 | Notes: pitch | NoteEvent key: sounding (capo, tuning, harmonics; staff transposition not applied); percussion: the GM key | key outside 0–127: left out (`note.pitch`, warning) | hand (`midi-features`: capo 2, harmonic 78), reader |
 | Notes: start and length | NoteEvent onset and length (alphaTab's performance: ties joined, staccato, palm mute, dead notes, let ring, graces, trills, tremolo picking) | under one tick: one tick (`note.duration`, info) | hand, agreement with NoteEvents (29 inputs), reader |
-| Velocity | `Note.velocity` if set, else the NoteEvent's (dynamics, accents), 1–127 | differs from playback where `Note.velocity` is set (open point 2) | hand (100 vs 95; *p* 47, *ff* 111), reader |
+| Velocity | the playback velocity (NoteEvents: beat dynamic, default *f*, accents, ghost and hammer-on adjustments), 1–127 | `Note.velocity` is not played and not written (`note.velocity`, `playback-ignored`/warning) | hand (*p* 47, *ff* 111, *mf* 79), equal to the Playback Score MIDI's velocities (29 inputs and the feature document), reader |
 | Same key again on a channel | sounding note ends at the new strike; two strikes at one tick merge; across tracks on one channel the note-off moves one tick earlier | `note.duration` / `note.pitch`, info | hand, bytes (note-off before note-on), reader |
-| Channels | A5 plan, primary channel; percussion channel 10 (zero-based 9) | 16+ melodic tracks: shared (info; warning if mixer differs) or left out (warning); percussion tracks share channel 10 | hand (`many-tracks-17`, two kits), reader |
+| Channels | A5 plan, primary channel; percussion channel 10 (zero-based 9) | 16+ melodic tracks: shared with a track of the same program and bank (info; warning if volume or pan differ); no compatible channel, or percussion kits of different programs or banks: **export fails** (`limit-exceeded`/error, `track.instrument`), never a file without the track | hand (`many-tracks-17`, 15 + 1 shared, 17 distinct programs failing, two kits failing, two kits sharing), fixture `channel-exhaustion.json`, reader |
 | Bank, program, volume, pan | tick 0 by the first track on the channel: CC 0, CC 32, program change, CC 7, CC 10 | a sharing track's own values not written (reported) | hand, bytes (order), reader |
 | Mute, solo | not MIDI data | every track written and sounding (`track.mixer`, info) | hand |
 | Sustain pedal (keyboard tracks) | CC 64 127/0, A28 P5 whole-track OR rule, per pass | on a shared channel it also holds the other tracks (`bar.sustainPedal`, warning) | hand (`midi-features`, shared-channel case), reader |
