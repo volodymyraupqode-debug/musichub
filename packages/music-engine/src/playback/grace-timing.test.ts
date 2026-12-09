@@ -152,6 +152,55 @@ const SCENARIOS: [string, MhdDocument][] = [
       [{}, { tempoChanges: [{ position: [1, 2], bpm: 90 }] }],
     ),
   ],
+  // Review (2026-12-09): group sizes above three, mixed and unusual written values, trailing graces.
+  ...([4, 6, 10] as const).map((size): [string, MhdDocument] => [
+    `a leading group of ${size} graces (30 ticks each)`,
+    pianoDocument((b) => [
+      [
+        ...Array.from({ length: size }, (_, i) => grace(b, i % 2 ? 8 : 32, 55 + i)),
+        b.pitched(60, { duration: b.duration(1) }),
+      ],
+    ]),
+  ]),
+  [
+    'a run of a before-beat then an on-beat grace (one group of two, before-beat)',
+    pianoDocument((b) => [
+      [grace(b, 16), onBeat(b, 16, 57), b.pitched(60, { duration: b.duration(1) })],
+    ]),
+  ],
+  [
+    'a run of an on-beat then a before-beat grace (one group of two, on-beat)',
+    pianoDocument((b) => [
+      [onBeat(b, 16), grace(b, 16, 57), b.pitched(60, { duration: b.duration(1) })],
+    ]),
+  ],
+  [
+    'dotted and triplet written grace values are ignored',
+    pianoDocument((b) => [
+      [
+        b.pitched(59, { grace: 'beforeBeat', duration: { value: 16, dots: 1 } }),
+        b.pitched(57, {
+          grace: 'beforeBeat',
+          duration: { value: 8, dots: 0, tuplet: { actual: 3, normal: 2 } },
+        }),
+        b.pitched(60, { duration: b.duration(1) }),
+      ],
+    ]),
+  ],
+  [
+    'a pickup ending in three graces (no main beat after them)',
+    pianoDocument(
+      (b) => [[b.pitched(60), grace(b, 16), grace(b, 16, 57), grace(b, 16, 55)], b.quarters(62)],
+      [{ isAnacrusis: true }],
+    ),
+  ],
+  [
+    'a group of four 8th graces at the start of bar 2',
+    pianoDocument((b) => [
+      b.quarters(60),
+      [grace(b, 8), grace(b, 8, 57), grace(b, 8, 55), grace(b, 8, 53), ...b.quarters(62)],
+    ]),
+  ],
 ];
 
 describe('one lead-in: the timeline, the Render MIDI and the Playback MIDI agree', () => {
@@ -280,6 +329,36 @@ describe('exact positions (ticks and ms at 120 bpm)', () => {
     expect(ending?.startTick).toBe(3 * 3840);
     expect(events(doc).filter(([pitch]) => pitch === 59)).toEqual([
       [59, 3 * 3840 - 120, 120, 5937.5],
+    ]);
+  });
+
+  it('groups above three: 30 ticks each, so the lead-in grows with the group (alphaTab 1.9.0)', () => {
+    const lead = (index: number) => {
+      const t = buildTimeline(SCENARIOS[index]?.[1] as MhdDocument);
+      if (!t.ok) throw new Error('setup');
+      return t.timeline.leadInTicks;
+    };
+    expect([lead(12), lead(13), lead(14)]).toEqual([120, 180, 300]);
+    expect(events(SCENARIOS[12]?.[1] as MhdDocument)).toEqual([
+      [55, -120, 30, 0],
+      [56, -90, 30, 15.625],
+      [57, -60, 30, 31.25],
+      [58, -30, 30, 46.875],
+      [60, 0, 3840, 62.5],
+    ]);
+  });
+
+  it('a pickup ending in three graces: they extend the pickup by 3 × 30 ticks, no lead-in', () => {
+    const doc = SCENARIOS[18]?.[1] as MhdDocument;
+    const t = buildTimeline(doc);
+    if (!t.ok) throw new Error('setup');
+    expect([t.timeline.leadInTicks, t.timeline.written.barLengthTicks[0]]).toEqual([0, 1050]);
+    expect(events(doc).slice(0, 5)).toEqual([
+      [60, 0, 960, 0],
+      [59, 960, 30, 500],
+      [57, 990, 30, 515.625],
+      [55, 1020, 30, 531.25],
+      [62, 1050, 960, 546.875],
     ]);
   });
 
