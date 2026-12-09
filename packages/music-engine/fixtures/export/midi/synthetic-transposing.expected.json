@@ -10,11 +10,13 @@
   "tracks": [
     {
       "name": "Synthetic",
+      "endTick": 7680,
       "controls": [],
       "notes": []
     },
     {
       "name": "Clarinet in B♭",
+      "endTick": 7680,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 95],
@@ -35,6 +37,7 @@
     },
     {
       "name": "Horn in F",
+      "endTick": 7680,
       "controls": [
         [0, 178, 0, 0],
         [0, 178, 7, 95],
@@ -55,6 +58,7 @@
     },
     {
       "name": "Guitar",
+      "endTick": 7680,
       "controls": [
         [0, 180, 0, 0],
         [0, 180, 7, 95],
@@ -75,6 +79,7 @@
     },
     {
       "name": "Piano",
+      "endTick": 7680,
       "controls": [
         [0, 182, 0, 0],
         [0, 182, 7, 95],

@@ -740,21 +740,22 @@ The original decision, Amendments 1–20 and A1–A49 are unchanged; numbering c
 - **First bar:** when the file's first bar (lead-in plus the first played bar) is not its nominal length (a pickup bar, a leading grace), its own length is written as its time signature (the nominal denominator if it divides, else the smallest power of two up to 64; e.g. 1/4, 33/32) and the nominal signature follows at the second played bar, so that readers place bar lines where the score has them (MuseScore 4.7.8 misplaced every later bar line without it). A length no MIDI time signature can express keeps the nominal one (`approximated`/info, `masterBar.isAnacrusis`).
 - **Tracks 1…n:** one per written MHD track in document order (both staves of a two-staff track in one track), named after the track.
 - **End of Track** on every track at the end of the last played bar (or at its last event if later).
-- **Ordering at one tick** (deterministic): meta events; bank select MSB, LSB; program change; volume and pan; note-offs; sustain pedal; note-ons; then input order. Equal input gives equal bytes.
+- **Limits:** only the delta between two events is limited (0x0FFFFFFF ticks); absolute ticks are not. A longer gap fails the export (`export-failed`).
+- **Ordering at one tick** (deterministic): the copyright notice (SMF 1.0: the first event of the first track), the other meta events; bank select MSB, LSB; program change; volume and pan; note-offs; sustain pedal; note-ons; then input order. Equal input gives equal bytes.
 
 ### A52. Notes (proposed)
 
 - Key: the NoteEvent pitch (sounding: capo, tuning and harmonics included, staff transposition not applied; for percussion the MHD General MIDI key, A12). A key outside 0–127 is left out (`unsupported`/warning, `note.pitch`).
 - Start and length: the NoteEvent's, on the A51 axis; a length under one tick is written one tick long (`approximated`/info, `note.duration`).
 - Velocity: `Note.velocity` when MHD has one (its documented meaning: "default from dynamic"), otherwise the NoteEvent velocity (alphaTab's dynamics and accents); always 1–127. Playback does not use `Note.velocity` (alphaTab limitation), so such notes sound differently in playback.
-- One channel (all tracks on it): a key struck while it still sounds ends the sounding note at that tick (`approximated`/info, `note.duration`); two strikes of one key at one tick become one note with the longer length and the higher velocity (`approximated`/info, `note.pitch`); where tracks share a channel, a note that ends where another track strikes the same key ends one tick earlier, because the order of events of different tracks at one tick is not defined.
+- One channel (all tracks on it): a key struck while it still sounds ends the sounding note at that tick (`approximated`/info, `note.duration`); two strikes of one key at one tick become one note with the longer length and the higher velocity (`approximated`/info, `note.pitch`); where tracks share a channel, a note that ends where another track strikes the same key ends one tick earlier, because the order of events of different tracks at one tick is not defined (a one-tick note cannot end earlier: `approximated`/warning).
 
 ### A53. Channels and controllers (proposed)
 
 - Channels: the A5 plan (`allocateChannels`, as playback and the GP7 export), primary channel only (the secondary carries pitch bends in playback; none are written). Percussion always on channel 10 (zero-based 9); melodic tracks never on it. From the 16th melodic track a track shares the channels of an earlier track with the same program and bank (`engine-policy`/info, or warning when its volume or pan differ, since the first track's set-up applies to both), otherwise it is left out (`engine-policy`/warning, `track.instrument`). All percussion tracks share channel 10 under the same rule.
 - Set-up at tick 0 by the first track on a channel: bank select (MSB `bank >> 7`, LSB `bank & 127`), program change, volume (controller 7, `round(volume × 127)`), pan (controller 10, `round((pan + 1) × 63.5)`: 0, 64, 127).
 - Mute and solo are mixer states, not MIDI: every track is written and sounds (`playback-ignored`/info, `track.mixer`).
-- **Sustain pedal:** controller 64 (127 down, 0 up) on keyboard tracks (`piano`, `synth`), with the A28 P5 rule: one pedal per track, staves combined with OR in playback order, all transitions at one tick together, a pedal still down at the end released at the end of the last played bar. Note lengths are not extended (the receiving instrument holds them). This is MIDI's own pedal; A28's playback-only note-off extension exists because alphaTab's synthesizer ignores controller 64.
+- **Sustain pedal:** controller 64 (127 down, 0 up) on keyboard tracks (`piano`, `synth`), with the A28 P5 rule: one pedal per track, staves combined with OR in playback order, all transitions at one tick together, a pedal still down at the end released at the end of the last played bar. Note lengths are not extended (the receiving instrument holds them). A pedal on a shared channel also holds the other tracks on it: `engine-policy`/warning, `bar.sustainPedal`. This is MIDI's own pedal; A28's playback-only note-off extension exists because alphaTab's synthesizer ignores controller 64.
 
 ### A54. Losses (proposed)
 
@@ -773,4 +774,6 @@ Reported once per feature with every affected MHD id, aspect `export`: bends, sl
 4. Pitch bends (bends, slides, vibrato, whammy) in a later version: they would need pitch-bend data from alphaTab's generator alongside NoteEvents, or an own model.
 5. A timeline defect found here: for a leading before-beat grace whose MHD duration alphaTab changes (a single 16th grace), `Timeline.leadInTicks` (60) is shorter than where alphaTab's generator places the grace (−120 ticks), so `tickToMs` and the playback clock origin disagree with alphaTab for such documents. The export works around it (A51); the timeline is unchanged.
 
-**Implementation status (2026-12-09):** implemented locally on branch `phase1/midi-export`, not reviewed or merged.
+**Review (2026-12-09, same branch).** A technical review of the implementation fixed: the writer refused absolute ticks above 0x0FFFFFFF although SMF limits only deltas (long expanded timelines failed); the copyright notice was not the first event; a pedal on a shared channel and a one-tick note that cannot be separated on a shared channel were not reported. The independent reader check now also compares End of Track positions. A50–A55 are otherwise unchanged and still proposed.
+
+**Implementation status (2026-12-09):** implemented locally on branch `phase1/midi-export`, not merged.

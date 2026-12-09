@@ -12,12 +12,14 @@
   "tracks": [
     {
       "name": "MusicHub fixture C — band with repeats and D.S. al Coda",
+      "endTick": 38400,
       "controls": [],
       "notes": [],
       "copyright": "MusicHub test fixture"
     },
     {
       "name": "Guitar",
+      "endTick": 38400,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 89],
@@ -45,6 +47,7 @@
     },
     {
       "name": "Bass",
+      "endTick": 38400,
       "controls": [
         [0, 178, 0, 0],
         [0, 178, 7, 102],
@@ -67,6 +70,7 @@
     },
     {
       "name": "Drums",
+      "endTick": 38400,
       "controls": [
         [0, 185, 0, 0],
         [0, 185, 7, 114],
@@ -101,6 +105,7 @@
     },
     {
       "name": "Keys",
+      "endTick": 38400,
       "controls": [
         [0, 180, 0, 0],
         [0, 180, 7, 76],

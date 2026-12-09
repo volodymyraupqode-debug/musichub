@@ -12,6 +12,8 @@ export type ExpectedMidi = {
   keySignatures: [tick: number, fifths: number, minor: boolean][];
   tracks: {
     name: string;
+    /** End of Track tick (the track's length). */
+    endTick: number;
     copyright?: string;
     /** Control changes and program changes: [tick, status byte, data 1, data 2 (0 for program)]. */
     controls: [tick: number, status: number, data1: number, data2: number][];
@@ -38,7 +40,13 @@ export function expectedMidi(file: SmfFile): ExpectedMidi {
     tracks: [],
   };
   for (const track of file.tracks) {
-    const entry: ExpectedMidi['tracks'][number] = { name: '', controls: [], notes: [] };
+    const last = track.events.reduce((max, event) => Math.max(max, event.tick), 0);
+    const entry: ExpectedMidi['tracks'][number] = {
+      name: '',
+      endTick: Math.max(track.endTick, last),
+      controls: [],
+      notes: [],
+    };
     const open = new Map<string, Extract<SmfEvent, { type: 'noteOn' }>[]>();
     // File order (a note-off before a note-on at one tick), as a reader receives the events.
     const events = orderEvents(track.events);

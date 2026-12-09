@@ -10,12 +10,14 @@
   "tracks": [
     {
       "name": "MusicHub fixture D — notation semantics (tenuto, slurs, transposition, dynamics)",
+      "endTick": 11520,
       "controls": [],
       "notes": [],
       "copyright": "MusicHub test fixture"
     },
     {
       "name": "Clarinet in B♭",
+      "endTick": 11520,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 102],
@@ -39,6 +41,7 @@
     },
     {
       "name": "Piano",
+      "endTick": 11520,
       "controls": [
         [0, 178, 0, 0],
         [0, 178, 7, 114],

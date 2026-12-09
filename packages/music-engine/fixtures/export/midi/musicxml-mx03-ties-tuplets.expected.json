@@ -7,12 +7,14 @@
   "tracks": [
     {
       "name": "MusicHub S4 mx03-ties-tuplets",
+      "endTick": 15360,
       "controls": [],
       "notes": [],
       "copyright": "Original MusicHub test fixture (own work)"
     },
     {
       "name": "Piano",
+      "endTick": 15360,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 119],

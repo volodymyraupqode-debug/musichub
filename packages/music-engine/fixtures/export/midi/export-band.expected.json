@@ -7,11 +7,13 @@
   "tracks": [
     {
       "name": "Export band",
+      "endTick": 7680,
       "controls": [],
       "notes": []
     },
     {
       "name": "Guitar",
+      "endTick": 7680,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 95],
@@ -40,6 +42,7 @@
     },
     {
       "name": "Bass",
+      "endTick": 7680,
       "controls": [
         [0, 178, 0, 0],
         [0, 178, 7, 95],
@@ -60,6 +63,7 @@
     },
     {
       "name": "Drums",
+      "endTick": 7680,
       "controls": [
         [0, 185, 0, 0],
         [0, 185, 7, 95],
@@ -81,6 +85,7 @@
     },
     {
       "name": "Piano",
+      "endTick": 7680,
       "controls": [
         [0, 180, 0, 0],
         [0, 180, 7, 95],

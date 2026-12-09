@@ -5,7 +5,8 @@
 // - Header `MThd`: length 6, format 0 or 1, the track count, the division (ticks per quarter note,
 //   1–32767; SMPTE divisions are never written).
 // - Track `MTrk`: events in ascending absolute tick, each with its delta time as a variable-length
-//   quantity; no running status (every channel event carries its status byte); `End of Track`
+//   quantity (at most 0x0FFFFFFF ticks between two events; absolute ticks are not limited); no
+//   running status (every channel event carries its status byte); `End of Track`
 //   (FF 2F 00) last, at `endTick` or at the last event, whichever is later.
 // - Equal ticks (deterministic): events sort by `rank` (`EVENT_RANK`), then by their order in the
 //   input. At one tick a note-off always comes before a note-on, so a key struck again on its own
@@ -43,13 +44,15 @@ export type SmfFile = {
 };
 
 /**
- * Order of events at one tick. Meta events first; channel set-up (bank select MSB, then LSB, then
- * the program change, as General MIDI requires; then volume and pan) before any note; note-offs before the
- * sustain pedal and the pedal before note-ons, so a note struck with the pedal going down is held.
+ * Order of events at one tick. Meta events first (the copyright notice first of all, as SMF 1.0
+ * asks: "the first event in the first track chunk, at time 0"); channel set-up (bank select MSB,
+ * then LSB, then the program change, as General MIDI requires; then volume and pan) before any
+ * note; note-offs before the sustain pedal and the pedal before note-ons, so a note struck with the
+ * pedal going down is held.
  */
 export const EVENT_RANK = {
-  trackName: 0,
-  copyright: 1,
+  copyright: 0,
+  trackName: 1,
   timeSignature: 2,
   keySignature: 3,
   tempo: 4,
@@ -151,6 +154,7 @@ export function orderEvents(events: readonly SmfEvent[]): SmfEvent[] {
 
 function chunk(id: string, data: readonly number[]): number[] {
   const length = data.length;
+  check(length <= 0xffffffff, 'a chunk longer than 4 GiB');
   return [
     ...[...id].map((char) => char.charCodeAt(0)),
     (length >>> 24) & 0xff,
@@ -165,11 +169,11 @@ function trackBytes(track: SmfTrack): number[] {
   const data: number[] = [];
   let previous = 0;
   for (const event of orderEvents(track.events)) {
-    check(isInt(event.tick, 0, MAX_VLQ), `event tick out of range: ${event.tick}`);
+    check(Number.isSafeInteger(event.tick) && event.tick >= 0, `event tick: ${event.tick}`);
     data.push(...vlq(event.tick - previous), ...eventBytes(event));
     previous = event.tick;
   }
-  check(isInt(track.endTick, 0, MAX_VLQ), `end tick out of range: ${track.endTick}`);
+  check(Number.isSafeInteger(track.endTick) && track.endTick >= 0, `end tick: ${track.endTick}`);
   data.push(...vlq(Math.max(track.endTick, previous) - previous), 0xff, 0x2f, 0x00);
   return chunk('MTrk', data);
 }

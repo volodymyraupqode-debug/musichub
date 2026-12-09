@@ -56,6 +56,11 @@ def main(expected_path, actual_path):
     if sorted(keys) != sorted(expected["keySignatures"]):
         problems.append(f"key signatures {keys} != {expected['keySignatures']}")
 
+    lengths = actual.get("trackLengths", [])
+    want_lengths = [t["endTick"] for t in expected["tracks"]]
+    if lengths != want_lengths:
+        problems.append(f"End of Track ticks {lengths} != {want_lengths}")
+
     for index, (want, got) in enumerate(zip(expected["tracks"], actual["tracks"])):
         names = [bytes(e["data"]).decode("utf-8") for e in got if e["type"] == "meta" and e["meta"] == 3]
         if names != [want["name"]]:

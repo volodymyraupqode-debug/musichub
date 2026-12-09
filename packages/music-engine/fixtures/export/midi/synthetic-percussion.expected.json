@@ -7,11 +7,13 @@
   "tracks": [
     {
       "name": "Synthetic",
+      "endTick": 11520,
       "controls": [],
       "notes": []
     },
     {
       "name": "Drums",
+      "endTick": 11520,
       "controls": [
         [0, 185, 0, 0],
         [0, 185, 7, 95],

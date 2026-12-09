@@ -86,17 +86,31 @@ func events(of track: MusicTrack) -> [[String: Any]] {
   return list
 }
 
+/// The track's length in ticks as AudioToolbox records it (its End of Track time).
+func length(of track: MusicTrack) -> Int {
+  var value: MusicTimeStamp = 0
+  var valueSize = UInt32(MemoryLayout<MusicTimeStamp>.size)
+  MusicTrackGetProperty(track, kSequenceTrackProperty_TrackLength, &value, &valueSize)
+  return ticks(value)
+}
+
 var trackCount: UInt32 = 0
 MusicSequenceGetTrackCount(sequence, &trackCount)
 var tracks: [[[String: Any]]] = []
+var lengths: [Int] = []
 for index in 0..<trackCount {
   var trackRef: MusicTrack?
   MusicSequenceGetIndTrack(sequence, index, &trackRef)
-  if let track = trackRef { tracks.append(events(of: track)) }
+  if let track = trackRef {
+    tracks.append(events(of: track))
+    lengths.append(length(of: track))
+  }
 }
 let output: [String: Any] = [
   "resolution": Int(resolution),
   "tempoTrack": events(of: tempoTrack),
+  "tempoTrackLength": length(of: tempoTrack),
+  "trackLengths": lengths,
   "tracks": tracks,
 ]
 let json = try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])

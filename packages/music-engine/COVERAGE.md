@@ -201,8 +201,9 @@ What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` check
 
 | Feature | In the file | Loss and diagnostic | Evidence |
 |---|---|---|---|
-| File structure | SMF format 1, division 960, conductor track + one track per MHD track, End of Track at the end of the last played bar | — | bytes, hand, reader (all 14 fixtures) |
-| Track names, title, copyright | track name meta (FF 03) per track, title on track 0, copyright (FF 02); UTF-8 | subtitle, artist, album and the other metadata not written (not reported) | hand, reader |
+| File structure | SMF format 1, division 960, conductor track + one track per MHD track, End of Track at the end of the last played bar | — | bytes, hand, reader (all 14 fixtures, End of Track included) |
+| Long timelines | absolute ticks unlimited; deltas up to 0x0FFFFFFF | a longer gap: export fails (`export-failed`) | hand (279 797 760 ticks), bytes |
+| Track names, title, copyright | track name meta (FF 03) per track, title on track 0, copyright (FF 02) as the first event of track 0; UTF-8 | subtitle, artist, album and the other metadata not written (not reported) | hand, reader |
 | Played order | repeats, endings and jumps expanded in MHD order | alphaTab's different order (A29, A38, A39): NoteEvents' warning passed on | hand (`midi-features`), reader |
 | Tempo map | every timeline tempo point, µs per quarter rounded (90 bpm → 666 667 µs, read back as 89.99996 bpm) | — | hand, reader (`midi-features`, `mhd-piano-grand-staff`) |
 | Time signatures | at every played bar where they change | — | hand, reader, MuseScore |
@@ -215,7 +216,7 @@ What `exportMidi` writes. **Evidence:** "hand" = `src/export/midi.test.ts` check
 | Channels | A5 plan, primary channel; percussion channel 10 (zero-based 9) | 16+ melodic tracks: shared (info; warning if mixer differs) or left out (warning); percussion tracks share channel 10 | hand (`many-tracks-17`, two kits), reader |
 | Bank, program, volume, pan | tick 0 by the first track on the channel: CC 0, CC 32, program change, CC 7, CC 10 | a sharing track's own values not written (reported) | hand, bytes (order), reader |
 | Mute, solo | not MIDI data | every track written and sounding (`track.mixer`, info) | hand |
-| Sustain pedal (keyboard tracks) | CC 64 127/0, A28 P5 whole-track OR rule, per pass | — | hand (`midi-features`), reader |
+| Sustain pedal (keyboard tracks) | CC 64 127/0, A28 P5 whole-track OR rule, per pass | on a shared channel it also holds the other tracks (`bar.sustainPedal`, warning) | hand (`midi-features`, shared-channel case), reader |
 | Two-staff tracks | one MIDI track, one channel | — | hand, reader (`mhd-piano-grand-staff`, `midi-features`) |
 | Bends, slides, vibrato, whammy | not written (no pitch-bend events in this version) | `unsupported`/warning per feature with the ids | hand (`mhd-guitar-basic`, `synthetic-finished`) |
 | Fade-in | not written | warning | hand |

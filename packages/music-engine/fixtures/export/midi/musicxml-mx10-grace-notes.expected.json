@@ -7,12 +7,14 @@
   "tracks": [
     {
       "name": "MusicHub S4 mx10-grace-notes",
+      "endTick": 3960,
       "controls": [],
       "notes": [],
       "copyright": "Original MusicHub test fixture (own work)"
     },
     {
       "name": "Piano",
+      "endTick": 3960,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 119],

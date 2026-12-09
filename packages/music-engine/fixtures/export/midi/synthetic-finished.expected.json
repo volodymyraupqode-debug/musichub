@@ -10,11 +10,13 @@
   "tracks": [
     {
       "name": "Synthetic",
+      "endTick": 7800,
       "controls": [],
       "notes": []
     },
     {
       "name": "Guitar",
+      "endTick": 7800,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 89],

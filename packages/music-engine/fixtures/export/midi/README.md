@@ -49,9 +49,9 @@ for f in *.mid; do
 done
 ```
 
-`check/audiotoolbox-dump.swift` prints what AudioToolbox read (resolution, tempo track, every track's meta events, controllers, program changes and notes with start, length and velocity, in ticks). `check/compare.py` compares it with `<name>.expected.json`: resolution, track count, tempo (within 10⁻⁶), time and key signatures, track names, copyright, every controller and program change, and every note (start, channel, key, velocity, length), and fails on any unexpected event.
+`check/audiotoolbox-dump.swift` prints what AudioToolbox read (resolution, tempo track, every track's meta events, controllers, program changes and notes with start, length and velocity, in ticks). `check/compare.py` compares it with `<name>.expected.json`: resolution, track count, every track's End of Track position (AudioToolbox's track length), tempo (within 10⁻⁶), time and key signatures, track names, copyright, every controller and program change, and every note (start, channel, key, velocity, length), and fails on any unexpected event.
 
-**Result.** All 14 files load and agree with their intended events (`ok` for each). Negative controls: a changed velocity and a changed tempo in the expected events are reported as differences; a truncated file fails to load (`MusicSequenceFileLoad` error −10871).
+**Result.** All 14 files load and agree with their intended events, End of Track positions included (`ok` for each). Negative controls: a changed velocity, a changed tempo and a changed End of Track in the expected events are reported as differences; a truncated file and a file with a wrong track-chunk length fail to load (`MusicSequenceFileLoad` error −10871), a file with a wrong header fails with −10870.
 
 ## Independent reader check: MuseScore 4.7.8 (2026-12-09)
 

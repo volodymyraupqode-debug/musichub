@@ -328,6 +328,133 @@ describe('channels (A5 plan, primary channel)', () => {
   });
 });
 
+describe('channel exhaustion and sharing (review)', () => {
+  /** Drums plus `count` keyboard tracks, all program 0; `last` changes the final track. */
+  function keyboards(
+    count: number,
+    last: (
+      track: ReturnType<ReturnType<typeof createBuilder>['track']>,
+      b: ReturnType<typeof createBuilder>,
+    ) => void,
+  ) {
+    const b = createBuilder('KB');
+    const tracks = Array.from({ length: count }, (_, index) =>
+      b.track(`Keys ${index + 1}`, [b.staff([b.bar([b.quarters(48 + index)])])], {
+        instrument: { family: 'piano', midiProgram: 0, percussion: false },
+      }),
+    );
+    const final = tracks[count - 1];
+    if (final) last(final, b);
+    const drums = b.track('Drums', [b.staff([b.bar([b.quarters(38)])])], {
+      instrument: { family: 'drums', midiProgram: 0, percussion: true },
+    });
+    return b.document([b.firstBar()], [drums, ...tracks]);
+  }
+
+  it('15 melodic tracks and two drum kits: every melodic track has its own channel, both kits channel 10', () => {
+    const b = createBuilder('PA');
+    const melodic = Array.from({ length: 15 }, (_, i) =>
+      b.track(`M${i + 1}`, [b.staff([b.bar([b.quarters(60)])])], {
+        instrument: { family: 'synth', midiProgram: i, percussion: false },
+      }),
+    );
+    const kit = (name: string, key: number) =>
+      b.track(name, [b.staff([b.bar([b.quarters(key)])])], {
+        instrument: { family: 'drums', midiProgram: 0, percussion: true },
+      });
+    const { file, diagnostics } = project(
+      b.document([b.firstBar()], [kit('Kit 1', 36), ...melodic, kit('Kit 2', 38)]),
+    );
+    const channels = file.tracks
+      .slice(1)
+      .map((t) => t.events.flatMap((e) => ('channel' in e ? [e.channel] : []))[0]);
+    expect(channels[0]).toBe(9);
+    expect(channels[16]).toBe(9);
+    expect(new Set(channels.slice(1, 16)).size).toBe(15);
+    expect(channels.slice(1, 16)).not.toContain(9);
+    expect(diagnostics.filter((d) => d.feature === 'track.instrument')).toEqual([]);
+    // Kit 2 shares channel 10 with Kit 1 (same program, volume, pan): reported as info.
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ feature: 'track.mixer', severity: 'info' }),
+    );
+  });
+
+  it('a 16th melodic track sharing a channel with a different volume: warning, the first track sets the channel', () => {
+    const doc = keyboards(16, (track) => {
+      track.mixer = { ...track.mixer, volume: 0.25 };
+    });
+    const { file, diagnostics } = project(doc);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        feature: 'track.mixer',
+        severity: 'warning',
+        detail: expect.stringContaining('whose program, bank, volume and pan apply to both'),
+      }),
+    );
+    // Keys 16 (file track 17) writes no set-up: no second program or volume on channel 1.
+    const setup = (file.tracks[17]?.events ?? []).filter(
+      (e) => e.type === 'programChange' || e.type === 'controlChange',
+    );
+    expect(setup).toEqual([]);
+  });
+
+  it('a sustain pedal on a shared channel is reported: controller 64 also holds the other track', () => {
+    const doc = keyboards(16, (track) => {
+      const bar = track.staves[0]?.bars[0];
+      if (bar) {
+        bar.sustainPedal = [
+          { position: [0, 1], type: 'down' },
+          { position: [1, 2], type: 'up' },
+        ];
+      }
+    });
+    const { file, diagnostics } = project(doc);
+    const pedal = diagnostics.filter((d) => d.feature === 'bar.sustainPedal');
+    expect(pedal).toHaveLength(1);
+    expect(pedal[0]).toMatchObject({ code: 'engine-policy', severity: 'warning' });
+    expect(pedal[0]?.mhdIds).toHaveLength(2);
+    expect(
+      (file.tracks[17]?.events ?? []).filter(
+        (e) => e.type === 'controlChange' && e.controller === 64,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('a pedal on a channel of its own is not reported', () => {
+    const doc = keyboards(3, (track) => {
+      const bar = track.staves[0]?.bars[0];
+      if (bar) bar.sustainPedal = [{ position: [0, 1], type: 'down' }];
+    });
+    expect(project(doc).diagnostics.filter((d) => d.feature === 'bar.sustainPedal')).toEqual([]);
+  });
+});
+
+describe('long timelines (review)', () => {
+  it('a timeline past 0x0FFFFFFF ticks is written: absolute ticks are not limited', () => {
+    // 23 bars of 32/1 (122 880 ticks each) repeated 99 times: 279 797 760 ticks, past the
+    // 268 435 455 a single delta can hold. Every gap between two events stays small.
+    const b = createBuilder('LT');
+    const masterBars = Array.from({ length: 23 }, (_, i) =>
+      i === 0
+        ? b.firstBar({ timeSignature: { numerator: 32, denominator: 1 }, repeatStart: true })
+        : i === 22
+          ? b.masterBar({ repeatEnd: { count: 99 } })
+          : b.masterBar(),
+    );
+    const doc = b.document(masterBars, [
+      b.track('Piano', [
+        b.staff(masterBars.map(() => b.bar([[b.pitched(60, { duration: b.duration(1) })]]))),
+      ]),
+    ]);
+    const { file } = project(doc);
+    expect(file.tracks.map((t) => t.endTick)).toEqual([279_797_760, 279_797_760]);
+    expect(notes(file, 1)).toHaveLength(23 * 99);
+    expect(notes(file, 1).at(-1)).toEqual([279_797_760 - 122_880, 60, 3840, 95]);
+    const result = exportMidi(doc);
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe('notes on one channel', () => {
   it('two strikes of one key at one tick become one note (longer, louder)', () => {
     const b = createBuilder('UN');

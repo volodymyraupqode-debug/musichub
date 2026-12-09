@@ -7,12 +7,14 @@
   "tracks": [
     {
       "name": "MusicHub fixture A — guitar techniques",
+      "endTick": 15360,
       "controls": [],
       "notes": [],
       "copyright": "MusicHub test fixture"
     },
     {
       "name": "Guitar",
+      "endTick": 15360,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 102],

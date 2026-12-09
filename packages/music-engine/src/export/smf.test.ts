@@ -92,6 +92,39 @@ describe('file structure', () => {
   });
 });
 
+describe('long timelines', () => {
+  it('absolute ticks beyond a four-byte VLQ are fine; only the delta between events is limited', () => {
+    const far = 0x0fffffff + 1000; // 268 436 455: past what one delta can hold
+    const bytes = writeSmf({
+      format: 0,
+      division: 960,
+      tracks: [
+        {
+          events: [
+            { tick: 0x0ffffff0, type: 'noteOn', channel: 0, key: 60, velocity: 90 },
+            { tick: far, type: 'noteOff', channel: 0, key: 60, velocity: 64 },
+          ],
+          endTick: far,
+        },
+      ],
+    });
+    expect(hex(bytes.slice(22))).toBe(
+      // 0x0ffffff0 → ff ff ff 70; delta 1015 = 7 × 128 + 119 → 87 77
+      ['ff ff ff 70 90 3c 5a', '87 77 80 3c 40', '00 ff 2f 00'].join(' '),
+    );
+  });
+
+  it('a gap longer than one delta can hold is refused, never written wrong', () => {
+    expect(() =>
+      writeSmf({
+        format: 0,
+        division: 960,
+        tracks: [{ events: [{ tick: 0, type: 'trackName', text: 'x' }], endTick: 0x10000000 }],
+      }),
+    ).toThrow(SmfError);
+  });
+});
+
 describe('event order at one tick', () => {
   const at = (type: SmfEvent['type'], extra: object = {}): SmfEvent =>
     ({ tick: 0, type, channel: 0, key: 60, velocity: 90, ...extra }) as SmfEvent;
@@ -107,10 +140,12 @@ describe('event order at one tick', () => {
       { tick: 0, type: 'controlChange', channel: 0, controller: 0, value: 0 },
       { tick: 0, type: 'tempo', microsecondsPerQuarter: 500_000 },
       { tick: 0, type: 'trackName', text: 't' },
+      { tick: 0, type: 'copyright', text: 'c' },
     ];
     expect(
       orderEvents(events).map((e) => (e.type === 'controlChange' ? `cc${e.controller}` : e.type)),
     ).toEqual([
+      'copyright', // SMF 1.0: the first event of the first track
       'trackName',
       'tempo',
       'cc0',

@@ -302,7 +302,16 @@ function resolveChannel(notes: PlacedNote[], report: Collector): PlacedNote[] {
   for (const note of kept) {
     const others = strikes.get(`${note.key}@${note.end}`);
     if (!others || [...others].every((track) => track === note.trackOrder)) continue;
-    if (note.end - 1 <= note.start) continue;
+    if (note.end - 1 <= note.start) {
+      collect(
+        report,
+        'note.duration',
+        'warning',
+        note.noteId,
+        'A one-tick note ends where another track on the same MIDI channel strikes the same key; it cannot end earlier, so a reader may end the new note at once',
+      );
+      continue;
+    }
     note.end -= 1;
     collect(
       report,
@@ -502,6 +511,7 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
     byTrack.set(event.trackId, list);
   }
   const placed = new Map<number, PlacedNote[]>();
+  const pedalled: { track: Track; channel: number }[] = [];
   const tracks: SmfTrack[] = [];
   const events: SmfEvent[][] = [];
   written.forEach(({ track, channel }, trackOrder) => {
@@ -586,7 +596,9 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
     placed.set(channel, list);
 
     if ((KEYBOARD_FAMILIES as readonly string[]).includes(track.instrument.family)) {
-      for (const interval of pedalIntervals(track, doc, timeline)) {
+      const intervals = pedalIntervals(track, doc, timeline);
+      if (intervals.length > 0) pedalled.push({ track, channel });
+      for (const interval of intervals) {
         own.push(
           {
             tick: at(interval.down),
@@ -601,6 +613,19 @@ export function projectMidi(doc: MhdDocument): MidiProjection {
     }
   });
 
+  // Controller 64 belongs to the channel: on a shared channel a pedal also holds the other tracks.
+  for (const { track, channel } of pedalled) {
+    const others = written.filter((w) => w.channel === channel && w.track.id !== track.id);
+    if (others.length === 0) continue;
+    diagnostics.push({
+      code: 'engine-policy',
+      severity: 'warning',
+      aspect: 'export',
+      feature: 'bar.sustainPedal',
+      mhdIds: [track.id, ...others.map((w) => w.track.id)],
+      detail: `Track "${track.name}" shares MIDI channel ${channel + 1} with ${others.map((w) => `"${w.track.name}"`).join(', ')}; its sustain pedal (controller 64) also holds their notes`,
+    });
+  }
   for (const channelNotes of placed.values()) {
     for (const note of resolveChannel(channelNotes, report)) {
       const own = events[note.trackOrder];

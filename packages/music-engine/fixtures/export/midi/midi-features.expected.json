@@ -24,12 +24,14 @@
   "tracks": [
     {
       "name": "MIDI features",
+      "endTick": 17280,
       "controls": [],
       "notes": [],
       "copyright": "© MusicHub test fixture"
     },
     {
       "name": "Piano",
+      "endTick": 17280,
       "controls": [
         [0, 176, 0, 0],
         [0, 176, 7, 102],
@@ -69,6 +71,7 @@
     },
     {
       "name": "Guitar",
+      "endTick": 17280,
       "controls": [
         [0, 178, 0, 0],
         [0, 178, 7, 127],
@@ -96,6 +99,7 @@
     },
     {
       "name": "Drums",
+      "endTick": 17280,
       "controls": [
         [0, 185, 0, 0],
         [0, 185, 7, 114],
