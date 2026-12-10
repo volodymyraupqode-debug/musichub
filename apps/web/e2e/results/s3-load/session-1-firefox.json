@@ -1,0 +1,6597 @@
+{
+  "environment": {
+    "session": "1",
+    "quick": false,
+    "date": "2026-12-10T22:18:19.997Z",
+    "project": "firefox",
+    "browser": "firefox",
+    "browserVersion": "159.0",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "devicePixelRatio": 1,
+    "headless": true,
+    "playwright": "1.65.1",
+    "os": "Darwin 25.6.0 x64",
+    "cpu": "Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz",
+    "cpus": 12,
+    "commit": "6d8e18db9832dc74e69cd61edcc86d26679be737",
+    "dirty": true
+  },
+  "scenarios": [
+    {
+      "name": "small",
+      "generator": "smallDocument() (music-model fixtures/v1/band-repeats.mhd.json)",
+      "bars": 8,
+      "tracks": 4,
+      "staves": 4,
+      "beats": 32,
+      "notes": 54,
+      "noteEvents": 77,
+      "sha256": "990bd3069d95a68623e80065111e56ba05867e0d9ac300352bf492f57660f9fb",
+      "jsonBytes": 8881,
+      "path": "MHD document → viewer load path (controller.load → renderScore → alphaTab)",
+      "warmup": 5,
+      "measuredCount": 30,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 30,
+          "median": 61,
+          "p95": 68,
+          "min": 46,
+          "max": 68
+        },
+        "loadToFirstNotationPresented": {
+          "n": 30,
+          "median": 45,
+          "p95": 63,
+          "min": 41,
+          "max": 66
+        },
+        "loadToReadyPresented": {
+          "n": 30,
+          "median": 28,
+          "p95": 48,
+          "min": 25,
+          "max": 50
+        },
+        "import": null,
+        "conversion": {
+          "n": 30,
+          "median": 4,
+          "p95": 9,
+          "min": 1,
+          "max": 9
+        },
+        "renderQueue": {
+          "n": 30,
+          "median": 3,
+          "p95": 5,
+          "min": 1,
+          "max": 6
+        },
+        "layout": {
+          "n": 30,
+          "median": 9,
+          "p95": 14,
+          "min": 6,
+          "max": 14
+        },
+        "postRender": {
+          "n": 30,
+          "median": 0,
+          "p95": 1,
+          "min": 0,
+          "max": 1
+        },
+        "viewportDrawing": {
+          "n": 30,
+          "median": 14,
+          "p95": 19,
+          "min": 3,
+          "max": 21
+        },
+        "viewportPresentation": {
+          "n": 30,
+          "median": 29,
+          "p95": 31,
+          "min": 25,
+          "max": 35
+        },
+        "loadResolved": {
+          "n": 30,
+          "median": 7,
+          "p95": 14,
+          "min": 4,
+          "max": 16
+        },
+        "uiCommit": {
+          "n": 30,
+          "median": 1,
+          "p95": 1,
+          "min": 0,
+          "max": 1
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "small #0",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 640,
+        "generation": 1,
+        "marks": {
+          "playback-created": 353,
+          "load-start": 353,
+          "render-requested": 382,
+          "render-started": 593,
+          "layout-finished": 627,
+          "render-finished": 628,
+          "first-partial": 641,
+          "viewport-rendered": 648,
+          "load-resolved": 762,
+          "ui-ready": 763
+        },
+        "frames": {
+          "firstNotation": {
+            "committed": 641,
+            "nextFrame": 656,
+            "presented": 673
+          },
+          "viewport": {
+            "committed": 648,
+            "nextFrame": 656,
+            "presented": 673
+          },
+          "ready": {
+            "committed": 763,
+            "nextFrame": 771,
+            "presented": 787
+          }
+        },
+        "partialsCommitted": 3,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 320
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "small #1",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 1476,
+          "generation": 2,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 12,
+            "render-started": 21,
+            "load-resolved": 22,
+            "ui-ready": 23,
+            "layout-finished": 44,
+            "render-finished": 46,
+            "first-partial": 46,
+            "viewport-rendered": 57
+          },
+          "frames": {
+            "ready": {
+              "committed": 23,
+              "nextFrame": 34,
+              "presented": 51
+            },
+            "firstNotation": {
+              "committed": 46,
+              "nextFrame": 51,
+              "presented": 67
+            },
+            "viewport": {
+              "committed": 57,
+              "nextFrame": 68,
+              "presented": 84
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 84
+        },
+        {
+          "schema": 1,
+          "scenario": "small #2",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 1635,
+          "generation": 3,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 6,
+            "render-started": 13,
+            "load-resolved": 14,
+            "ui-ready": 14,
+            "layout-finished": 32,
+            "render-finished": 32,
+            "first-partial": 32,
+            "viewport-rendered": 46
+          },
+          "frames": {
+            "ready": {
+              "committed": 14,
+              "nextFrame": 25,
+              "presented": 41
+            },
+            "firstNotation": {
+              "committed": 32,
+              "nextFrame": 41,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 46,
+              "nextFrame": 59,
+              "presented": 75
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 75
+        },
+        {
+          "schema": 1,
+          "scenario": "small #3",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 1772,
+          "generation": 4,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 8,
+            "render-started": 15,
+            "load-resolved": 16,
+            "ui-ready": 17,
+            "layout-finished": 31,
+            "render-finished": 31,
+            "first-partial": 31,
+            "viewport-rendered": 47
+          },
+          "frames": {
+            "ready": {
+              "committed": 17,
+              "nextFrame": 22,
+              "presented": 41
+            },
+            "firstNotation": {
+              "committed": 31,
+              "nextFrame": 41,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 47,
+              "nextFrame": 58,
+              "presented": 74
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 73
+        },
+        {
+          "schema": 1,
+          "scenario": "small #4",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 1888,
+          "generation": 5,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 6,
+            "render-started": 12,
+            "load-resolved": 12,
+            "ui-ready": 13,
+            "layout-finished": 23,
+            "render-finished": 24,
+            "first-partial": 27,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 25,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 42,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 58
+        },
+        {
+          "schema": 1,
+          "scenario": "small #5",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 1995,
+          "generation": 6,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 6,
+            "render-started": 11,
+            "load-resolved": 11,
+            "ui-ready": 12,
+            "layout-finished": 22,
+            "render-finished": 22,
+            "first-partial": 22,
+            "viewport-rendered": 40
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 18,
+              "presented": 36
+            },
+            "firstNotation": {
+              "committed": 22,
+              "nextFrame": 36,
+              "presented": 53
+            },
+            "viewport": {
+              "committed": 40,
+              "nextFrame": 53,
+              "presented": 68
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 68
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "small #6",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 2146,
+          "generation": 7,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 5,
+            "render-started": 7,
+            "load-resolved": 10,
+            "ui-ready": 11,
+            "layout-finished": 21,
+            "render-finished": 21,
+            "first-partial": 22,
+            "viewport-rendered": 39
+          },
+          "frames": {
+            "ready": {
+              "committed": 11,
+              "nextFrame": 18,
+              "presented": 34
+            },
+            "firstNotation": {
+              "committed": 22,
+              "nextFrame": 34,
+              "presented": 51
+            },
+            "viewport": {
+              "committed": 39,
+              "nextFrame": 51,
+              "presented": 68
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 68
+        },
+        {
+          "schema": 1,
+          "scenario": "small #7",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 2272,
+          "generation": 8,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 5,
+            "render-started": 9,
+            "load-resolved": 11,
+            "ui-ready": 12,
+            "layout-finished": 23,
+            "render-finished": 23,
+            "first-partial": 27,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 26,
+              "presented": 50
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 50,
+              "presented": 66
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 50,
+              "presented": 66
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 66
+        },
+        {
+          "schema": 1,
+          "scenario": "small #8",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 2379,
+          "generation": 9,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 8,
+            "load-resolved": 9,
+            "ui-ready": 9,
+            "layout-finished": 21,
+            "render-finished": 21,
+            "first-partial": 22,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 9,
+              "nextFrame": 10,
+              "presented": 27
+            },
+            "firstNotation": {
+              "committed": 22,
+              "nextFrame": 27,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 44,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 60
+        },
+        {
+          "schema": 1,
+          "scenario": "small #9",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 2479,
+          "generation": 10,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 9,
+            "render-started": 15,
+            "load-resolved": 16,
+            "ui-ready": 17,
+            "layout-finished": 27,
+            "render-finished": 27,
+            "first-partial": 32,
+            "viewport-rendered": 38
+          },
+          "frames": {
+            "ready": {
+              "committed": 17,
+              "nextFrame": 30,
+              "presented": 48
+            },
+            "firstNotation": {
+              "committed": 32,
+              "nextFrame": 48,
+              "presented": 63
+            },
+            "viewport": {
+              "committed": 38,
+              "nextFrame": 48,
+              "presented": 63
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 63
+        },
+        {
+          "schema": 1,
+          "scenario": "small #10",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 2582,
+          "generation": 11,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 8,
+            "load-resolved": 9,
+            "ui-ready": 9,
+            "layout-finished": 20,
+            "render-finished": 21,
+            "first-partial": 22,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 9,
+              "nextFrame": 11,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 22,
+              "nextFrame": 29,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 45,
+              "presented": 62
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 62
+        },
+        {
+          "schema": 1,
+          "scenario": "small #11",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 2684,
+          "generation": 12,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 7,
+            "load-resolved": 7,
+            "ui-ready": 8,
+            "layout-finished": 18,
+            "render-finished": 18,
+            "first-partial": 18,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 8,
+              "nextFrame": 10,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 18,
+              "nextFrame": 28,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 45,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 60
+        },
+        {
+          "schema": 1,
+          "scenario": "small #12",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 2787,
+          "generation": 13,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 9,
+            "render-started": 13,
+            "load-resolved": 14,
+            "ui-ready": 14,
+            "layout-finished": 26,
+            "render-finished": 26,
+            "first-partial": 26,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 14,
+              "nextFrame": 25,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 26,
+              "nextFrame": 42,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 42,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 59
+        },
+        {
+          "schema": 1,
+          "scenario": "small #13",
+          "sequence": 14,
+          "outcome": "measured",
+          "startedAt": 2884,
+          "generation": 14,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 8,
+            "load-resolved": 8,
+            "ui-ready": 9,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 18,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 9,
+              "nextFrame": 12,
+              "presented": 29
+            },
+            "firstNotation": {
+              "committed": 18,
+              "nextFrame": 30,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 45,
+              "presented": 62
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 62
+        },
+        {
+          "schema": 1,
+          "scenario": "small #14",
+          "sequence": 15,
+          "outcome": "measured",
+          "startedAt": 2988,
+          "generation": 15,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 6,
+            "load-resolved": 7,
+            "ui-ready": 8,
+            "layout-finished": 18,
+            "render-finished": 18,
+            "first-partial": 18,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 8,
+              "nextFrame": 8,
+              "presented": 26
+            },
+            "firstNotation": {
+              "committed": 18,
+              "nextFrame": 26,
+              "presented": 43
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 43,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 58
+        },
+        {
+          "schema": 1,
+          "scenario": "small #15",
+          "sequence": 16,
+          "outcome": "measured",
+          "startedAt": 3088,
+          "generation": 16,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 7,
+            "render-started": 11,
+            "load-resolved": 12,
+            "ui-ready": 13,
+            "layout-finished": 19,
+            "render-finished": 19,
+            "first-partial": 27,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 27,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 43,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 59
+        },
+        {
+          "schema": 1,
+          "scenario": "small #16",
+          "sequence": 17,
+          "outcome": "measured",
+          "startedAt": 3187,
+          "generation": 17,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 6,
+            "load-resolved": 7,
+            "ui-ready": 7,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 17,
+            "viewport-rendered": 34
+          },
+          "frames": {
+            "ready": {
+              "committed": 7,
+              "nextFrame": 12,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 17,
+              "nextFrame": 29,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 34,
+              "nextFrame": 45,
+              "presented": 63
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 63
+        },
+        {
+          "schema": 1,
+          "scenario": "small #17",
+          "sequence": 18,
+          "outcome": "measured",
+          "startedAt": 3292,
+          "generation": 18,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 7,
+            "load-resolved": 7,
+            "ui-ready": 8,
+            "layout-finished": 16,
+            "render-finished": 16,
+            "first-partial": 17,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 8,
+              "nextFrame": 8,
+              "presented": 27
+            },
+            "firstNotation": {
+              "committed": 17,
+              "nextFrame": 27,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 44,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #18",
+          "sequence": 19,
+          "outcome": "measured",
+          "startedAt": 3394,
+          "generation": 19,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 7,
+            "render-started": 12,
+            "load-resolved": 13,
+            "ui-ready": 13,
+            "layout-finished": 21,
+            "render-finished": 21,
+            "first-partial": 28,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 27,
+              "presented": 43
+            },
+            "firstNotation": {
+              "committed": 28,
+              "nextFrame": 43,
+              "presented": 60
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 43,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 60
+        },
+        {
+          "schema": 1,
+          "scenario": "small #19",
+          "sequence": 20,
+          "outcome": "measured",
+          "startedAt": 3493,
+          "generation": 20,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 7,
+            "load-resolved": 7,
+            "ui-ready": 8,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 17,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 8,
+              "nextFrame": 12,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 17,
+              "nextFrame": 29,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 45,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #20",
+          "sequence": 21,
+          "outcome": "measured",
+          "startedAt": 3614,
+          "generation": 21,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 3,
+            "render-started": 5,
+            "load-resolved": 6,
+            "ui-ready": 6,
+            "layout-finished": 16,
+            "render-finished": 16,
+            "first-partial": 16,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 6,
+              "nextFrame": 8,
+              "presented": 25
+            },
+            "firstNotation": {
+              "committed": 16,
+              "nextFrame": 26,
+              "presented": 42
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 42,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 59
+        },
+        {
+          "schema": 1,
+          "scenario": "small #21",
+          "sequence": 22,
+          "outcome": "measured",
+          "startedAt": 3723,
+          "generation": 22,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 7,
+            "render-started": 12,
+            "load-resolved": 13,
+            "ui-ready": 13,
+            "layout-finished": 21,
+            "render-finished": 21,
+            "first-partial": 22,
+            "viewport-rendered": 40
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 18,
+              "presented": 34
+            },
+            "firstNotation": {
+              "committed": 22,
+              "nextFrame": 35,
+              "presented": 52
+            },
+            "viewport": {
+              "committed": 40,
+              "nextFrame": 52,
+              "presented": 68
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 68
+        },
+        {
+          "schema": 1,
+          "scenario": "small #22",
+          "sequence": 23,
+          "outcome": "measured",
+          "startedAt": 3830,
+          "generation": 23,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 3,
+            "render-started": 6,
+            "load-resolved": 7,
+            "ui-ready": 7,
+            "layout-finished": 15,
+            "render-finished": 16,
+            "first-partial": 16,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 7,
+              "nextFrame": 10,
+              "presented": 26
+            },
+            "firstNotation": {
+              "committed": 16,
+              "nextFrame": 26,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 44,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #23",
+          "sequence": 24,
+          "outcome": "measured",
+          "startedAt": 3929,
+          "generation": 24,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4,
+            "render-started": 6,
+            "load-resolved": 6,
+            "ui-ready": 7,
+            "layout-finished": 18,
+            "render-finished": 18,
+            "first-partial": 19,
+            "viewport-rendered": 34
+          },
+          "frames": {
+            "ready": {
+              "committed": 7,
+              "nextFrame": 13,
+              "presented": 30
+            },
+            "firstNotation": {
+              "committed": 19,
+              "nextFrame": 30,
+              "presented": 47
+            },
+            "viewport": {
+              "committed": 34,
+              "nextFrame": 47,
+              "presented": 62
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 62
+        },
+        {
+          "schema": 1,
+          "scenario": "small #24",
+          "sequence": 25,
+          "outcome": "measured",
+          "startedAt": 4036,
+          "generation": 25,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 7,
+            "render-started": 12,
+            "load-resolved": 12,
+            "ui-ready": 13,
+            "layout-finished": 19,
+            "render-finished": 20,
+            "first-partial": 23,
+            "viewport-rendered": 26
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 22,
+              "presented": 40
+            },
+            "firstNotation": {
+              "committed": 23,
+              "nextFrame": 40,
+              "presented": 57
+            },
+            "viewport": {
+              "committed": 26,
+              "nextFrame": 40,
+              "presented": 57
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 57
+        },
+        {
+          "schema": 1,
+          "scenario": "small #25",
+          "sequence": 26,
+          "outcome": "measured",
+          "startedAt": 4134,
+          "generation": 26,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 3,
+            "render-started": 5,
+            "load-resolved": 5,
+            "ui-ready": 6,
+            "layout-finished": 14,
+            "render-finished": 14,
+            "first-partial": 15,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 6,
+              "nextFrame": 9,
+              "presented": 27
+            },
+            "firstNotation": {
+              "committed": 15,
+              "nextFrame": 27,
+              "presented": 43
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 43,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 60
+        },
+        {
+          "schema": 1,
+          "scenario": "small #26",
+          "sequence": 27,
+          "outcome": "measured",
+          "startedAt": 4233,
+          "generation": 27,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 2,
+            "render-started": 4,
+            "load-resolved": 5,
+            "ui-ready": 6,
+            "layout-finished": 13,
+            "render-finished": 14,
+            "first-partial": 14,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 6,
+              "nextFrame": 12,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 14,
+              "nextFrame": 28,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 44,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #27",
+          "sequence": 28,
+          "outcome": "measured",
+          "startedAt": 4336,
+          "generation": 28,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 7,
+            "load-resolved": 9,
+            "ui-ready": 10,
+            "render-started": 10,
+            "layout-finished": 19,
+            "render-finished": 19,
+            "first-partial": 20,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 10,
+              "nextFrame": 12,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 20,
+              "nextFrame": 28,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 45,
+              "presented": 62
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 62
+        },
+        {
+          "schema": 1,
+          "scenario": "small #28",
+          "sequence": 29,
+          "outcome": "measured",
+          "startedAt": 4439,
+          "generation": 29,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 2,
+            "render-started": 4,
+            "load-resolved": 4,
+            "ui-ready": 5,
+            "layout-finished": 13,
+            "render-finished": 13,
+            "first-partial": 13,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 5,
+              "nextFrame": 11,
+              "presented": 28
+            },
+            "firstNotation": {
+              "committed": 13,
+              "nextFrame": 28,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 44,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 60
+        },
+        {
+          "schema": 1,
+          "scenario": "small #29",
+          "sequence": 30,
+          "outcome": "measured",
+          "startedAt": 4540,
+          "generation": 30,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 2,
+            "render-started": 4,
+            "load-resolved": 5,
+            "ui-ready": 6,
+            "layout-finished": 13,
+            "render-finished": 13,
+            "first-partial": 13,
+            "viewport-rendered": 34
+          },
+          "frames": {
+            "ready": {
+              "committed": 6,
+              "nextFrame": 11,
+              "presented": 29
+            },
+            "firstNotation": {
+              "committed": 13,
+              "nextFrame": 30,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 34,
+              "nextFrame": 44,
+              "presented": 62
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 62
+        },
+        {
+          "schema": 1,
+          "scenario": "small #30",
+          "sequence": 31,
+          "outcome": "measured",
+          "startedAt": 4642,
+          "generation": 31,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 6,
+            "render-started": 8,
+            "load-resolved": 9,
+            "ui-ready": 10,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 18,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 10,
+              "nextFrame": 10,
+              "presented": 26
+            },
+            "firstNotation": {
+              "committed": 18,
+              "nextFrame": 27,
+              "presented": 45
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 45,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #31",
+          "sequence": 32,
+          "outcome": "measured",
+          "startedAt": 4744,
+          "generation": 32,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 3,
+            "render-started": 4,
+            "load-resolved": 5,
+            "ui-ready": 5,
+            "layout-finished": 14,
+            "render-finished": 14,
+            "first-partial": 14,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 5,
+              "nextFrame": 10,
+              "presented": 26
+            },
+            "firstNotation": {
+              "committed": 14,
+              "nextFrame": 27,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 44,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 61
+        },
+        {
+          "schema": 1,
+          "scenario": "small #32",
+          "sequence": 33,
+          "outcome": "measured",
+          "startedAt": 4862,
+          "generation": 33,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 1,
+            "render-started": 4,
+            "load-resolved": 4,
+            "ui-ready": 5,
+            "layout-finished": 12,
+            "render-finished": 12,
+            "first-partial": 13,
+            "viewport-rendered": 28
+          },
+          "frames": {
+            "ready": {
+              "committed": 5,
+              "nextFrame": 8,
+              "presented": 25
+            },
+            "firstNotation": {
+              "committed": 13,
+              "nextFrame": 25,
+              "presented": 41
+            },
+            "viewport": {
+              "committed": 28,
+              "nextFrame": 41,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 59
+        },
+        {
+          "schema": 1,
+          "scenario": "small #33",
+          "sequence": 34,
+          "outcome": "measured",
+          "startedAt": 4966,
+          "generation": 34,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 6,
+            "render-started": 10,
+            "load-resolved": 11,
+            "ui-ready": 12,
+            "layout-finished": 16,
+            "render-finished": 17,
+            "first-partial": 24,
+            "viewport-rendered": 27
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 23,
+              "presented": 40
+            },
+            "firstNotation": {
+              "committed": 24,
+              "nextFrame": 40,
+              "presented": 56
+            },
+            "viewport": {
+              "committed": 27,
+              "nextFrame": 40,
+              "presented": 56
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 56
+        },
+        {
+          "schema": 1,
+          "scenario": "small #34",
+          "sequence": 35,
+          "outcome": "measured",
+          "startedAt": 5061,
+          "generation": 35,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 3,
+            "render-started": 5,
+            "load-resolved": 6,
+            "ui-ready": 7,
+            "layout-finished": 14,
+            "render-finished": 14,
+            "first-partial": 14,
+            "viewport-rendered": 17
+          },
+          "frames": {
+            "ready": {
+              "committed": 7,
+              "nextFrame": 13,
+              "presented": 29
+            },
+            "firstNotation": {
+              "committed": 14,
+              "nextFrame": 29,
+              "presented": 46
+            },
+            "viewport": {
+              "committed": 17,
+              "nextFrame": 29,
+              "presented": 46
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 46
+        },
+        {
+          "schema": 1,
+          "scenario": "small #35",
+          "sequence": 36,
+          "outcome": "measured",
+          "startedAt": 5145,
+          "generation": 36,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 2,
+            "render-started": 4,
+            "load-resolved": 5,
+            "ui-ready": 5,
+            "layout-finished": 13,
+            "render-finished": 13,
+            "first-partial": 13,
+            "viewport-rendered": 16
+          },
+          "frames": {
+            "ready": {
+              "committed": 5,
+              "nextFrame": 12,
+              "presented": 30
+            },
+            "firstNotation": {
+              "committed": 13,
+              "nextFrame": 30,
+              "presented": 46
+            },
+            "viewport": {
+              "committed": 16,
+              "nextFrame": 30,
+              "presented": 46
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 46
+        }
+      ]
+    },
+    {
+      "name": "typical",
+      "generator": "performanceDocument(50)",
+      "bars": 50,
+      "tracks": 8,
+      "staves": 9,
+      "beats": 2400,
+      "notes": 3238,
+      "noteEvents": 4792,
+      "sha256": "10e7efbbd37bd31f4cdba46dd8b1c8734b4aa293d6d560130136ab945abdfff9",
+      "jsonBytes": 359248,
+      "path": "MHD document → viewer load path (controller.load → renderScore → alphaTab)",
+      "warmup": 5,
+      "measuredCount": 30,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 30,
+          "median": 229,
+          "p95": 323,
+          "min": 191,
+          "max": 360
+        },
+        "loadToFirstNotationPresented": {
+          "n": 30,
+          "median": 227,
+          "p95": 323,
+          "min": 191,
+          "max": 344
+        },
+        "loadToReadyPresented": {
+          "n": 30,
+          "median": 127,
+          "p95": 145,
+          "min": 107,
+          "max": 159
+        },
+        "import": null,
+        "conversion": {
+          "n": 30,
+          "median": 55,
+          "p95": 74,
+          "min": 47,
+          "max": 86
+        },
+        "renderQueue": {
+          "n": 30,
+          "median": 44,
+          "p95": 89,
+          "min": 32,
+          "max": 99
+        },
+        "layout": {
+          "n": 30,
+          "median": 91,
+          "p95": 160,
+          "min": 71,
+          "max": 162
+        },
+        "postRender": {
+          "n": 30,
+          "median": 2,
+          "p95": 7,
+          "min": 1,
+          "max": 7
+        },
+        "viewportDrawing": {
+          "n": 30,
+          "median": 4,
+          "p95": 53,
+          "min": 2,
+          "max": 72
+        },
+        "viewportPresentation": {
+          "n": 30,
+          "median": 22,
+          "p95": 29,
+          "min": 15,
+          "max": 29
+        },
+        "loadResolved": {
+          "n": 30,
+          "median": 100,
+          "p95": 123,
+          "min": 88,
+          "max": 134
+        },
+        "uiCommit": {
+          "n": 30,
+          "median": 1,
+          "p95": 1,
+          "min": 0,
+          "max": 3
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "typical #0",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 1028,
+        "generation": 1,
+        "marks": {
+          "playback-created": 13,
+          "load-start": 13,
+          "render-requested": 149,
+          "render-started": 441,
+          "load-resolved": 591,
+          "ui-ready": 592,
+          "layout-finished": 740,
+          "render-finished": 745,
+          "first-partial": 758,
+          "viewport-rendered": 769
+        },
+        "frames": {
+          "ready": {
+            "committed": 592,
+            "nextFrame": 603,
+            "presented": 619
+          },
+          "firstNotation": {
+            "committed": 758,
+            "nextFrame": 779,
+            "presented": 790
+          },
+          "viewport": {
+            "committed": 769,
+            "nextFrame": 779,
+            "presented": 790
+          }
+        },
+        "partialsCommitted": 3,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 777
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "typical #1",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 1859,
+          "generation": 2,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 87,
+            "render-started": 139,
+            "load-resolved": 142,
+            "ui-ready": 143,
+            "layout-finished": 286,
+            "render-finished": 290,
+            "first-partial": 291,
+            "viewport-rendered": 295
+          },
+          "frames": {
+            "ready": {
+              "committed": 143,
+              "nextFrame": 145,
+              "presented": 162
+            },
+            "firstNotation": {
+              "committed": 291,
+              "nextFrame": 303,
+              "presented": 314
+            },
+            "viewport": {
+              "committed": 295,
+              "nextFrame": 303,
+              "presented": 314
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 314
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #2",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 2369,
+          "generation": 3,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 165,
+            "render-started": 221,
+            "load-resolved": 227,
+            "ui-ready": 227,
+            "layout-finished": 332,
+            "render-finished": 333,
+            "first-partial": 334,
+            "viewport-rendered": 337
+          },
+          "frames": {
+            "ready": {
+              "committed": 227,
+              "nextFrame": 240,
+              "presented": 258
+            },
+            "firstNotation": {
+              "committed": 334,
+              "nextFrame": 345,
+              "presented": 356
+            },
+            "viewport": {
+              "committed": 337,
+              "nextFrame": 345,
+              "presented": 356
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 356
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #3",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 2784,
+          "generation": 4,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 64,
+            "render-started": 101,
+            "load-resolved": 101,
+            "ui-ready": 103,
+            "layout-finished": 209,
+            "render-finished": 210,
+            "first-partial": 210,
+            "viewport-rendered": 214
+          },
+          "frames": {
+            "ready": {
+              "committed": 103,
+              "nextFrame": 110,
+              "presented": 125
+            },
+            "firstNotation": {
+              "committed": 210,
+              "nextFrame": 226,
+              "presented": 242
+            },
+            "viewport": {
+              "committed": 214,
+              "nextFrame": 226,
+              "presented": 242
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 242
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #4",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 3100,
+          "generation": 5,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 77,
+            "render-started": 134,
+            "load-resolved": 139,
+            "ui-ready": 139,
+            "layout-finished": 247,
+            "render-finished": 249,
+            "first-partial": 249,
+            "viewport-rendered": 253
+          },
+          "frames": {
+            "ready": {
+              "committed": 139,
+              "nextFrame": 147,
+              "presented": 163
+            },
+            "firstNotation": {
+              "committed": 249,
+              "nextFrame": 263,
+              "presented": 280
+            },
+            "viewport": {
+              "committed": 253,
+              "nextFrame": 263,
+              "presented": 280
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 280
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #5",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 3421,
+          "generation": 6,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 114,
+            "render-started": 171,
+            "load-resolved": 175,
+            "ui-ready": 177,
+            "layout-finished": 241,
+            "render-finished": 243,
+            "first-partial": 243,
+            "viewport-rendered": 247
+          },
+          "frames": {
+            "ready": {
+              "committed": 177,
+              "nextFrame": 182,
+              "presented": 199
+            },
+            "firstNotation": {
+              "committed": 243,
+              "nextFrame": 253,
+              "presented": 266
+            },
+            "viewport": {
+              "committed": 247,
+              "nextFrame": 253,
+              "presented": 266
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 266
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "typical #6",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 3745,
+          "generation": 7,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 58,
+            "render-started": 104,
+            "load-resolved": 108,
+            "ui-ready": 111,
+            "layout-finished": 175,
+            "render-finished": 177,
+            "first-partial": 177,
+            "viewport-rendered": 180
+          },
+          "frames": {
+            "ready": {
+              "committed": 111,
+              "nextFrame": 125,
+              "presented": 141
+            },
+            "firstNotation": {
+              "committed": 177,
+              "nextFrame": 191,
+              "presented": 208
+            },
+            "viewport": {
+              "committed": 180,
+              "nextFrame": 191,
+              "presented": 208
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 208
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #7",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 3994,
+          "generation": 8,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 55,
+            "render-started": 92,
+            "load-resolved": 99,
+            "ui-ready": 100,
+            "layout-finished": 175,
+            "render-finished": 176,
+            "first-partial": 176,
+            "viewport-rendered": 180
+          },
+          "frames": {
+            "ready": {
+              "committed": 100,
+              "nextFrame": 109,
+              "presented": 127
+            },
+            "firstNotation": {
+              "committed": 176,
+              "nextFrame": 191,
+              "presented": 209
+            },
+            "viewport": {
+              "committed": 180,
+              "nextFrame": 191,
+              "presented": 209
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 209
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #8",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 4242,
+          "generation": 9,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 67,
+            "render-started": 105,
+            "load-resolved": 112,
+            "ui-ready": 113,
+            "layout-finished": 194,
+            "render-finished": 197,
+            "first-partial": 197,
+            "viewport-rendered": 199
+          },
+          "frames": {
+            "ready": {
+              "committed": 113,
+              "nextFrame": 116,
+              "presented": 133
+            },
+            "firstNotation": {
+              "committed": 197,
+              "nextFrame": 207,
+              "presented": 215
+            },
+            "viewport": {
+              "committed": 199,
+              "nextFrame": 207,
+              "presented": 215
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 215
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #9",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 4500,
+          "generation": 10,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 64,
+            "render-started": 119,
+            "load-resolved": 123,
+            "ui-ready": 123,
+            "layout-finished": 196,
+            "render-finished": 198,
+            "first-partial": 198,
+            "viewport-rendered": 201
+          },
+          "frames": {
+            "ready": {
+              "committed": 123,
+              "nextFrame": 128,
+              "presented": 144
+            },
+            "firstNotation": {
+              "committed": 198,
+              "nextFrame": 212,
+              "presented": 229
+            },
+            "viewport": {
+              "committed": 201,
+              "nextFrame": 212,
+              "presented": 229
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 229
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #10",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 4770,
+          "generation": 11,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 86,
+            "render-started": 133,
+            "load-resolved": 134,
+            "ui-ready": 134,
+            "layout-finished": 219,
+            "render-finished": 223,
+            "first-partial": 224,
+            "viewport-rendered": 226
+          },
+          "frames": {
+            "ready": {
+              "committed": 134,
+              "nextFrame": 143,
+              "presented": 159
+            },
+            "firstNotation": {
+              "committed": 224,
+              "nextFrame": 233,
+              "presented": 243
+            },
+            "viewport": {
+              "committed": 226,
+              "nextFrame": 233,
+              "presented": 243
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 243
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #11",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 5054,
+          "generation": 12,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 57,
+            "render-started": 107,
+            "load-resolved": 110,
+            "ui-ready": 111,
+            "layout-finished": 195,
+            "render-finished": 196,
+            "first-partial": 196,
+            "viewport-rendered": 200
+          },
+          "frames": {
+            "ready": {
+              "committed": 111,
+              "nextFrame": 117,
+              "presented": 134
+            },
+            "firstNotation": {
+              "committed": 196,
+              "nextFrame": 208,
+              "presented": 217
+            },
+            "viewport": {
+              "committed": 200,
+              "nextFrame": 208,
+              "presented": 217
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 217
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #12",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 5314,
+          "generation": 13,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 55,
+            "render-started": 91,
+            "load-resolved": 95,
+            "ui-ready": 95,
+            "layout-finished": 179,
+            "render-finished": 182,
+            "first-partial": 242,
+            "viewport-rendered": 254
+          },
+          "frames": {
+            "ready": {
+              "committed": 95,
+              "nextFrame": 110,
+              "presented": 127
+            },
+            "firstNotation": {
+              "committed": 242,
+              "nextFrame": 242,
+              "presented": 245
+            },
+            "viewport": {
+              "committed": 254,
+              "nextFrame": 263,
+              "presented": 278
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 278
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #13",
+          "sequence": 14,
+          "outcome": "measured",
+          "startedAt": 5632,
+          "generation": 14,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 57,
+            "load-resolved": 98,
+            "ui-ready": 99,
+            "render-started": 103,
+            "layout-finished": 259,
+            "render-finished": 260,
+            "first-partial": 261,
+            "viewport-rendered": 263
+          },
+          "frames": {
+            "ready": {
+              "committed": 99,
+              "nextFrame": 111,
+              "presented": 128
+            },
+            "firstNotation": {
+              "committed": 261,
+              "nextFrame": 269,
+              "presented": 279
+            },
+            "viewport": {
+              "committed": 263,
+              "nextFrame": 269,
+              "presented": 279
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 279
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #14",
+          "sequence": 15,
+          "outcome": "measured",
+          "startedAt": 5961,
+          "generation": 15,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 47,
+            "load-resolved": 100,
+            "ui-ready": 101,
+            "render-started": 136,
+            "layout-finished": 291,
+            "render-finished": 292,
+            "first-partial": 292,
+            "viewport-rendered": 301
+          },
+          "frames": {
+            "ready": {
+              "committed": 101,
+              "nextFrame": 101,
+              "presented": 118
+            },
+            "firstNotation": {
+              "committed": 292,
+              "nextFrame": 307,
+              "presented": 323
+            },
+            "viewport": {
+              "committed": 301,
+              "nextFrame": 307,
+              "presented": 323
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 323
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #15",
+          "sequence": 16,
+          "outcome": "measured",
+          "startedAt": 6357,
+          "generation": 16,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 48,
+            "render-started": 95,
+            "load-resolved": 103,
+            "ui-ready": 103,
+            "layout-finished": 201,
+            "render-finished": 208,
+            "first-partial": 209,
+            "viewport-rendered": 213
+          },
+          "frames": {
+            "ready": {
+              "committed": 103,
+              "nextFrame": 112,
+              "presented": 130
+            },
+            "firstNotation": {
+              "committed": 209,
+              "nextFrame": 221,
+              "presented": 231
+            },
+            "viewport": {
+              "committed": 213,
+              "nextFrame": 221,
+              "presented": 231
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 231
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #16",
+          "sequence": 17,
+          "outcome": "measured",
+          "startedAt": 6630,
+          "generation": 17,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 54,
+            "render-started": 86,
+            "load-resolved": 89,
+            "ui-ready": 90,
+            "layout-finished": 162,
+            "render-finished": 164,
+            "first-partial": 164,
+            "viewport-rendered": 166
+          },
+          "frames": {
+            "ready": {
+              "committed": 90,
+              "nextFrame": 91,
+              "presented": 107
+            },
+            "firstNotation": {
+              "committed": 164,
+              "nextFrame": 175,
+              "presented": 191
+            },
+            "viewport": {
+              "committed": 166,
+              "nextFrame": 175,
+              "presented": 191
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 191
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #17",
+          "sequence": 18,
+          "outcome": "measured",
+          "startedAt": 6864,
+          "generation": 18,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 56,
+            "render-started": 97,
+            "load-resolved": 101,
+            "ui-ready": 102,
+            "layout-finished": 183,
+            "render-finished": 185,
+            "first-partial": 222,
+            "viewport-rendered": 234
+          },
+          "frames": {
+            "ready": {
+              "committed": 102,
+              "nextFrame": 109,
+              "presented": 126
+            },
+            "firstNotation": {
+              "committed": 222,
+              "nextFrame": 222,
+              "presented": 226
+            },
+            "viewport": {
+              "committed": 234,
+              "nextFrame": 243,
+              "presented": 259
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 259
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #18",
+          "sequence": 19,
+          "outcome": "measured",
+          "startedAt": 7164,
+          "generation": 19,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 49,
+            "render-started": 97,
+            "load-resolved": 98,
+            "ui-ready": 98,
+            "layout-finished": 259,
+            "render-finished": 260,
+            "first-partial": 260,
+            "viewport-rendered": 264
+          },
+          "frames": {
+            "ready": {
+              "committed": 98,
+              "nextFrame": 112,
+              "presented": 128
+            },
+            "firstNotation": {
+              "committed": 260,
+              "nextFrame": 271,
+              "presented": 280
+            },
+            "viewport": {
+              "committed": 264,
+              "nextFrame": 271,
+              "presented": 280
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 280
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #19",
+          "sequence": 20,
+          "outcome": "measured",
+          "startedAt": 7485,
+          "generation": 20,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 55,
+            "render-started": 93,
+            "load-resolved": 100,
+            "ui-ready": 100,
+            "layout-finished": 190,
+            "render-finished": 192,
+            "first-partial": 192,
+            "viewport-rendered": 196
+          },
+          "frames": {
+            "ready": {
+              "committed": 100,
+              "nextFrame": 110,
+              "presented": 127
+            },
+            "firstNotation": {
+              "committed": 192,
+              "nextFrame": 202,
+              "presented": 211
+            },
+            "viewport": {
+              "committed": 196,
+              "nextFrame": 202,
+              "presented": 211
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 211
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #20",
+          "sequence": 21,
+          "outcome": "measured",
+          "startedAt": 7736,
+          "generation": 21,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 54,
+            "load-resolved": 92,
+            "ui-ready": 93,
+            "render-started": 93,
+            "layout-finished": 181,
+            "render-finished": 183,
+            "first-partial": 183,
+            "viewport-rendered": 186
+          },
+          "frames": {
+            "ready": {
+              "committed": 93,
+              "nextFrame": 94,
+              "presented": 111
+            },
+            "firstNotation": {
+              "committed": 183,
+              "nextFrame": 195,
+              "presented": 212
+            },
+            "viewport": {
+              "committed": 186,
+              "nextFrame": 195,
+              "presented": 212
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 212
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #21",
+          "sequence": 22,
+          "outcome": "measured",
+          "startedAt": 7987,
+          "generation": 22,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 75,
+            "render-started": 120,
+            "load-resolved": 120,
+            "ui-ready": 121,
+            "layout-finished": 213,
+            "render-finished": 214,
+            "first-partial": 248,
+            "viewport-rendered": 259
+          },
+          "frames": {
+            "ready": {
+              "committed": 121,
+              "nextFrame": 132,
+              "presented": 146
+            },
+            "firstNotation": {
+              "committed": 248,
+              "nextFrame": 249,
+              "presented": 266
+            },
+            "viewport": {
+              "committed": 259,
+              "nextFrame": 266,
+              "presented": 280
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 279
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #22",
+          "sequence": 23,
+          "outcome": "measured",
+          "startedAt": 8309,
+          "generation": 23,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 65,
+            "load-resolved": 104,
+            "ui-ready": 104,
+            "render-started": 116,
+            "layout-finished": 263,
+            "render-finished": 265,
+            "first-partial": 265,
+            "viewport-rendered": 268
+          },
+          "frames": {
+            "ready": {
+              "committed": 104,
+              "nextFrame": 111,
+              "presented": 129
+            },
+            "firstNotation": {
+              "committed": 265,
+              "nextFrame": 279,
+              "presented": 297
+            },
+            "viewport": {
+              "committed": 268,
+              "nextFrame": 279,
+              "presented": 297
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 297
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #23",
+          "sequence": 24,
+          "outcome": "measured",
+          "startedAt": 8645,
+          "generation": 24,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 51,
+            "render-started": 87,
+            "load-resolved": 88,
+            "ui-ready": 89,
+            "layout-finished": 179,
+            "render-finished": 180,
+            "first-partial": 181,
+            "viewport-rendered": 184
+          },
+          "frames": {
+            "ready": {
+              "committed": 89,
+              "nextFrame": 95,
+              "presented": 112
+            },
+            "firstNotation": {
+              "committed": 181,
+              "nextFrame": 195,
+              "presented": 212
+            },
+            "viewport": {
+              "committed": 184,
+              "nextFrame": 195,
+              "presented": 212
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 212
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #24",
+          "sequence": 25,
+          "outcome": "measured",
+          "startedAt": 8898,
+          "generation": 25,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 54,
+            "render-started": 92,
+            "load-resolved": 93,
+            "ui-ready": 94,
+            "layout-finished": 183,
+            "render-finished": 184,
+            "first-partial": 184,
+            "viewport-rendered": 188
+          },
+          "frames": {
+            "ready": {
+              "committed": 94,
+              "nextFrame": 94,
+              "presented": 111
+            },
+            "firstNotation": {
+              "committed": 184,
+              "nextFrame": 195,
+              "presented": 212
+            },
+            "viewport": {
+              "committed": 188,
+              "nextFrame": 195,
+              "presented": 212
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 212
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #25",
+          "sequence": 26,
+          "outcome": "measured",
+          "startedAt": 9151,
+          "generation": 26,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 58,
+            "render-started": 104,
+            "load-resolved": 108,
+            "ui-ready": 109,
+            "layout-finished": 190,
+            "render-finished": 192,
+            "first-partial": 229,
+            "viewport-rendered": 239
+          },
+          "frames": {
+            "ready": {
+              "committed": 109,
+              "nextFrame": 110,
+              "presented": 128
+            },
+            "firstNotation": {
+              "committed": 229,
+              "nextFrame": 229,
+              "presented": 247
+            },
+            "viewport": {
+              "committed": 239,
+              "nextFrame": 247,
+              "presented": 261
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 261
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #26",
+          "sequence": 27,
+          "outcome": "measured",
+          "startedAt": 9454,
+          "generation": 27,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 57,
+            "load-resolved": 105,
+            "ui-ready": 106,
+            "render-started": 109,
+            "layout-finished": 269,
+            "render-finished": 276,
+            "first-partial": 276,
+            "viewport-rendered": 280
+          },
+          "frames": {
+            "ready": {
+              "committed": 106,
+              "nextFrame": 110,
+              "presented": 127
+            },
+            "firstNotation": {
+              "committed": 276,
+              "nextFrame": 287,
+              "presented": 295
+            },
+            "viewport": {
+              "committed": 280,
+              "nextFrame": 287,
+              "presented": 295
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 295
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #27",
+          "sequence": 28,
+          "outcome": "measured",
+          "startedAt": 9798,
+          "generation": 28,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 54,
+            "render-started": 93,
+            "load-resolved": 97,
+            "ui-ready": 97,
+            "layout-finished": 190,
+            "render-finished": 191,
+            "first-partial": 192,
+            "viewport-rendered": 195
+          },
+          "frames": {
+            "ready": {
+              "committed": 97,
+              "nextFrame": 103,
+              "presented": 119
+            },
+            "firstNotation": {
+              "committed": 192,
+              "nextFrame": 204,
+              "presented": 220
+            },
+            "viewport": {
+              "committed": 195,
+              "nextFrame": 204,
+              "presented": 220
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 220
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #28",
+          "sequence": 29,
+          "outcome": "measured",
+          "startedAt": 10057,
+          "generation": 29,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 57,
+            "render-started": 104,
+            "load-resolved": 107,
+            "ui-ready": 108,
+            "layout-finished": 186,
+            "render-finished": 188,
+            "first-partial": 188,
+            "viewport-rendered": 191
+          },
+          "frames": {
+            "ready": {
+              "committed": 108,
+              "nextFrame": 112,
+              "presented": 130
+            },
+            "firstNotation": {
+              "committed": 188,
+              "nextFrame": 199,
+              "presented": 213
+            },
+            "viewport": {
+              "committed": 191,
+              "nextFrame": 199,
+              "presented": 213
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 213
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #29",
+          "sequence": 30,
+          "outcome": "measured",
+          "startedAt": 10313,
+          "generation": 30,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 50,
+            "render-started": 94,
+            "load-resolved": 101,
+            "ui-ready": 101,
+            "layout-finished": 179,
+            "render-finished": 182,
+            "first-partial": 217,
+            "viewport-rendered": 227
+          },
+          "frames": {
+            "ready": {
+              "committed": 101,
+              "nextFrame": 111,
+              "presented": 128
+            },
+            "firstNotation": {
+              "committed": 217,
+              "nextFrame": 218,
+              "presented": 234
+            },
+            "viewport": {
+              "committed": 227,
+              "nextFrame": 234,
+              "presented": 245
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 245
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #30",
+          "sequence": 31,
+          "outcome": "measured",
+          "startedAt": 10600,
+          "generation": 31,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 47,
+            "load-resolved": 92,
+            "ui-ready": 93,
+            "render-started": 93,
+            "layout-finished": 234,
+            "render-finished": 237,
+            "first-partial": 237,
+            "viewport-rendered": 239
+          },
+          "frames": {
+            "ready": {
+              "committed": 93,
+              "nextFrame": 93,
+              "presented": 110
+            },
+            "firstNotation": {
+              "committed": 237,
+              "nextFrame": 246,
+              "presented": 262
+            },
+            "viewport": {
+              "committed": 239,
+              "nextFrame": 246,
+              "presented": 262
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 262
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #31",
+          "sequence": 32,
+          "outcome": "measured",
+          "startedAt": 10902,
+          "generation": 32,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 53,
+            "render-started": 89,
+            "load-resolved": 90,
+            "ui-ready": 91,
+            "layout-finished": 188,
+            "render-finished": 189,
+            "first-partial": 190,
+            "viewport-rendered": 193
+          },
+          "frames": {
+            "ready": {
+              "committed": 91,
+              "nextFrame": 93,
+              "presented": 110
+            },
+            "firstNotation": {
+              "committed": 190,
+              "nextFrame": 200,
+              "presented": 213
+            },
+            "viewport": {
+              "committed": 193,
+              "nextFrame": 200,
+              "presented": 213
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 213
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #32",
+          "sequence": 33,
+          "outcome": "measured",
+          "startedAt": 11154,
+          "generation": 33,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 74,
+            "load-resolved": 119,
+            "ui-ready": 120,
+            "render-started": 173,
+            "layout-finished": 325,
+            "render-finished": 326,
+            "first-partial": 326,
+            "viewport-rendered": 334
+          },
+          "frames": {
+            "ready": {
+              "committed": 120,
+              "nextFrame": 130,
+              "presented": 143
+            },
+            "firstNotation": {
+              "committed": 326,
+              "nextFrame": 327,
+              "presented": 344
+            },
+            "viewport": {
+              "committed": 334,
+              "nextFrame": 344,
+              "presented": 360
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 360
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #33",
+          "sequence": 34,
+          "outcome": "measured",
+          "startedAt": 11574,
+          "generation": 34,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 61,
+            "load-resolved": 99,
+            "ui-ready": 100,
+            "render-started": 100,
+            "layout-finished": 198,
+            "render-finished": 200,
+            "first-partial": 200,
+            "viewport-rendered": 203
+          },
+          "frames": {
+            "ready": {
+              "committed": 100,
+              "nextFrame": 110,
+              "presented": 126
+            },
+            "firstNotation": {
+              "committed": 200,
+              "nextFrame": 210,
+              "presented": 227
+            },
+            "viewport": {
+              "committed": 203,
+              "nextFrame": 210,
+              "presented": 227
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 227
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #34",
+          "sequence": 35,
+          "outcome": "measured",
+          "startedAt": 11858,
+          "generation": 35,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 57,
+            "render-started": 95,
+            "load-resolved": 96,
+            "ui-ready": 96,
+            "layout-finished": 185,
+            "render-finished": 188,
+            "first-partial": 188,
+            "viewport-rendered": 191
+          },
+          "frames": {
+            "ready": {
+              "committed": 96,
+              "nextFrame": 111,
+              "presented": 128
+            },
+            "firstNotation": {
+              "committed": 188,
+              "nextFrame": 198,
+              "presented": 212
+            },
+            "viewport": {
+              "committed": 191,
+              "nextFrame": 198,
+              "presented": 212
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 212
+        },
+        {
+          "schema": 1,
+          "scenario": "typical #35",
+          "sequence": 36,
+          "outcome": "measured",
+          "startedAt": 12111,
+          "generation": 36,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 50,
+            "render-started": 90,
+            "load-resolved": 91,
+            "ui-ready": 91,
+            "layout-finished": 185,
+            "render-finished": 187,
+            "first-partial": 229,
+            "viewport-rendered": 240
+          },
+          "frames": {
+            "ready": {
+              "committed": 91,
+              "nextFrame": 95,
+              "presented": 111
+            },
+            "firstNotation": {
+              "committed": 229,
+              "nextFrame": 229,
+              "presented": 249
+            },
+            "viewport": {
+              "committed": 240,
+              "nextFrame": 249,
+              "presented": 257
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 257
+        }
+      ]
+    },
+    {
+      "name": "large",
+      "generator": "performanceDocument(300)",
+      "bars": 300,
+      "tracks": 8,
+      "staves": 9,
+      "beats": 14400,
+      "notes": 19425,
+      "noteEvents": 29267,
+      "sha256": "4447dc2d892564ebc6d52253a916f3d495b58b3aa893e69409aac93d497b199b",
+      "jsonBytes": 2139950,
+      "path": "MHD document → viewer load path (controller.load → renderScore → alphaTab)",
+      "warmup": 3,
+      "measuredCount": 20,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 20,
+          "median": 1234,
+          "p95": 5725,
+          "min": 1008,
+          "max": 5948
+        },
+        "loadToFirstNotationPresented": {
+          "n": 20,
+          "median": 1230,
+          "p95": 5725,
+          "min": 992,
+          "max": 5948
+        },
+        "loadToReadyPresented": {
+          "n": 20,
+          "median": 682,
+          "p95": 5692,
+          "min": 543,
+          "max": 5798
+        },
+        "import": null,
+        "conversion": {
+          "n": 20,
+          "median": 407,
+          "p95": 4840,
+          "min": 287,
+          "max": 5006
+        },
+        "renderQueue": {
+          "n": 20,
+          "median": 255,
+          "p95": 796,
+          "min": 193,
+          "max": 802
+        },
+        "layout": {
+          "n": 20,
+          "median": 421,
+          "p95": 581,
+          "min": 26,
+          "max": 622
+        },
+        "postRender": {
+          "n": 20,
+          "median": 14,
+          "p95": 51,
+          "min": 10,
+          "max": 113
+        },
+        "viewportDrawing": {
+          "n": 20,
+          "median": 4,
+          "p95": 9,
+          "min": 3,
+          "max": 98
+        },
+        "viewportPresentation": {
+          "n": 20,
+          "median": 23,
+          "p95": 30,
+          "min": 14,
+          "max": 31
+        },
+        "loadResolved": {
+          "n": 20,
+          "median": 654,
+          "p95": 5650,
+          "min": 514,
+          "max": 5777
+        },
+        "uiCommit": {
+          "n": 20,
+          "median": 1,
+          "p95": 2,
+          "min": 0,
+          "max": 2
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "large #0",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 4561,
+        "generation": 1,
+        "marks": {
+          "playback-created": 10,
+          "load-start": 10,
+          "render-requested": 1925,
+          "render-started": 2984,
+          "load-resolved": 3000,
+          "ui-ready": 3006,
+          "layout-finished": 3402,
+          "render-finished": 3435,
+          "first-partial": 3438,
+          "viewport-rendered": 3447
+        },
+        "frames": {
+          "ready": {
+            "committed": 3006,
+            "nextFrame": 3007,
+            "presented": 3020
+          },
+          "firstNotation": {
+            "committed": 3438,
+            "nextFrame": 3439,
+            "presented": 3455
+          },
+          "viewport": {
+            "committed": 3447,
+            "nextFrame": 3455,
+            "presented": 3471
+          }
+        },
+        "partialsCommitted": 3,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 3461
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "large #1",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 8144,
+          "generation": 2,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 3103,
+            "render-started": 3627,
+            "load-resolved": 3632,
+            "ui-ready": 3632,
+            "layout-finished": 3898,
+            "render-finished": 3920,
+            "first-partial": 3921,
+            "viewport-rendered": 3924
+          },
+          "frames": {
+            "ready": {
+              "committed": 3632,
+              "nextFrame": 3651,
+              "presented": 3667
+            },
+            "firstNotation": {
+              "committed": 3921,
+              "nextFrame": 3933,
+              "presented": 3950
+            },
+            "viewport": {
+              "committed": 3924,
+              "nextFrame": 3933,
+              "presented": 3950
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 3949
+        },
+        {
+          "schema": 1,
+          "scenario": "large #2",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 12191,
+          "generation": 3,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4122,
+            "render-started": 4846,
+            "load-resolved": 4850,
+            "ui-ready": 4851,
+            "layout-finished": 4930,
+            "render-finished": 4952,
+            "first-partial": 4952,
+            "viewport-rendered": 4963
+          },
+          "frames": {
+            "ready": {
+              "committed": 4851,
+              "nextFrame": 4856,
+              "presented": 4872
+            },
+            "firstNotation": {
+              "committed": 4952,
+              "nextFrame": 4959,
+              "presented": 4973
+            },
+            "viewport": {
+              "committed": 4963,
+              "nextFrame": 4973,
+              "presented": 4989
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 4989
+        },
+        {
+          "schema": 1,
+          "scenario": "large #3",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 17282,
+          "generation": 4,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4785,
+            "render-started": 5522,
+            "load-resolved": 5530,
+            "ui-ready": 5531,
+            "layout-finished": 5581,
+            "render-finished": 5597,
+            "first-partial": 5597,
+            "viewport-rendered": 5600
+          },
+          "frames": {
+            "ready": {
+              "committed": 5531,
+              "nextFrame": 5534,
+              "presented": 5551
+            },
+            "firstNotation": {
+              "committed": 5597,
+              "nextFrame": 5607,
+              "presented": 5619
+            },
+            "viewport": {
+              "committed": 5600,
+              "nextFrame": 5607,
+              "presented": 5619
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5619
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "large #4",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 23005,
+          "generation": 5,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4781,
+            "render-started": 5537,
+            "load-resolved": 5542,
+            "ui-ready": 5542,
+            "layout-finished": 5580,
+            "render-finished": 5693,
+            "first-partial": 5693,
+            "viewport-rendered": 5697
+          },
+          "frames": {
+            "ready": {
+              "committed": 5542,
+              "nextFrame": 5547,
+              "presented": 5563
+            },
+            "firstNotation": {
+              "committed": 5693,
+              "nextFrame": 5704,
+              "presented": 5713
+            },
+            "viewport": {
+              "committed": 5697,
+              "nextFrame": 5704,
+              "presented": 5713
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5713
+        },
+        {
+          "schema": 1,
+          "scenario": "large #5",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 28857,
+          "generation": 6,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 4729,
+            "render-started": 5496,
+            "load-resolved": 5499,
+            "ui-ready": 5501,
+            "layout-finished": 5554,
+            "render-finished": 5570,
+            "first-partial": 5571,
+            "viewport-rendered": 5579
+          },
+          "frames": {
+            "ready": {
+              "committed": 5501,
+              "nextFrame": 5514,
+              "presented": 5531
+            },
+            "firstNotation": {
+              "committed": 5571,
+              "nextFrame": 5586,
+              "presented": 5598
+            },
+            "viewport": {
+              "committed": 5579,
+              "nextFrame": 5586,
+              "presented": 5598
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5597
+        },
+        {
+          "schema": 1,
+          "scenario": "large #6",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 34557,
+          "generation": 7,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4504,
+            "render-started": 5300,
+            "load-resolved": 5305,
+            "ui-ready": 5305,
+            "layout-finished": 5341,
+            "render-finished": 5369,
+            "first-partial": 5369,
+            "viewport-rendered": 5373
+          },
+          "frames": {
+            "ready": {
+              "committed": 5305,
+              "nextFrame": 5317,
+              "presented": 5334
+            },
+            "firstNotation": {
+              "committed": 5369,
+              "nextFrame": 5383,
+              "presented": 5401
+            },
+            "viewport": {
+              "committed": 5373,
+              "nextFrame": 5383,
+              "presented": 5401
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5401
+        },
+        {
+          "schema": 1,
+          "scenario": "large #7",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 40162,
+          "generation": 8,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 5006,
+            "render-started": 5764,
+            "load-resolved": 5777,
+            "ui-ready": 5778,
+            "layout-finished": 5884,
+            "render-finished": 5926,
+            "first-partial": 5926,
+            "viewport-rendered": 5930
+          },
+          "frames": {
+            "ready": {
+              "committed": 5778,
+              "nextFrame": 5782,
+              "presented": 5798
+            },
+            "firstNotation": {
+              "committed": 5926,
+              "nextFrame": 5937,
+              "presented": 5948
+            },
+            "viewport": {
+              "committed": 5930,
+              "nextFrame": 5937,
+              "presented": 5948
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5948
+        },
+        {
+          "schema": 1,
+          "scenario": "large #8",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 46255,
+          "generation": 9,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4840,
+            "render-started": 5642,
+            "load-resolved": 5650,
+            "ui-ready": 5652,
+            "layout-finished": 5668,
+            "render-finished": 5691,
+            "first-partial": 5692,
+            "viewport-rendered": 5695
+          },
+          "frames": {
+            "ready": {
+              "committed": 5652,
+              "nextFrame": 5658,
+              "presented": 5692
+            },
+            "firstNotation": {
+              "committed": 5692,
+              "nextFrame": 5708,
+              "presented": 5725
+            },
+            "viewport": {
+              "committed": 5695,
+              "nextFrame": 5708,
+              "presented": 5725
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5725
+        },
+        {
+          "schema": 1,
+          "scenario": "large #9",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 52169,
+          "generation": 10,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4839,
+            "render-started": 5536,
+            "load-resolved": 5547,
+            "ui-ready": 5548,
+            "layout-finished": 5586,
+            "render-finished": 5600,
+            "first-partial": 5600,
+            "viewport-rendered": 5603
+          },
+          "frames": {
+            "ready": {
+              "committed": 5548,
+              "nextFrame": 5559,
+              "presented": 5586
+            },
+            "firstNotation": {
+              "committed": 5600,
+              "nextFrame": 5609,
+              "presented": 5626
+            },
+            "viewport": {
+              "committed": 5603,
+              "nextFrame": 5609,
+              "presented": 5626
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5626
+        },
+        {
+          "schema": 1,
+          "scenario": "large #10",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 57897,
+          "generation": 11,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4610,
+            "render-started": 5388,
+            "load-resolved": 5396,
+            "ui-ready": 5397,
+            "layout-finished": 5423,
+            "render-finished": 5440,
+            "first-partial": 5440,
+            "viewport-rendered": 5443
+          },
+          "frames": {
+            "ready": {
+              "committed": 5397,
+              "nextFrame": 5402,
+              "presented": 5418
+            },
+            "firstNotation": {
+              "committed": 5440,
+              "nextFrame": 5451,
+              "presented": 5468
+            },
+            "viewport": {
+              "committed": 5443,
+              "nextFrame": 5451,
+              "presented": 5468
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5468
+        },
+        {
+          "schema": 1,
+          "scenario": "large #11",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 63486,
+          "generation": 12,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 2769,
+            "load-resolved": 3008,
+            "ui-ready": 3009,
+            "render-started": 3138,
+            "layout-finished": 3719,
+            "render-finished": 3730,
+            "first-partial": 3731,
+            "viewport-rendered": 3734
+          },
+          "frames": {
+            "ready": {
+              "committed": 3009,
+              "nextFrame": 3022,
+              "presented": 3039
+            },
+            "firstNotation": {
+              "committed": 3731,
+              "nextFrame": 3741,
+              "presented": 3759
+            },
+            "viewport": {
+              "committed": 3734,
+              "nextFrame": 3741,
+              "presented": 3759
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 3759
+        },
+        {
+          "schema": 1,
+          "scenario": "large #12",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 67302,
+          "generation": 13,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 318,
+            "render-started": 511,
+            "load-resolved": 514,
+            "ui-ready": 515,
+            "layout-finished": 1016,
+            "render-finished": 1027,
+            "first-partial": 1027,
+            "viewport-rendered": 1031
+          },
+          "frames": {
+            "ready": {
+              "committed": 515,
+              "nextFrame": 526,
+              "presented": 543
+            },
+            "firstNotation": {
+              "committed": 1027,
+              "nextFrame": 1042,
+              "presented": 1059
+            },
+            "viewport": {
+              "committed": 1031,
+              "nextFrame": 1042,
+              "presented": 1059
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1059
+        },
+        {
+          "schema": 1,
+          "scenario": "large #13",
+          "sequence": 14,
+          "outcome": "measured",
+          "startedAt": 68412,
+          "generation": 14,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 287,
+            "render-started": 541,
+            "load-resolved": 546,
+            "ui-ready": 546,
+            "layout-finished": 1087,
+            "render-finished": 1138,
+            "first-partial": 1141,
+            "viewport-rendered": 1145
+          },
+          "frames": {
+            "ready": {
+              "committed": 546,
+              "nextFrame": 556,
+              "presented": 572
+            },
+            "firstNotation": {
+              "committed": 1141,
+              "nextFrame": 1156,
+              "presented": 1172
+            },
+            "viewport": {
+              "committed": 1145,
+              "nextFrame": 1156,
+              "presented": 1172
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1172
+        },
+        {
+          "schema": 1,
+          "scenario": "large #14",
+          "sequence": 15,
+          "outcome": "measured",
+          "startedAt": 69625,
+          "generation": 15,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 305,
+            "render-started": 544,
+            "load-resolved": 547,
+            "ui-ready": 548,
+            "layout-finished": 959,
+            "render-finished": 975,
+            "first-partial": 976,
+            "viewport-rendered": 981
+          },
+          "frames": {
+            "ready": {
+              "committed": 548,
+              "nextFrame": 564,
+              "presented": 575
+            },
+            "firstNotation": {
+              "committed": 976,
+              "nextFrame": 977,
+              "presented": 993
+            },
+            "viewport": {
+              "committed": 981,
+              "nextFrame": 993,
+              "presented": 1009
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1008
+        },
+        {
+          "schema": 1,
+          "scenario": "large #15",
+          "sequence": 16,
+          "outcome": "measured",
+          "startedAt": 70725,
+          "generation": 16,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 442,
+            "render-started": 654,
+            "load-resolved": 662,
+            "ui-ready": 663,
+            "layout-finished": 1069,
+            "render-finished": 1081,
+            "first-partial": 1081,
+            "viewport-rendered": 1085
+          },
+          "frames": {
+            "ready": {
+              "committed": 663,
+              "nextFrame": 666,
+              "presented": 683
+            },
+            "firstNotation": {
+              "committed": 1081,
+              "nextFrame": 1082,
+              "presented": 1099
+            },
+            "viewport": {
+              "committed": 1085,
+              "nextFrame": 1099,
+              "presented": 1116
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1116
+        },
+        {
+          "schema": 1,
+          "scenario": "large #16",
+          "sequence": 17,
+          "outcome": "measured",
+          "startedAt": 71881,
+          "generation": 17,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 332,
+            "load-resolved": 587,
+            "ui-ready": 588,
+            "render-started": 682,
+            "layout-finished": 1232,
+            "render-finished": 1245,
+            "first-partial": 1245,
+            "viewport-rendered": 1248
+          },
+          "frames": {
+            "ready": {
+              "committed": 588,
+              "nextFrame": 594,
+              "presented": 610
+            },
+            "firstNotation": {
+              "committed": 1245,
+              "nextFrame": 1255,
+              "presented": 1266
+            },
+            "viewport": {
+              "committed": 1248,
+              "nextFrame": 1255,
+              "presented": 1266
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1266
+        },
+        {
+          "schema": 1,
+          "scenario": "large #17",
+          "sequence": 18,
+          "outcome": "measured",
+          "startedAt": 73187,
+          "generation": 18,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 376,
+            "render-started": 618,
+            "load-resolved": 622,
+            "ui-ready": 623,
+            "layout-finished": 1088,
+            "render-finished": 1102,
+            "first-partial": 1102,
+            "viewport-rendered": 1106
+          },
+          "frames": {
+            "ready": {
+              "committed": 623,
+              "nextFrame": 629,
+              "presented": 644
+            },
+            "firstNotation": {
+              "committed": 1102,
+              "nextFrame": 1112,
+              "presented": 1128
+            },
+            "viewport": {
+              "committed": 1106,
+              "nextFrame": 1112,
+              "presented": 1128
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1128
+        },
+        {
+          "schema": 1,
+          "scenario": "large #18",
+          "sequence": 19,
+          "outcome": "measured",
+          "startedAt": 74388,
+          "generation": 19,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 407,
+            "render-started": 649,
+            "load-resolved": 654,
+            "ui-ready": 654,
+            "layout-finished": 1070,
+            "render-finished": 1116,
+            "first-partial": 1203,
+            "viewport-rendered": 1214
+          },
+          "frames": {
+            "ready": {
+              "committed": 654,
+              "nextFrame": 666,
+              "presented": 682
+            },
+            "firstNotation": {
+              "committed": 1203,
+              "nextFrame": 1203,
+              "presented": 1222
+            },
+            "viewport": {
+              "committed": 1214,
+              "nextFrame": 1222,
+              "presented": 1234
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1234
+        },
+        {
+          "schema": 1,
+          "scenario": "large #19",
+          "sequence": 20,
+          "outcome": "measured",
+          "startedAt": 75678,
+          "generation": 20,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 316,
+            "load-resolved": 554,
+            "ui-ready": 554,
+            "render-started": 572,
+            "layout-finished": 1194,
+            "render-finished": 1206,
+            "first-partial": 1206,
+            "viewport-rendered": 1210
+          },
+          "frames": {
+            "ready": {
+              "committed": 554,
+              "nextFrame": 560,
+              "presented": 577
+            },
+            "firstNotation": {
+              "committed": 1206,
+              "nextFrame": 1217,
+              "presented": 1230
+            },
+            "viewport": {
+              "committed": 1210,
+              "nextFrame": 1217,
+              "presented": 1230
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1230
+        },
+        {
+          "schema": 1,
+          "scenario": "large #20",
+          "sequence": 21,
+          "outcome": "measured",
+          "startedAt": 76949,
+          "generation": 21,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 374,
+            "render-started": 624,
+            "load-resolved": 631,
+            "ui-ready": 632,
+            "layout-finished": 1085,
+            "render-finished": 1135,
+            "first-partial": 1136,
+            "viewport-rendered": 1141
+          },
+          "frames": {
+            "ready": {
+              "committed": 632,
+              "nextFrame": 644,
+              "presented": 661
+            },
+            "firstNotation": {
+              "committed": 1136,
+              "nextFrame": 1149,
+              "presented": 1165
+            },
+            "viewport": {
+              "committed": 1141,
+              "nextFrame": 1149,
+              "presented": 1165
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1165
+        },
+        {
+          "schema": 1,
+          "scenario": "large #21",
+          "sequence": 22,
+          "outcome": "measured",
+          "startedAt": 78159,
+          "generation": 22,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 347,
+            "load-resolved": 546,
+            "ui-ready": 547,
+            "render-started": 602,
+            "layout-finished": 1163,
+            "render-finished": 1173,
+            "first-partial": 1173,
+            "viewport-rendered": 1176
+          },
+          "frames": {
+            "ready": {
+              "committed": 547,
+              "nextFrame": 560,
+              "presented": 575
+            },
+            "firstNotation": {
+              "committed": 1173,
+              "nextFrame": 1183,
+              "presented": 1192
+            },
+            "viewport": {
+              "committed": 1176,
+              "nextFrame": 1183,
+              "presented": 1192
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1192
+        },
+        {
+          "schema": 1,
+          "scenario": "large #22",
+          "sequence": 23,
+          "outcome": "measured",
+          "startedAt": 79407,
+          "generation": 23,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 369,
+            "render-started": 602,
+            "load-resolved": 608,
+            "ui-ready": 608,
+            "layout-finished": 1150,
+            "render-finished": 1161,
+            "first-partial": 1162,
+            "viewport-rendered": 1166
+          },
+          "frames": {
+            "ready": {
+              "committed": 608,
+              "nextFrame": 621,
+              "presented": 637
+            },
+            "firstNotation": {
+              "committed": 1162,
+              "nextFrame": 1173,
+              "presented": 1190
+            },
+            "viewport": {
+              "committed": 1166,
+              "nextFrame": 1173,
+              "presented": 1191
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1191
+        },
+        {
+          "schema": 1,
+          "scenario": "large #23",
+          "sequence": 24,
+          "outcome": "measured",
+          "startedAt": 80638,
+          "generation": 24,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 466,
+            "render-started": 684,
+            "load-resolved": 687,
+            "ui-ready": 688,
+            "layout-finished": 1207,
+            "render-finished": 1221,
+            "first-partial": 1221,
+            "viewport-rendered": 1225
+          },
+          "frames": {
+            "ready": {
+              "committed": 688,
+              "nextFrame": 697,
+              "presented": 715
+            },
+            "firstNotation": {
+              "committed": 1221,
+              "nextFrame": 1232,
+              "presented": 1239
+            },
+            "viewport": {
+              "committed": 1225,
+              "nextFrame": 1232,
+              "presented": 1239
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1239
+        }
+      ]
+    },
+    {
+      "name": "stress-400",
+      "generator": "performanceDocument(400)",
+      "bars": 400,
+      "tracks": 8,
+      "staves": 9,
+      "beats": 19200,
+      "notes": 25900,
+      "noteEvents": 38850,
+      "sha256": "696b5d12711edacf5208629fc3fe556ade92afe0fa6569ae8a131e200d770fb2",
+      "jsonBytes": 2852227,
+      "path": "MHD document → viewer load path (controller.load → renderScore → alphaTab)",
+      "warmup": 2,
+      "measuredCount": 12,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 12,
+          "median": 1577,
+          "p95": 1999,
+          "min": 1348,
+          "max": 1999
+        },
+        "loadToFirstNotationPresented": {
+          "n": 12,
+          "median": 1577,
+          "p95": 1999,
+          "min": 1348,
+          "max": 1999
+        },
+        "loadToReadyPresented": {
+          "n": 12,
+          "median": 815,
+          "p95": 1032,
+          "min": 743,
+          "max": 1032
+        },
+        "import": null,
+        "conversion": {
+          "n": 12,
+          "median": 446,
+          "p95": 680,
+          "min": 422,
+          "max": 680
+        },
+        "renderQueue": {
+          "n": 12,
+          "median": 316,
+          "p95": 378,
+          "min": 273,
+          "max": 378
+        },
+        "layout": {
+          "n": 12,
+          "median": 660,
+          "p95": 964,
+          "min": 527,
+          "max": 964
+        },
+        "postRender": {
+          "n": 12,
+          "median": 16,
+          "p95": 61,
+          "min": 14,
+          "max": 61
+        },
+        "viewportDrawing": {
+          "n": 12,
+          "median": 4,
+          "p95": 113,
+          "min": 4,
+          "max": 113
+        },
+        "viewportPresentation": {
+          "n": 12,
+          "median": 25,
+          "p95": 29,
+          "min": 19,
+          "max": 29
+        },
+        "loadResolved": {
+          "n": 12,
+          "median": 798,
+          "p95": 1001,
+          "min": 709,
+          "max": 1001
+        },
+        "uiCommit": {
+          "n": 12,
+          "median": 1,
+          "p95": 3,
+          "min": 0,
+          "max": 3
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "stress-400 #0",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 6795,
+        "generation": 1,
+        "marks": {
+          "playback-created": 29,
+          "load-start": 29,
+          "render-requested": 10763,
+          "render-started": 13844,
+          "load-resolved": 13857,
+          "ui-ready": 13858,
+          "layout-finished": 13872,
+          "render-finished": 13952,
+          "first-partial": 13955,
+          "viewport-rendered": 13964
+        },
+        "frames": {
+          "ready": {
+            "committed": 13858,
+            "nextFrame": 13859,
+            "presented": 13952
+          },
+          "firstNotation": {
+            "committed": 13955,
+            "nextFrame": 13961,
+            "presented": 13977
+          },
+          "viewport": {
+            "committed": 13964,
+            "nextFrame": 13977,
+            "presented": 13993
+          }
+        },
+        "partialsCommitted": 3,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 13964
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "stress-400 #1",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 20992,
+          "generation": 2,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 10378,
+            "render-started": 11909,
+            "load-resolved": 11913,
+            "ui-ready": 11914,
+            "layout-finished": 11930,
+            "render-finished": 11995,
+            "first-partial": 12004,
+            "viewport-rendered": 12007
+          },
+          "frames": {
+            "ready": {
+              "committed": 11914,
+              "nextFrame": 11926,
+              "presented": 12003
+            },
+            "firstNotation": {
+              "committed": 12004,
+              "nextFrame": 12019,
+              "presented": 12036
+            },
+            "viewport": {
+              "committed": 12007,
+              "nextFrame": 12019,
+              "presented": 12036
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 12036
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #2",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 33209,
+          "generation": 3,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 4135,
+            "load-resolved": 4429,
+            "ui-ready": 4430,
+            "render-started": 4461,
+            "layout-finished": 5164,
+            "render-finished": 5181,
+            "first-partial": 5182,
+            "viewport-rendered": 5186
+          },
+          "frames": {
+            "ready": {
+              "committed": 4430,
+              "nextFrame": 4449,
+              "presented": 4452
+            },
+            "firstNotation": {
+              "committed": 5182,
+              "nextFrame": 5193,
+              "presented": 5201
+            },
+            "viewport": {
+              "committed": 5186,
+              "nextFrame": 5193,
+              "presented": 5201
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 5201
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "stress-400 #3",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 38455,
+          "generation": 4,
+          "marks": {
+            "load-start": 1,
+            "render-requested": 575,
+            "render-started": 893,
+            "load-resolved": 897,
+            "ui-ready": 898,
+            "layout-finished": 1538,
+            "render-finished": 1553,
+            "first-partial": 1554,
+            "viewport-rendered": 1557
+          },
+          "frames": {
+            "ready": {
+              "committed": 898,
+              "nextFrame": 913,
+              "presented": 929
+            },
+            "firstNotation": {
+              "committed": 1554,
+              "nextFrame": 1564,
+              "presented": 1579
+            },
+            "viewport": {
+              "committed": 1557,
+              "nextFrame": 1564,
+              "presented": 1579
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1578
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #4",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 40075,
+          "generation": 5,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 680,
+            "render-started": 996,
+            "load-resolved": 1001,
+            "ui-ready": 1001,
+            "layout-finished": 1960,
+            "render-finished": 1975,
+            "first-partial": 1976,
+            "viewport-rendered": 1980
+          },
+          "frames": {
+            "ready": {
+              "committed": 1001,
+              "nextFrame": 1016,
+              "presented": 1032
+            },
+            "firstNotation": {
+              "committed": 1976,
+              "nextFrame": 1986,
+              "presented": 1999
+            },
+            "viewport": {
+              "committed": 1980,
+              "nextFrame": 1986,
+              "presented": 1999
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1999
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #5",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 42131,
+          "generation": 6,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 428,
+            "render-started": 708,
+            "load-resolved": 710,
+            "ui-ready": 713,
+            "layout-finished": 1368,
+            "render-finished": 1382,
+            "first-partial": 1382,
+            "viewport-rendered": 1386
+          },
+          "frames": {
+            "ready": {
+              "committed": 713,
+              "nextFrame": 727,
+              "presented": 743
+            },
+            "firstNotation": {
+              "committed": 1382,
+              "nextFrame": 1399,
+              "presented": 1415
+            },
+            "viewport": {
+              "committed": 1386,
+              "nextFrame": 1399,
+              "presented": 1415
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1415
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #6",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 43586,
+          "generation": 7,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 446,
+            "render-started": 793,
+            "load-resolved": 798,
+            "ui-ready": 798,
+            "layout-finished": 1333,
+            "render-finished": 1351,
+            "first-partial": 1452,
+            "viewport-rendered": 1464
+          },
+          "frames": {
+            "ready": {
+              "committed": 798,
+              "nextFrame": 798,
+              "presented": 815
+            },
+            "firstNotation": {
+              "committed": 1452,
+              "nextFrame": 1453,
+              "presented": 1471
+            },
+            "viewport": {
+              "committed": 1464,
+              "nextFrame": 1471,
+              "presented": 1486
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1486
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #7",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 45112,
+          "generation": 8,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 598,
+            "load-resolved": 922,
+            "ui-ready": 923,
+            "render-started": 944,
+            "layout-finished": 1634,
+            "render-finished": 1649,
+            "first-partial": 1650,
+            "viewport-rendered": 1653
+          },
+          "frames": {
+            "ready": {
+              "committed": 923,
+              "nextFrame": 944,
+              "presented": 961
+            },
+            "firstNotation": {
+              "committed": 1650,
+              "nextFrame": 1662,
+              "presented": 1679
+            },
+            "viewport": {
+              "committed": 1653,
+              "nextFrame": 1662,
+              "presented": 1679
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1679
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #8",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 46849,
+          "generation": 9,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 441,
+            "load-resolved": 720,
+            "ui-ready": 720,
+            "render-started": 772,
+            "layout-finished": 1499,
+            "render-finished": 1515,
+            "first-partial": 1516,
+            "viewport-rendered": 1519
+          },
+          "frames": {
+            "ready": {
+              "committed": 720,
+              "nextFrame": 728,
+              "presented": 744
+            },
+            "firstNotation": {
+              "committed": 1516,
+              "nextFrame": 1528,
+              "presented": 1544
+            },
+            "viewport": {
+              "committed": 1519,
+              "nextFrame": 1528,
+              "presented": 1544
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1544
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #9",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 48434,
+          "generation": 10,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 422,
+            "render-started": 723,
+            "load-resolved": 727,
+            "ui-ready": 728,
+            "layout-finished": 1302,
+            "render-finished": 1317,
+            "first-partial": 1317,
+            "viewport-rendered": 1321
+          },
+          "frames": {
+            "ready": {
+              "committed": 728,
+              "nextFrame": 731,
+              "presented": 748
+            },
+            "firstNotation": {
+              "committed": 1317,
+              "nextFrame": 1331,
+              "presented": 1348
+            },
+            "viewport": {
+              "committed": 1321,
+              "nextFrame": 1331,
+              "presented": 1348
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1348
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #10",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 49822,
+          "generation": 11,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 522,
+            "render-started": 828,
+            "load-resolved": 832,
+            "ui-ready": 833,
+            "layout-finished": 1603,
+            "render-finished": 1619,
+            "first-partial": 1619,
+            "viewport-rendered": 1623
+          },
+          "frames": {
+            "ready": {
+              "committed": 833,
+              "nextFrame": 848,
+              "presented": 865
+            },
+            "firstNotation": {
+              "committed": 1619,
+              "nextFrame": 1632,
+              "presented": 1649
+            },
+            "viewport": {
+              "committed": 1623,
+              "nextFrame": 1632,
+              "presented": 1649
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1649
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #11",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 51511,
+          "generation": 12,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 422,
+            "render-started": 716,
+            "load-resolved": 720,
+            "ui-ready": 720,
+            "layout-finished": 1674,
+            "render-finished": 1690,
+            "first-partial": 1690,
+            "viewport-rendered": 1694
+          },
+          "frames": {
+            "ready": {
+              "committed": 720,
+              "nextFrame": 732,
+              "presented": 750
+            },
+            "firstNotation": {
+              "committed": 1690,
+              "nextFrame": 1702,
+              "presented": 1718
+            },
+            "viewport": {
+              "committed": 1694,
+              "nextFrame": 1702,
+              "presented": 1718
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1718
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #12",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 53288,
+          "generation": 13,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 456,
+            "render-started": 834,
+            "load-resolved": 838,
+            "ui-ready": 839,
+            "layout-finished": 1432,
+            "render-finished": 1448,
+            "first-partial": 1448,
+            "viewport-rendered": 1452
+          },
+          "frames": {
+            "ready": {
+              "committed": 839,
+              "nextFrame": 845,
+              "presented": 861
+            },
+            "firstNotation": {
+              "committed": 1448,
+              "nextFrame": 1462,
+              "presented": 1478
+            },
+            "viewport": {
+              "committed": 1452,
+              "nextFrame": 1462,
+              "presented": 1478
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1478
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #13",
+          "sequence": 14,
+          "outcome": "measured",
+          "startedAt": 54808,
+          "generation": 14,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 434,
+            "render-started": 707,
+            "load-resolved": 709,
+            "ui-ready": 712,
+            "layout-finished": 1631,
+            "render-finished": 1648,
+            "first-partial": 1650,
+            "viewport-rendered": 1653
+          },
+          "frames": {
+            "ready": {
+              "committed": 712,
+              "nextFrame": 728,
+              "presented": 745
+            },
+            "firstNotation": {
+              "committed": 1650,
+              "nextFrame": 1665,
+              "presented": 1682
+            },
+            "viewport": {
+              "committed": 1653,
+              "nextFrame": 1665,
+              "presented": 1682
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1682
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-400 #14",
+          "sequence": 15,
+          "outcome": "measured",
+          "startedAt": 56552,
+          "generation": 15,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 592,
+            "render-started": 958,
+            "load-resolved": 967,
+            "ui-ready": 968,
+            "layout-finished": 1485,
+            "render-finished": 1546,
+            "first-partial": 1548,
+            "viewport-rendered": 1553
+          },
+          "frames": {
+            "ready": {
+              "committed": 968,
+              "nextFrame": 977,
+              "presented": 993
+            },
+            "firstNotation": {
+              "committed": 1548,
+              "nextFrame": 1562,
+              "presented": 1577
+            },
+            "viewport": {
+              "committed": 1553,
+              "nextFrame": 1562,
+              "presented": 1577
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 1577
+        }
+      ]
+    },
+    {
+      "name": "stress-600",
+      "generator": "performanceDocument(600)",
+      "bars": 600,
+      "tracks": 8,
+      "staves": 9,
+      "beats": 28800,
+      "notes": 38850,
+      "noteEvents": 58534,
+      "sha256": "fbd03136da171e0ea63655588ed3292096117803d43b0a556d2c2ac968d4c59b",
+      "jsonBytes": 4276824,
+      "path": "MHD document → viewer load path (controller.load → renderScore → alphaTab)",
+      "warmup": 2,
+      "measuredCount": 10,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 10,
+          "median": 2173,
+          "p95": 7211,
+          "min": 2039,
+          "max": 7211
+        },
+        "loadToFirstNotationPresented": {
+          "n": 10,
+          "median": 2173,
+          "p95": 7195,
+          "min": 2039,
+          "max": 7195
+        },
+        "loadToReadyPresented": {
+          "n": 10,
+          "median": 1153,
+          "p95": 5912,
+          "min": 1093,
+          "max": 5912
+        },
+        "import": null,
+        "conversion": {
+          "n": 10,
+          "median": 655,
+          "p95": 5452,
+          "min": 625,
+          "max": 5452
+        },
+        "renderQueue": {
+          "n": 10,
+          "median": 493,
+          "p95": 559,
+          "min": 436,
+          "max": 559
+        },
+        "layout": {
+          "n": 10,
+          "median": 990,
+          "p95": 1265,
+          "min": 857,
+          "max": 1265
+        },
+        "postRender": {
+          "n": 10,
+          "median": 23,
+          "p95": 41,
+          "min": 22,
+          "max": 41
+        },
+        "viewportDrawing": {
+          "n": 10,
+          "median": 5,
+          "p95": 75,
+          "min": 3,
+          "max": 75
+        },
+        "viewportPresentation": {
+          "n": 10,
+          "median": 17,
+          "p95": 29,
+          "min": 13,
+          "max": 29
+        },
+        "loadResolved": {
+          "n": 10,
+          "median": 1124,
+          "p95": 5890,
+          "min": 1066,
+          "max": 5890
+        },
+        "uiCommit": {
+          "n": 10,
+          "median": 1,
+          "p95": 1,
+          "min": 0,
+          "max": 1
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "stress-600 #0",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 14311,
+        "generation": 1,
+        "marks": {
+          "playback-created": 33,
+          "load-start": 33,
+          "render-requested": 20053,
+          "render-started": 25401,
+          "load-resolved": 25418,
+          "ui-ready": 25428,
+          "layout-finished": 25447,
+          "render-finished": 25561,
+          "first-partial": 25576,
+          "viewport-rendered": 25580
+        },
+        "frames": {
+          "ready": {
+            "committed": 25428,
+            "nextFrame": 25429,
+            "presented": 25445
+          },
+          "firstNotation": {
+            "committed": 25576,
+            "nextFrame": 25588,
+            "presented": 25606
+          },
+          "viewport": {
+            "committed": 25580,
+            "nextFrame": 25588,
+            "presented": 25606
+          }
+        },
+        "partialsCommitted": 3,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 25573
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "stress-600 #1",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 40158,
+          "generation": 2,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 18894,
+            "render-started": 21600,
+            "load-resolved": 21604,
+            "ui-ready": 21605,
+            "layout-finished": 21637,
+            "render-finished": 21747,
+            "first-partial": 21748,
+            "viewport-rendered": 21752
+          },
+          "frames": {
+            "ready": {
+              "committed": 21605,
+              "nextFrame": 21618,
+              "presented": 21637
+            },
+            "firstNotation": {
+              "committed": 21748,
+              "nextFrame": 21759,
+              "presented": 21764
+            },
+            "viewport": {
+              "committed": 21752,
+              "nextFrame": 21759,
+              "presented": 21764
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 21764
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #2",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 62172,
+          "generation": 3,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 18330,
+            "render-started": 20873,
+            "load-resolved": 20886,
+            "ui-ready": 20887,
+            "layout-finished": 20905,
+            "render-finished": 21027,
+            "first-partial": 21028,
+            "viewport-rendered": 21031
+          },
+          "frames": {
+            "ready": {
+              "committed": 20887,
+              "nextFrame": 20901,
+              "presented": 21028
+            },
+            "firstNotation": {
+              "committed": 21028,
+              "nextFrame": 21044,
+              "presented": 21060
+            },
+            "viewport": {
+              "committed": 21031,
+              "nextFrame": 21044,
+              "presented": 21060
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 21060
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "stress-600 #3",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 83465,
+          "generation": 4,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 5452,
+            "load-resolved": 5890,
+            "ui-ready": 5891,
+            "render-started": 5947,
+            "layout-finished": 7135,
+            "render-finished": 7176,
+            "first-partial": 7177,
+            "viewport-rendered": 7182
+          },
+          "frames": {
+            "ready": {
+              "committed": 5891,
+              "nextFrame": 5896,
+              "presented": 5912
+            },
+            "firstNotation": {
+              "committed": 7177,
+              "nextFrame": 7178,
+              "presented": 7195
+            },
+            "viewport": {
+              "committed": 7182,
+              "nextFrame": 7195,
+              "presented": 7211
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 7211
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #4",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 90716,
+          "generation": 5,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 829,
+            "load-resolved": 1280,
+            "ui-ready": 1281,
+            "render-started": 1327,
+            "layout-finished": 2317,
+            "render-finished": 2343,
+            "first-partial": 2344,
+            "viewport-rendered": 2347
+          },
+          "frames": {
+            "ready": {
+              "committed": 1281,
+              "nextFrame": 1300,
+              "presented": 1310
+            },
+            "firstNotation": {
+              "committed": 2344,
+              "nextFrame": 2356,
+              "presented": 2361
+            },
+            "viewport": {
+              "committed": 2347,
+              "nextFrame": 2356,
+              "presented": 2361
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2361
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #5",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 93116,
+          "generation": 6,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 630,
+            "render-started": 1106,
+            "load-resolved": 1110,
+            "ui-ready": 1111,
+            "layout-finished": 2007,
+            "render-finished": 2033,
+            "first-partial": 2033,
+            "viewport-rendered": 2038
+          },
+          "frames": {
+            "ready": {
+              "committed": 1111,
+              "nextFrame": 1111,
+              "presented": 1128
+            },
+            "firstNotation": {
+              "committed": 2033,
+              "nextFrame": 2044,
+              "presented": 2061
+            },
+            "viewport": {
+              "committed": 2038,
+              "nextFrame": 2044,
+              "presented": 2061
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2061
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #6",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 95218,
+          "generation": 7,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 704,
+            "render-started": 1263,
+            "load-resolved": 1269,
+            "ui-ready": 1269,
+            "layout-finished": 2528,
+            "render-finished": 2555,
+            "first-partial": 2556,
+            "viewport-rendered": 2560
+          },
+          "frames": {
+            "ready": {
+              "committed": 1269,
+              "nextFrame": 1275,
+              "presented": 1292
+            },
+            "firstNotation": {
+              "committed": 2556,
+              "nextFrame": 2567,
+              "presented": 2577
+            },
+            "viewport": {
+              "committed": 2560,
+              "nextFrame": 2567,
+              "presented": 2577
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2577
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #7",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 97838,
+          "generation": 8,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 655,
+            "render-started": 1100,
+            "load-resolved": 1104,
+            "ui-ready": 1105,
+            "layout-finished": 1994,
+            "render-finished": 2019,
+            "first-partial": 2020,
+            "viewport-rendered": 2023
+          },
+          "frames": {
+            "ready": {
+              "committed": 1105,
+              "nextFrame": 1106,
+              "presented": 1123
+            },
+            "firstNotation": {
+              "committed": 2020,
+              "nextFrame": 2032,
+              "presented": 2039
+            },
+            "viewport": {
+              "committed": 2023,
+              "nextFrame": 2032,
+              "presented": 2039
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2039
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #8",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 99938,
+          "generation": 9,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 655,
+            "render-started": 1192,
+            "load-resolved": 1196,
+            "ui-ready": 1197,
+            "layout-finished": 2248,
+            "render-finished": 2271,
+            "first-partial": 2272,
+            "viewport-rendered": 2275
+          },
+          "frames": {
+            "ready": {
+              "committed": 1197,
+              "nextFrame": 1198,
+              "presented": 1206
+            },
+            "firstNotation": {
+              "committed": 2272,
+              "nextFrame": 2282,
+              "presented": 2293
+            },
+            "viewport": {
+              "committed": 2275,
+              "nextFrame": 2282,
+              "presented": 2293
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2293
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #9",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 102274,
+          "generation": 10,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 657,
+            "load-resolved": 1093,
+            "ui-ready": 1093,
+            "render-started": 1133,
+            "layout-finished": 2129,
+            "render-finished": 2151,
+            "first-partial": 2151,
+            "viewport-rendered": 2156
+          },
+          "frames": {
+            "ready": {
+              "committed": 1093,
+              "nextFrame": 1106,
+              "presented": 1123
+            },
+            "firstNotation": {
+              "committed": 2151,
+              "nextFrame": 2162,
+              "presented": 2173
+            },
+            "viewport": {
+              "committed": 2156,
+              "nextFrame": 2162,
+              "presented": 2173
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2173
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #10",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 104497,
+          "generation": 11,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 646,
+            "render-started": 1184,
+            "load-resolved": 1188,
+            "ui-ready": 1188,
+            "layout-finished": 2041,
+            "render-finished": 2064,
+            "first-partial": 2064,
+            "viewport-rendered": 2067
+          },
+          "frames": {
+            "ready": {
+              "committed": 1188,
+              "nextFrame": 1201,
+              "presented": 1219
+            },
+            "firstNotation": {
+              "committed": 2064,
+              "nextFrame": 2074,
+              "presented": 2085
+            },
+            "viewport": {
+              "committed": 2067,
+              "nextFrame": 2074,
+              "presented": 2085
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2085
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #11",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 106622,
+          "generation": 12,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 626,
+            "render-started": 1062,
+            "load-resolved": 1066,
+            "ui-ready": 1067,
+            "layout-finished": 2308,
+            "render-finished": 2331,
+            "first-partial": 2394,
+            "viewport-rendered": 2406
+          },
+          "frames": {
+            "ready": {
+              "committed": 1067,
+              "nextFrame": 1076,
+              "presented": 1093
+            },
+            "firstNotation": {
+              "committed": 2394,
+              "nextFrame": 2395,
+              "presented": 2413
+            },
+            "viewport": {
+              "committed": 2406,
+              "nextFrame": 2413,
+              "presented": 2427
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2427
+        },
+        {
+          "schema": 1,
+          "scenario": "stress-600 #12",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 109095,
+          "generation": 13,
+          "marks": {
+            "load-start": 0,
+            "render-requested": 625,
+            "render-started": 1118,
+            "load-resolved": 1124,
+            "ui-ready": 1124,
+            "layout-finished": 2063,
+            "render-finished": 2086,
+            "first-partial": 2087,
+            "viewport-rendered": 2091
+          },
+          "frames": {
+            "ready": {
+              "committed": 1124,
+              "nextFrame": 1137,
+              "presented": 1153
+            },
+            "firstNotation": {
+              "committed": 2087,
+              "nextFrame": 2098,
+              "presented": 2104
+            },
+            "viewport": {
+              "committed": 2091,
+              "nextFrame": 2098,
+              "presented": 2104
+            }
+          },
+          "partialsCommitted": 3,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 2104
+        }
+      ]
+    },
+    {
+      "name": "file",
+      "generator": "e2e/fixtures/attribution-12-bars.musicxml through the file input",
+      "path": "file input → importScore → viewer load path",
+      "warmup": 3,
+      "measuredCount": 20,
+      "failures": [],
+      "summary": {
+        "loadToViewportPresented": {
+          "n": 20,
+          "median": 55,
+          "p95": 64,
+          "min": 49,
+          "max": 69
+        },
+        "loadToFirstNotationPresented": {
+          "n": 20,
+          "median": 54,
+          "p95": 56,
+          "min": 39,
+          "max": 69
+        },
+        "loadToReadyPresented": {
+          "n": 20,
+          "median": 37,
+          "p95": 40,
+          "min": 24,
+          "max": 52
+        },
+        "import": {
+          "n": 20,
+          "median": 3,
+          "p95": 7,
+          "min": 1,
+          "max": 25
+        },
+        "conversion": {
+          "n": 20,
+          "median": 2,
+          "p95": 5,
+          "min": 1,
+          "max": 6
+        },
+        "renderQueue": {
+          "n": 20,
+          "median": 5,
+          "p95": 9,
+          "min": 3,
+          "max": 9
+        },
+        "layout": {
+          "n": 20,
+          "median": 6,
+          "p95": 11,
+          "min": 4,
+          "max": 16
+        },
+        "postRender": {
+          "n": 20,
+          "median": 0,
+          "p95": 1,
+          "min": 0,
+          "max": 5
+        },
+        "viewportDrawing": {
+          "n": 20,
+          "median": 13,
+          "p95": 17,
+          "min": 9,
+          "max": 17
+        },
+        "viewportPresentation": {
+          "n": 20,
+          "median": 28,
+          "p95": 30,
+          "min": 25,
+          "max": 30
+        },
+        "loadResolved": {
+          "n": 20,
+          "median": 7,
+          "p95": 14,
+          "min": 5,
+          "max": 22
+        },
+        "uiCommit": {
+          "n": 20,
+          "median": 1,
+          "p95": 2,
+          "min": 0,
+          "max": 3
+        }
+      },
+      "cold": {
+        "schema": 1,
+        "scenario": "file:attribution-12-bars.musicxml",
+        "sequence": 1,
+        "outcome": "measured",
+        "startedAt": 400,
+        "generation": 1,
+        "marks": {
+          "import-start": 0,
+          "import-done": 28,
+          "playback-created": 34,
+          "load-start": 34,
+          "render-requested": 42,
+          "render-started": 223,
+          "layout-finished": 252,
+          "render-finished": 253,
+          "first-partial": 256,
+          "viewport-rendered": 263,
+          "load-resolved": 408,
+          "ui-ready": 408
+        },
+        "frames": {
+          "firstNotation": {
+            "committed": 256,
+            "nextFrame": 271,
+            "presented": 288
+          },
+          "viewport": {
+            "committed": 263,
+            "nextFrame": 271,
+            "presented": 288
+          },
+          "ready": {
+            "committed": 408,
+            "nextFrame": 422,
+            "presented": 438
+          }
+        },
+        "partialsCommitted": 4,
+        "selfStartedRenders": 0,
+        "staleEvents": 0,
+        "loadToViewportPresented": 254
+      },
+      "warmupRecords": [
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 2,
+          "outcome": "measured",
+          "startedAt": 1102,
+          "generation": 2,
+          "marks": {
+            "import-start": 0,
+            "import-done": 5,
+            "load-start": 5,
+            "render-requested": 7,
+            "render-started": 13,
+            "load-resolved": 13,
+            "ui-ready": 13,
+            "layout-finished": 24,
+            "render-finished": 25,
+            "first-partial": 25,
+            "viewport-rendered": 43
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 20,
+              "presented": 36
+            },
+            "firstNotation": {
+              "committed": 25,
+              "nextFrame": 36,
+              "presented": 51
+            },
+            "viewport": {
+              "committed": 43,
+              "nextFrame": 51,
+              "presented": 69
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 64
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 3,
+          "outcome": "measured",
+          "startedAt": 1283,
+          "generation": 3,
+          "marks": {
+            "import-start": 0,
+            "import-done": 5,
+            "load-start": 6,
+            "render-requested": 8,
+            "render-started": 13,
+            "load-resolved": 13,
+            "ui-ready": 14,
+            "layout-finished": 24,
+            "render-finished": 24,
+            "first-partial": 24,
+            "viewport-rendered": 44
+          },
+          "frames": {
+            "ready": {
+              "committed": 14,
+              "nextFrame": 21,
+              "presented": 38
+            },
+            "firstNotation": {
+              "committed": 24,
+              "nextFrame": 38,
+              "presented": 54
+            },
+            "viewport": {
+              "committed": 44,
+              "nextFrame": 54,
+              "presented": 71
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 65
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 4,
+          "outcome": "measured",
+          "startedAt": 1469,
+          "generation": 4,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 5,
+            "render-started": 11,
+            "load-resolved": 11,
+            "ui-ready": 12,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 19,
+            "viewport-rendered": 24
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 18,
+              "presented": 36
+            },
+            "firstNotation": {
+              "committed": 19,
+              "nextFrame": 36,
+              "presented": 52
+            },
+            "viewport": {
+              "committed": 24,
+              "nextFrame": 36,
+              "presented": 52
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 48
+        }
+      ],
+      "records": [
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 5,
+          "outcome": "measured",
+          "startedAt": 1652,
+          "generation": 5,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 6,
+            "render-started": 11,
+            "load-resolved": 11,
+            "ui-ready": 11,
+            "layout-finished": 27,
+            "render-finished": 28,
+            "first-partial": 28,
+            "viewport-rendered": 41
+          },
+          "frames": {
+            "ready": {
+              "committed": 11,
+              "nextFrame": 24,
+              "presented": 36
+            },
+            "firstNotation": {
+              "committed": 28,
+              "nextFrame": 36,
+              "presented": 53
+            },
+            "viewport": {
+              "committed": 41,
+              "nextFrame": 53,
+              "presented": 68
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 64
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 6,
+          "outcome": "measured",
+          "startedAt": 1829,
+          "generation": 6,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 7,
+            "render-started": 12,
+            "load-resolved": 12,
+            "ui-ready": 13,
+            "layout-finished": 19,
+            "render-finished": 19,
+            "first-partial": 27,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 26,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 42,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 55
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 7,
+          "outcome": "measured",
+          "startedAt": 1995,
+          "generation": 7,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 4,
+            "render-requested": 5,
+            "render-started": 9,
+            "load-resolved": 9,
+            "ui-ready": 11,
+            "layout-finished": 16,
+            "render-finished": 16,
+            "first-partial": 17,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 11,
+              "nextFrame": 26,
+              "presented": 43
+            },
+            "firstNotation": {
+              "committed": 17,
+              "nextFrame": 26,
+              "presented": 43
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 43,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 55
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 8,
+          "outcome": "measured",
+          "startedAt": 2166,
+          "generation": 8,
+          "marks": {
+            "import-start": 0,
+            "import-done": 2,
+            "load-start": 2,
+            "render-requested": 4,
+            "render-started": 13,
+            "load-resolved": 14,
+            "ui-ready": 15,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 23,
+            "viewport-rendered": 28
+          },
+          "frames": {
+            "ready": {
+              "committed": 15,
+              "nextFrame": 21,
+              "presented": 38
+            },
+            "firstNotation": {
+              "committed": 23,
+              "nextFrame": 38,
+              "presented": 55
+            },
+            "viewport": {
+              "committed": 28,
+              "nextFrame": 38,
+              "presented": 55
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 53
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 9,
+          "outcome": "measured",
+          "startedAt": 2369,
+          "generation": 9,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 4,
+            "render-started": 10,
+            "load-resolved": 10,
+            "ui-ready": 10,
+            "layout-finished": 16,
+            "render-finished": 16,
+            "first-partial": 20,
+            "viewport-rendered": 25
+          },
+          "frames": {
+            "ready": {
+              "committed": 10,
+              "nextFrame": 18,
+              "presented": 35
+            },
+            "firstNotation": {
+              "committed": 20,
+              "nextFrame": 35,
+              "presented": 52
+            },
+            "viewport": {
+              "committed": 25,
+              "nextFrame": 36,
+              "presented": 52
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 49
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 10,
+          "outcome": "measured",
+          "startedAt": 2548,
+          "generation": 10,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 5,
+            "render-started": 10,
+            "load-resolved": 10,
+            "ui-ready": 12,
+            "layout-finished": 14,
+            "render-finished": 14,
+            "first-partial": 24,
+            "viewport-rendered": 29
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 23,
+              "presented": 39
+            },
+            "firstNotation": {
+              "committed": 24,
+              "nextFrame": 39,
+              "presented": 57
+            },
+            "viewport": {
+              "committed": 29,
+              "nextFrame": 39,
+              "presented": 57
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 54
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 11,
+          "outcome": "measured",
+          "startedAt": 2729,
+          "generation": 11,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 6,
+            "render-started": 15,
+            "load-resolved": 16,
+            "ui-ready": 17,
+            "layout-finished": 20,
+            "render-finished": 20,
+            "first-partial": 27,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 17,
+              "nextFrame": 25,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 42,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 54
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 12,
+          "outcome": "measured",
+          "startedAt": 2914,
+          "generation": 12,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 4,
+            "render-started": 10,
+            "load-resolved": 10,
+            "ui-ready": 11,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 24,
+            "viewport-rendered": 29
+          },
+          "frames": {
+            "ready": {
+              "committed": 11,
+              "nextFrame": 23,
+              "presented": 41
+            },
+            "firstNotation": {
+              "committed": 24,
+              "nextFrame": 41,
+              "presented": 57
+            },
+            "viewport": {
+              "committed": 29,
+              "nextFrame": 41,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 55
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 13,
+          "outcome": "measured",
+          "startedAt": 3117,
+          "generation": 13,
+          "marks": {
+            "import-start": 0,
+            "import-done": 2,
+            "load-start": 2,
+            "render-requested": 4,
+            "render-started": 8,
+            "load-resolved": 9,
+            "ui-ready": 10,
+            "layout-finished": 13,
+            "render-finished": 13,
+            "first-partial": 21,
+            "viewport-rendered": 25
+          },
+          "frames": {
+            "ready": {
+              "committed": 10,
+              "nextFrame": 20,
+              "presented": 38
+            },
+            "firstNotation": {
+              "committed": 21,
+              "nextFrame": 38,
+              "presented": 54
+            },
+            "viewport": {
+              "committed": 25,
+              "nextFrame": 38,
+              "presented": 54
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 52
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 14,
+          "outcome": "measured",
+          "startedAt": 3296,
+          "generation": 14,
+          "marks": {
+            "import-start": 1,
+            "import-done": 2,
+            "load-start": 2,
+            "render-requested": 8,
+            "render-started": 12,
+            "load-resolved": 12,
+            "ui-ready": 13,
+            "layout-finished": 16,
+            "render-finished": 17,
+            "first-partial": 27,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 13,
+              "nextFrame": 26,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 42,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 56
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 15,
+          "outcome": "measured",
+          "startedAt": 3477,
+          "generation": 15,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 4,
+            "render-started": 7,
+            "load-resolved": 8,
+            "ui-ready": 8,
+            "layout-finished": 15,
+            "render-finished": 15,
+            "first-partial": 16,
+            "viewport-rendered": 32
+          },
+          "frames": {
+            "ready": {
+              "committed": 8,
+              "nextFrame": 10,
+              "presented": 27
+            },
+            "firstNotation": {
+              "committed": 16,
+              "nextFrame": 27,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 32,
+              "nextFrame": 44,
+              "presented": 61
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 58
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 16,
+          "outcome": "measured",
+          "startedAt": 3677,
+          "generation": 16,
+          "marks": {
+            "import-start": 0,
+            "import-done": 25,
+            "load-start": 25,
+            "render-requested": 30,
+            "render-started": 39,
+            "load-resolved": 47,
+            "layout-finished": 47,
+            "ui-ready": 48,
+            "render-finished": 52,
+            "first-partial": 63,
+            "viewport-rendered": 67
+          },
+          "frames": {
+            "ready": {
+              "committed": 48,
+              "nextFrame": 61,
+              "presented": 77
+            },
+            "firstNotation": {
+              "committed": 63,
+              "nextFrame": 77,
+              "presented": 94
+            },
+            "viewport": {
+              "committed": 67,
+              "nextFrame": 77,
+              "presented": 94
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 69
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 17,
+          "outcome": "measured",
+          "startedAt": 3901,
+          "generation": 17,
+          "marks": {
+            "import-start": 0,
+            "import-done": 7,
+            "load-start": 7,
+            "render-requested": 9,
+            "render-started": 15,
+            "load-resolved": 16,
+            "ui-ready": 17,
+            "layout-finished": 26,
+            "render-finished": 26,
+            "first-partial": 27,
+            "viewport-rendered": 40
+          },
+          "frames": {
+            "ready": {
+              "committed": 17,
+              "nextFrame": 20,
+              "presented": 36
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 36,
+              "presented": 54
+            },
+            "viewport": {
+              "committed": 40,
+              "nextFrame": 54,
+              "presented": 70
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 63
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 18,
+          "outcome": "measured",
+          "startedAt": 4112,
+          "generation": 18,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 6,
+            "render-started": 13,
+            "load-resolved": 14,
+            "ui-ready": 15,
+            "layout-finished": 21,
+            "render-finished": 21,
+            "first-partial": 26,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 15,
+              "nextFrame": 25,
+              "presented": 43
+            },
+            "firstNotation": {
+              "committed": 26,
+              "nextFrame": 43,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 43,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 55
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 19,
+          "outcome": "measured",
+          "startedAt": 4296,
+          "generation": 19,
+          "marks": {
+            "import-start": 0,
+            "import-done": 5,
+            "load-start": 5,
+            "render-requested": 8,
+            "render-started": 14,
+            "load-resolved": 14,
+            "ui-ready": 17,
+            "layout-finished": 21,
+            "render-finished": 22,
+            "first-partial": 25,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 17,
+              "nextFrame": 25,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 25,
+              "nextFrame": 42,
+              "presented": 59
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 42,
+              "presented": 59
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 54
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 20,
+          "outcome": "measured",
+          "startedAt": 4496,
+          "generation": 20,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 6,
+            "render-started": 11,
+            "load-resolved": 12,
+            "ui-ready": 12,
+            "layout-finished": 15,
+            "render-finished": 15,
+            "first-partial": 25,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 12,
+              "nextFrame": 25,
+              "presented": 41
+            },
+            "firstNotation": {
+              "committed": 25,
+              "nextFrame": 41,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 41,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 54
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 21,
+          "outcome": "measured",
+          "startedAt": 4678,
+          "generation": 21,
+          "marks": {
+            "import-start": 0,
+            "import-done": 4,
+            "load-start": 4,
+            "render-requested": 6,
+            "render-started": 11,
+            "load-resolved": 18,
+            "ui-ready": 19,
+            "layout-finished": 20,
+            "render-finished": 20,
+            "first-partial": 27,
+            "viewport-rendered": 31
+          },
+          "frames": {
+            "ready": {
+              "committed": 19,
+              "nextFrame": 26,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 27,
+              "nextFrame": 42,
+              "presented": 60
+            },
+            "viewport": {
+              "committed": 31,
+              "nextFrame": 42,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 56
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 22,
+          "outcome": "measured",
+          "startedAt": 4881,
+          "generation": 22,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 5,
+            "render-started": 9,
+            "load-resolved": 10,
+            "ui-ready": 11,
+            "layout-finished": 13,
+            "render-finished": 14,
+            "first-partial": 24,
+            "viewport-rendered": 28
+          },
+          "frames": {
+            "ready": {
+              "committed": 11,
+              "nextFrame": 23,
+              "presented": 41
+            },
+            "firstNotation": {
+              "committed": 24,
+              "nextFrame": 41,
+              "presented": 57
+            },
+            "viewport": {
+              "committed": 28,
+              "nextFrame": 41,
+              "presented": 57
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 54
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 23,
+          "outcome": "measured",
+          "startedAt": 5061,
+          "generation": 23,
+          "marks": {
+            "import-start": 0,
+            "import-done": 3,
+            "load-start": 3,
+            "render-requested": 5,
+            "render-started": 8,
+            "load-resolved": 8,
+            "ui-ready": 9,
+            "layout-finished": 13,
+            "render-finished": 13,
+            "first-partial": 14,
+            "viewport-rendered": 30
+          },
+          "frames": {
+            "ready": {
+              "committed": 9,
+              "nextFrame": 10,
+              "presented": 27
+            },
+            "firstNotation": {
+              "committed": 14,
+              "nextFrame": 27,
+              "presented": 44
+            },
+            "viewport": {
+              "committed": 30,
+              "nextFrame": 44,
+              "presented": 60
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 57
+        },
+        {
+          "schema": 1,
+          "scenario": "file:attribution-12-bars.musicxml",
+          "sequence": 24,
+          "outcome": "measured",
+          "startedAt": 5246,
+          "generation": 24,
+          "marks": {
+            "import-start": 0,
+            "import-done": 7,
+            "load-start": 7,
+            "render-requested": 9,
+            "render-started": 13,
+            "load-resolved": 13,
+            "ui-ready": 14,
+            "layout-finished": 17,
+            "render-finished": 17,
+            "first-partial": 26,
+            "viewport-rendered": 33
+          },
+          "frames": {
+            "ready": {
+              "committed": 14,
+              "nextFrame": 25,
+              "presented": 42
+            },
+            "firstNotation": {
+              "committed": 26,
+              "nextFrame": 42,
+              "presented": 58
+            },
+            "viewport": {
+              "committed": 33,
+              "nextFrame": 42,
+              "presented": 58
+            }
+          },
+          "partialsCommitted": 4,
+          "selfStartedRenders": 0,
+          "staleEvents": 0,
+          "loadToViewportPresented": 51
+        }
+      ]
+    }
+  ]
+}

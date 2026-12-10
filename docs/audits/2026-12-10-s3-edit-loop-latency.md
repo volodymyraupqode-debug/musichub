@@ -855,3 +855,167 @@ Browser, one Playwright run each of `studio-local-large-pedal.spec.ts` (≈ 196 
 chosen → ready / Play → clock playing / later Play): Chromium 5.1 s / 2.7 s / 0.24 s, Firefox
 5.4 s / 2.3 s / 0.24 s, WebKit 2.0 s / 2.5 s / 0.50 s. Single runs, no eager browser baseline, not
 A9: no first-painted-frame claim. Nothing was listened to.
+
+## 16. Browser benchmark: document load to first painted frame (branch `phase1/s3-load-paint-benchmark`, not merged)
+
+**What this is and is not.** It measures *loading a document* in `/studio/local` and presenting its
+rendered score, in Playwright's Chromium, Firefox and WebKit builds (not Google Chrome, a Firefox
+release or Safari). It does **not** measure an edit: A9's interval (edit command received → first
+painted frame showing the edit) needs `editor-core` and the RenderScheduler, which do not exist
+yet. S3/A9 stays **open**. Node numbers of §4–§15 are a different measurement and are not mixed in.
+
+### 16.1 Measurement model
+
+Interval start: `load-start`, immediately before the viewer calls `controller.load(document)` (the
+application's document load; for a file, `import-start` → `import-done` before it is reported
+separately). Stages, from the real path (`local-viewer.tsx` → `PlaybackController.load` →
+`allTracksRenderer` → `api.renderScore` → alphaTab worker layout → partial drawing):
+
+| Mark | Source | Exactness |
+|---|---|---|
+| `load-start`, `load-resolved` | the viewer, around `controller.load` | exact (main thread) |
+| `render-requested` | music-engine, when the controller calls the renderer (new generation) | exact |
+| `render-started` | alphaTab `renderStarted` (after its synchronous Render MIDI and posting the Score to the worker) | exact event time |
+| `layout-finished`, `render-finished` | alphaTab `renderFinished`, `postRenderFinished` | exact event time (main thread receives the worker's message) |
+| `first-partial` | alphaTab `renderer.partialRenderFinished` after alphaTab set the part's SVG (synchronous in its handler) | exact DOM commit |
+| `viewport-rendered` | first event at which every on-screen part of the current layout shows its result (`viewportRendered()`) | exact up to event granularity |
+| `ui-ready` | `useLayoutEffect` after React committed `ready` | exact DOM commit |
+| frame boundaries | two `requestAnimationFrame` callbacks after each commit (`nextFrame`, `presented`) | **proxy**, see below |
+
+**Presentation semantics.** No browser exposes a paint timestamp for content inserted by script
+(Paint Timing covers a page's first paints only; Element Timing is Chromium-only and not for SVG).
+`presented` is the second animation-frame callback after the commit: the browser has run the
+rendering update (style, layout, paint) of the frame that contains the output. It proves the
+opportunity to paint, not pixels on the display (compositing and scan-out are not observable), and
+can be up to one frame late. The **primary metric** is `load-start` → `frames.viewport.presented`
+(*load-to-viewport-presented*): the new score laid out and all of its on-screen parts drawn
+(alphaTab's default lazy loading draws off-screen parts only when they come into view). Also
+reported: *load-to-first-notation-presented* (first drawn part) and *load-to-ready-presented*
+(the viewer's `ready`, i.e. playable — on large scores it comes **before** the score is drawn).
+
+**Correlation and failure handling.** Render events carry a generation (one per render the
+controller requests); a run takes the first generation requested after its `load-start`; events of
+any other generation are counted as stale and ignored; alphaTab's own resize renders are counted.
+One run is active at a time: a later load supersedes it (`superseded`, never reported as
+measured); failed loads (`load-failed`), loads without a render (`no-render`), `timeout` (180 s) and
+`disposed` are recorded with their outcome. Each run cancels its frame requests and timer when it
+ends; at most 200 records are kept; no Performance Timeline entries are created. The probe is inert
+unless the page sets `window.__MUSICHUB_PERF__` before the app runs.
+
+**Ownership.** music-engine's browser entry owns render progress (`onRender`, `renderGeneration`,
+`viewportRendered`; MUSIC_ENGINE.md §5 *Browser playback*), the only code that sees alphaTab. The web
+app owns the probe (`src/lib/perf/load-paint.ts`, pure and injectable; `perf-bridge.ts`, the browser
+wiring) and the viewer's forwarding calls. Reusable for A9 later: the probe's run lifecycle,
+generation correlation, frame boundaries and records; needed then: an edit command id as the run
+start, the RenderScheduler's coalescing (one render generation for several edits) and the edited
+bar's visibility as the commit condition.
+
+### 16.2 Fixtures and protocol
+
+The S3 generator documents, delivered as MHD JSON through the viewer's own load function
+(`window.__musichubPerf.loadDocument`, the same `show()` a file reaches after import): no importable
+format carries them unchanged — a GP7 round trip of `performanceDocument(300)` keeps 4 of its 8
+tracks (11 925 of 19 425 notes). Dimensions are verified on every unit test run
+(`s3-load-fixtures.test.ts`); `S3_BROWSER_FIXTURES=1` writes them with a manifest to
+`apps/web/e2e/.generated/s3-load/` (git-ignored).
+
+| Scenario | Generator | Bars × tracks (staves) | Beats | Notes | NoteEvents | SHA-256 (JSON) |
+|---|---|---|---:|---:|---:|---|
+| small | `smallDocument()` (band-repeats fixture) | 8 × 4 (4) | 32 | 54 | 77 | `990bd306…` |
+| typical | `performanceDocument(50)` | 50 × 8 (9) | 2 400 | 3 238 | 4 792 | `10e7efbb…` (= S2 spike) |
+| large | `performanceDocument(300)` | 300 × 8 (9) | 14 400 | 19 425 | 29 267 | `4447dc2d…` (= S2 spike) |
+| stress-400 | `performanceDocument(400)` | 400 × 8 (9) | 19 200 | 25 900 | 38 850 | `696b5d12…` |
+| stress-600 | `performanceDocument(600)` | 600 × 8 (9) | 28 800 | 38 850 | 58 534 | `fbd03136…` |
+| file | `e2e/fixtures/attribution-12-bars.musicxml` through the file input (import included) | 12 bars | | | | |
+
+Protocol (`e2e/s3-load-benchmark.spec.ts`, `S3_BROWSER_BENCH=1`, `--workers=1`): per browser and
+scenario a fresh page; its first load is the **cold** sample (it also creates the alphaTab API,
+workers and fonts; reported separately), then warm-up loads (small, typical, file: 5/5/3; large 3;
+stress 2), then measured loads (30/30/20; large 20; stress 12/10) of the same document, each from a
+known state (previous run presented, two frames, page at the top). Viewport 1280 × 720, DPR 1,
+headless. Two sessions on 2026-12-10/11, commit `6d8e18d` (the `dirty` flag in the records is set
+only by the results files written during the run), Intel Core i7-9750H (12 threads), macOS (Darwin 25.6, x64),
+Playwright 1.65.1: Chromium 159.0.8154.6, Firefox 159.0, WebKit 27.2. Raw records and summaries:
+`apps/web/e2e/results/s3-load/session-{1,2}-{chromium,firefox,webkit}.json`. A first pair of
+sessions was discarded: a defect of the viewer hook (the `ready` mark keyed on a status that React
+can batch unchanged) made 3 WebKit stress-600 runs time out; fixed and re-run.
+
+### 16.3 Results (ms, median / p95, session 1 · session 2; 0 failed or timed-out runs)
+
+*Load-to-viewport-presented* (primary):
+
+| Scenario | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| small | 44 / 60 · 44 / 58 | 61 / 68 · 60 / 62 | 67 / 75 · 68 / 77 |
+| typical | 110 / 126 · 108 / 124 | 229 / 323 · 223 / 326 | 114 / 149 · 126 / 143 |
+| large (300 × 8) | 524 / 578 · 443 / 476 | 1 234 / 5 725 · 1 219 / 5 702 | 470 / 499 · 476 / 503 |
+| stress-400 | 660 / 729 · 573 / 613 | 1 577 / 1 999 · 1 475 / 12 002 | 596 / 627 · 618 / 640 |
+| stress-600 | 911 / 2 509 · 844 / 890 | 2 173 / 7 211 · 2 210 / 6 911 | 919 / 1 054 · 872 / 941 |
+| file (12 bars) | 44 / 46 · 45 / 46 | 55 / 64 · 54 / 58 | 66 / 71 · 67 / 70 |
+
+Cold (first load in a fresh page), large: Chromium 1 138 · 1 071, Firefox 3 461 · 3 455, WebKit
+1 273 · 1 342; stress-600: 2 185 · 1 485, 25 573 · 24 730, 2 010 · 1 950. Load-to-ready-presented
+(playable), large: Chromium 316 · 281, Firefox 682 · 646, WebKit 312 · 315. Import of the 12-bar
+file: 2–3 ms.
+
+Stage medians, large (session 2: Chromium / Firefox / WebKit):
+
+| Stage | Chromium | Firefox | WebKit |
+|---|---:|---:|---:|
+| conversion (`load-start` → `render-requested`: one validation, Render and Playback Score) | 141 | 374 | 149 |
+| render queue (→ `render-started`: alphaTab's synchronous Render MIDI and posting the Score to its worker) | 121 | 242 | 132 |
+| worker layout (→ `layout-finished`) | 159 | 463 | 149 |
+| post-render handlers | 7 | 13 | 6 |
+| on-screen drawing (→ `viewport-rendered`) | 3 | 4 | 6 |
+| presentation (commit → `presented`) | 20 | 21 | 23 |
+| `load()` resolved (Playback-ready, lazy MIDI) | 258 | 615 | 286 |
+
+### 16.4 Findings
+
+1. **Where the time goes (large, session 2, Chromium · WebKit):** conversion on the main thread
+   32 % · 31 %; alphaTab's `renderScore` main-thread work before its worker starts (its Render MIDI,
+   which O4 could not defer, plus serialising the Score) 27 % · 28 %; worker layout of all 8 tracks
+   36 % · 31 %; post-render handlers, drawing the on-screen parts and presenting them 7 % · 7 % (the rest:
+   gaps between the marks).
+   Roughly linear in bars (300 → 600: × 1.8–1.9).
+2. **Firefox** is ≈ 2.5 × slower in every main-thread stage and has reproducible stalls: in both
+   sessions large-score loads 4–11 took 4–5 s in *conversion* (p95 ≈ 5.7 s), and stress-400 had
+   9–10 s conversions in session 2; cold loads of 400/600 bars took 14–26 s. The cause (GC or JIT
+   of the validation and Score build on large heaps) is not identified here.
+3. **The score is playable before it is drawn** on large scores (ready ≈ 280–320 ms, viewport
+   ≈ 440–520 ms in Chromium/WebKit): since O4 the load no longer waits for Playback MIDI, and the
+   drawing waits for the worker.
+4. **Presentation** costs about one to two frames (20–45 ms, WebKit's small scores the most); the
+   drawing of on-screen parts is not a bottleneck (≤ 15 ms).
+5. No stale events and no self-started renders were seen in any measured run.
+
+**Next targets (evidence above; none implemented):** (a) the conversion step (one validation and
+two Score builds on the main thread; off-main-thread conversion, A16); (b) alphaTab's Render MIDI
+inside `renderScore` (A16 option 3: render without MIDI) — together ≈ 55–60 % of the primary
+metric on large scores; (c) worker layout of every track (render only visible tracks / a partial
+Render Score, A16 option 1); (d) Firefox's conversion stalls.
+
+**Budgets (proposals for the owner, not enforced).** From these two sessions, warm loads, Chromium
+and WebKit: small ≤ 100 ms p95, typical ≤ 200 ms p95, large (300 × 8) ≤ 700 ms p95, 600 bars
+≤ 1 200 ms p95 — about 1.2–1.5 × the worst observed p95 except the one Chromium stress-600 outlier
+session. Firefox needs its own budget once its stalls are understood. No CI threshold is added: the
+absolute values depend on the machine and two sessions of one machine do not justify one; the
+always-on Playwright spec (`load-paint-harness.spec.ts`) checks the measurement's validity and that
+it runs on the real path (file input → import → load → render; ordered marks; drawn SVG present;
+superseded loads not measured).
+
+**Historical comparison:** none. The S2 spike's S3 numbers used its own Node/layout-proxy method,
+not this browser path; the Node sessions of §4–§15 measure stage times without layout or paint. No
+earlier browser measurement of this path exists.
+
+### 16.5 Validation
+
+2026-12-11, this machine: `pnpm format:check` and `git diff --check` clean; `pnpm turbo run lint
+typecheck build` 28/28; `pnpm turbo run test --force` 14/14 tasks (music-engine 2 316 passed, 7
+gated tests skipped; music-model 467; web 51; ui 61); `pnpm depcruise` no violations (404
+modules); `pnpm test:e2e` 207 passed and 3 skipped (the gated benchmark, one per project) in
+Playwright Chromium, Firefox and WebKit, plus 2 of the S1 spike. New tests: `load-paint.test.ts`
+(10: correlation, stale generations, resize renders, failure, no render, supersede, timeout,
+dispose, bounded records, missing boundaries), music-engine render progress (5),
+`s3-load-fixtures.test.ts` (7), `load-paint-harness.spec.ts` (3 per browser). PlaybackController,
+lazy MIDI, MIDI/GP7 export, S5, pedal and score suites unchanged and green.
