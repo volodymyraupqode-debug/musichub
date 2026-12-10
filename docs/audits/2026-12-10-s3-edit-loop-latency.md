@@ -6,6 +6,9 @@
 > (A16 places that measurement in Phase 3). This audit measures, in Node, the Phase 1 pipeline an
 > edit will drive, names its bottlenecks and prepares the decisions Phase 3 needs. Nothing here is
 > an A9 result, a browser result or a selected fallback.
+>
+> **Update (2026-12-10, branch `phase1/pedal-scalability`, not merged):** F1 and O1 are fixed by
+> a linear `applyPedal` (§12). §4–§7 keep the baseline as measured before the fix.
 
 ## 1. The S3 contract (recovered, unchanged)
 
@@ -229,7 +232,7 @@ measured in a browser.
 
 ## 6. Defects found (not latency)
 
-- **F1 — the `midiLoad` hook fails on large scores** (`pedal.ts:181`
+- **F1 — the `midiLoad` hook fails on large scores** (*fixed on `phase1/pedal-scalability`, §12*) (`pedal.ts:181`
   `track.events.splice(0, track.events.length, ...events)`): spreading the whole MIDI track as
   arguments exceeds the JavaScript engine's limit. In Node 26 it throws `RangeError: Maximum call
   stack size exceeded` for 300 × 8 plus one repeat pass (≈ 121 k events; one single edit of the
@@ -258,7 +261,7 @@ implementation still need their own tests. The prototype is not part of the bran
 
 | Rank | Change | Expected effect on 300 × 8 (S1) | Risk | Decision needed |
 |---|---|---|---|---|
-| **O1** | `applyPedal` in linear time (single merge pass, `push` instead of array spreads); also removes F1 and the same spread in `midi.ts:70` | hook ≈ 2.6 s → ≈ 0.3 s; loadPath ≈ 3.1 s → ≈ 0.75 s (prototype: pedal 4.4 s → 0.09 s) | low: no semantic change; gate by byte-identical Playback MIDI on every input, `pedal.test.ts`, S5 parity, controller-offline tests | a bug-fix PR (owner authorisation); no ADR |
+| **O1** (*implemented, §12*) | `applyPedal` in linear time (single merge pass, `push` instead of array spreads); also removes F1 and the same spread in `midi.ts:70` | hook ≈ 2.6 s → ≈ 0.3 s; loadPath ≈ 3.1 s → ≈ 0.75 s (prototype: pedal 4.4 s → 0.09 s) | low: no semantic change; gate by byte-identical Playback MIDI on every input, `pedal.test.ts`, S5 parity, controller-offline tests | a bug-fix PR (owner authorisation); no ADR |
 | **O2** | validate once per load: an internal, branded "validated document" passed from `controller.load` to the builders | − ≈ 145 ms (2 of 3 validations) | low–medium: A1's "never convert an invalid document" must stay provable by types; `toAlphaTab`/`toPlaybackScore` keep validating when called with `unknown` | internal API change; owner review |
 | O3 | build the Playback Score without a second full `toAlphaTab` (e.g. one build, then derive the subset) | − ≈ 70 ms | medium: the Render Score must stay unchanged (A5, A28 P1 brush default only in Playback) | owner decision (A28 implementation detail) |
 | O4 | **A16 option 3**: render without MIDI (`api.renderer.renderScore`) and generate MIDI on Play | − B4 − hook from the paint path (≈ 0.3 s after O1); MIDI readiness moves to Play | medium–high: `api.score`, cursor and beat lookup refer to the previous Score until Play; playback-position restore and MIDI readiness must be re-specified (A9 condition 5) | **owner decision + ADR** (changes A8.7 behaviour) |
@@ -337,7 +340,7 @@ Every candidate in §7 must keep, and be checked against:
 
 ## 10. Owner decisions needed (none taken here)
 
-1. **F1 and O1**: authorise a bug-fix pull request for `applyPedal` (linear time, no spread; the
+1. ~~**F1 and O1**~~ (*implemented on `phase1/pedal-scalability`, §12; awaiting review*): authorise a bug-fix pull request for `applyPedal` (linear time, no spread; the
    same spread in `midi.ts:70`), gated by a byte-identical Playback MIDI on every input. It changes
    no approved semantics. Until then, scores above ≈ 300 × 8 (or the reference document after one
    added repeat pass) cannot be played (fail closed).
@@ -366,3 +369,164 @@ Every candidate in §7 must keep, and be checked against:
   memory and GC behaviour beyond what the timings include; playback-position restoration (unchanged
   since the spike: within 1 tick).
 - **No A9 result**: S3 stays not met; Phase 3 owns the A9 measurement (A16).
+
+## 12. Fix for F1 and O1: linear `applyPedal` (branch `phase1/pedal-scalability`, not merged)
+
+Production changes, limited to the pedal step and event-array safety: `playback/pedal.ts`
+(`playedNotes`, `applyPedal`, new internal `latestUp` and `isMonotone`) and `playback/midi.ts`
+(`dropTempoAfterEnd`). No other optimisation of §7 (O2–O7), no `editor-core` or RenderScheduler, no
+fallback; A10/D1 and the refused ending-bar structure untouched.
+
+### 12.1 The placement semantics of the previous code (established before choosing the algorithm)
+
+Read from the previous code (commit `31b6eaa`) and pinned by hand-written tests with stated orders
+(`playback/pedal-equivalence.test.ts`, *placement rules*), each also checked against that code:
+
+1. **Pairing**: note-on/note-off pairs of the keyboard track only, per channel and key, first in
+   first out (overlapping notes of one key pair in order; an unpaired note-off is ignored; other
+   tracks, also on a shared channel, are never paired or moved).
+2. **Rules 1–2**: a note is held to the largest `up` of all intervals with `down < off` and
+   `up > on`; a note ending exactly at `down`, starting exactly at `up`, or already ending at or
+   after `up` keeps its note-off.
+3. **Rule 3**: a held note ends at the next note-on of the same channel and key if that starts
+   before the pedal target; if that note-on is at or before the note's own note-off, nothing moves;
+   if the new end is that note-on's tick, the note-off is **anchored** to it.
+4. **Processing order** of moved note-offs: target tick, then original position in the track.
+5. **Slot**: all moved note-offs are taken out; each goes back directly before its anchor, otherwise
+   before the first remaining event that is later than its tick or a note-on at its tick, otherwise
+   at the end. The search is by list position, not by tick: on a track that is not sorted by tick
+   (alphaTab's are sorted) the slot is the first such event in list order (pinned by its own test).
+6. **Same slot**: note-offs placed into one slot keep the processing order (a later insertion lands
+   after earlier ones, directly before the slot's event). A slot is never another moved note-off,
+   because note-offs are processed in ascending tick order.
+7. Only `tick` of moved note-offs changes; no event is created, dropped, duplicated or otherwise
+   modified; the result is a pure function of the input track and intervals.
+
+**Existing ambiguities, kept as they are (not new semantics):** the list-order slot on unsorted
+tracks (item 5); the anchor fallback (`indexOf(anchor) < 0`) is unreachable because an anchor is a
+note-on of the track and note-ons are never removed, but the new code keeps the same fallback.
+
+### 12.2 Algorithm and complexity
+
+- **Pairing**: per-key queues with a read index instead of copying an array on every event
+  (previously `[...list, event]` and `shift()`): O(E).
+- **Rules 1–2**: when the intervals are sorted by `down` with non-decreasing `up` (what
+  `pedalIntervals` returns, checked in O(I)), the qualifying intervals are a prefix by `down` and
+  the last of them has the largest `up`: a binary search per note, O(N log I). Otherwise the
+  previous scan of every interval is used (O(N · I)), so arbitrary interval lists behave as before.
+- **Rule 3**: per-key lists with `push`: O(N).
+- **Placement**: one index map of the remaining events; a single forward scan finds every unanchored
+  slot (the first remaining event matching "later tick, or note-on at the tick" never moves back as
+  the tick grows, which holds for any list order); anchored slots by index lookup; the track is
+  refilled in one pass. O(E + M log M) for M moved note-offs (the sort), instead of O(M · E).
+- **Write-back**: `events.length = 0` and `push` per event, in place: no array is spread into
+  function arguments, so no engine argument limit applies. The same change in `dropTempoAfterEnd`.
+
+Overall O(E + N log I + M log M) per keyboard track, against the previous O(M · E) (plus the
+quadratic per-event array copies).
+
+**Other spread-argument calls checked and left unchanged** (bounded, not event-sized):
+`hook.ts:70` spreads the MIDI file's track list (one track: alphaTab writes format 0);
+`render/bars.ts:105` `Math.max` over a staff's bars (one value per bar);
+`playback/repeat-order.ts:47` warnings; `import/keys.ts:25` and music-model
+`derive/transposition.ts:23` a handful of key candidates. A score above ~100 000 bars per staff would
+reach the engine limit in `bars.ts:105`; recorded, not changed here.
+
+### 12.3 Equivalence and regression coverage
+
+The previous function is kept verbatim as a test oracle (`test-support/pedal-reference.ts`;
+`applyPedalReferenceUnbounded` differs only in its final write-back, so it can judge tracks above
+the argument limit).
+
+| Test | What it shows |
+|---|---|
+| `pedal-equivalence.test.ts`, 12 placement cases | the rules of §12.1 with explicit expected orders: no intervals, empty track, other-track notes; boundaries at `down` and `up`; same-tick note-on, note-off, controller, program and tempo events; equal targets; rule 3 with other note-ons at the anchor's tick; overlapping same-key notes; an anchored and an unanchored note-off in one slot; several intervals, repeated down/up, a terminal release past the last event; shared channel and key on another track; unsorted or overlapping intervals; an unsorted track; repeated execution |
+| … 5000 seeded random cases | identical events, order, ticks and return value against the oracle: 1–3 tracks, shared channels, 2–5 keys, 60–240-tick grids with many same-tick events, zero-length notes, controller, program and tempo events, 10 % unsorted tracks, unpaired note-offs, 25 % unsorted or overlapping interval lists |
+| … 88 documents through the production hook | `rewriteMidiFile` output equals the Playback MIDI with the oracle's pedal, field by field (type, tick, track, channel, key, velocity, controller, program, tempo): the 29 Render Score inputs, the 46 S5 scenarios, the playback synthetic documents, two further pedal documents (two staves, a second keyboard, a guitar, a pedal held to the end), the rhythm document, `performanceDocument` 8–100, a 50-bar repeat-count edit, and `performanceDocument(300)` (≈ 118 000 events, 4 464 moved note-offs) |
+| `pedal-large.test.ts`, 6 tests | 250 000 events: the previous code throws `RangeError`, the new one keeps every event exactly once, sorted, other tracks unmoved; 120 000 events equal to the unbounded oracle; the 300 × 8 reference after the repeat-count edit (≈ 120 000 events) equal to the unbounded oracle through the production hook; that document and `performanceDocument(600)` (≈ 236 000 events) through the **S5 harness** (played MIDI against NoteEvents: no note lost, duplicated or reordered, only the documented P5 and A12 differences); both loaded by the real PlaybackController over the offline API |
+| `apps/web/e2e/studio-local-large-pedal.spec.ts` (Playwright Chromium, Firefox and WebKit builds; production build) | a generated pedalled MusicXML piano score (1 000 bars, ≈ 196 000 events) imported and loaded through `/studio/local` (production import, controller, hook): `ready`, no error, no page error. Loading only: nothing played or listened to; not Google Chrome, a Firefox release or Safari |
+
+**Detection checked:** with the previous `pedal.ts` and `midi.ts` restored temporarily, all 6
+large-track tests failed and the Chromium run of the browser test failed (the viewer showed the load
+error; Firefox and WebKit were not run against the previous code); with the fix they pass in all
+three. Existing gates unchanged and green: `pedal.test.ts`, `s5-parity.test.ts` (S5 parity),
+`grace-timing.test.ts`, `score-end.test.ts` (final-pickup end), controller-offline tests, and the
+byte-checked MIDI and GP7 export fixtures (unchanged).
+
+### 12.4 Benchmark before and after
+
+Method: the §3 harness unchanged except that the scaling runs now include 400 and 600 bars (which
+failed before) and the controller runs include the 300 × 8 repeat-count edit and 600 × 8; two new
+sessions (`fix-1`, `fix-2`) on the same machine and Node version as the baseline sessions 1 and 2.
+Unchanged stages agree with baseline session 1 (`toAlphaTab` 137 · 138 ms, `toPlaybackScore`
+215 · 218 ms, Render-Score MIDI 120 · 120 ms, layout proxy 293 · 295 ms), so session 1 is the
+comparable baseline; session 2 ran slower throughout (§3). No scenario failed in the new sessions.
+
+**Same-process A/B** (`S3_PEDAL_AB=1`, `data/s3-edit-loop/pedal-ab.json`): both implementations
+alternately on the same freshly generated Playback MIDI, 15 measured repetitions after 2 warm-ups,
+median / p95 ms:
+
+| Document | MIDI events | pedal step, previous | pedal step, linear | generation + pedal, previous | generation + pedal, linear |
+|---|---|---|---|---|---|
+| perf-25 | 10 858 | 29.6 / 34.8 | 2.6 / 3.5 | 40.0 / 45.4 | 12.5 / 14.3 |
+| perf-50 | 19 470 | 105.1 / 300.1 | 5.4 / 6.6 | 125.7 / 320.8 | 23.5 / 30.8 |
+| perf-100 | 38 784 | 416.3 / 547.7 | 14.6 / 40.5 | 458.2 / 591.4 | 58.7 / 81.3 |
+| perf-200 | 79 502 | 1 444.8 / 1 786.6 | 32.0 / 77.7 | 1 539.2 / 1 875.9 | 116.3 / 164.1 |
+| **perf-300** | 118 134 | **3 196.0 / 4 036.8** | **60.9 / 118.8** | 3 327.1 / 4 170.2 | 190.9 / 255.1 |
+| perf-300, repeat count 3 at bar 7 | 120 223 | **RangeError** | 60.8 / 100.8 | **RangeError** | 190.9 / 262.6 |
+| perf-400 | 156 766 | **RangeError** | 81.0 / 137.6 | **RangeError** | 319.5 / 407.0 |
+| perf-600 | 236 114 | **RangeError** | 107.8 / 112.3 | **RangeError** | 444.9 / 492.0 |
+
+The audit prototype's ≈ 49× is reproduced against the production code: ≈ 52× on 300 × 8 (median).
+
+**Edit loop, single-note edits, median / p95 ms** (sessions 1 · 2 before; fix-1 · fix-2 after):
+
+| Document | Stage | Before | After |
+|---|---|---|---|
+| 300 × 8 (n = 100) | `applyPedal` (attributed) | 2 700 / 3 594 · 4 525 / 5 656 | 41 / 52 · 40 / 55 |
+| | `midiLoad` hook | 2 603 / 3 291 · 3 712 / 4 660 | 172 / 192 · 170 / 220 |
+| | load path (Node main-thread floor) | 3 120 / 3 791 · 4 343 / 5 279 | 671 / 789 · 673 / 957 |
+| | **controller: edit → `load()` resolved** | **3 142 / 4 426 · 4 347 / 5 632** | **690 / 747 · 697 / 754** |
+| | cold, first load (load path) | 3 243 · 3 351 | 1 098 · 853 |
+| 300 × 8, repeat count bar 7 (n = 30) | load path | **failed** (F1) | 742 / 1 201 · 683 / 756 |
+| | controller | not measured (failed) | 695 / 747 · 707 / 1 362 |
+| 50 × 8 (n = 100) | hook | 113 / 176 · 116 / 152 | 27 / 41 · 27 / 33 |
+| | controller | 174 / 205 · 222 / 278 | 105 / 128 · 110 / 202 |
+| 8 × 4 (n = 100) | controller | 2 / 3 · 3 / 5 | 2 / 3 · 2 / 4 |
+| 600 × 8 (n = 30) | controller | not measured (failed) | 1 445 / 1 550 · 1 431 / 1 623 |
+
+Scaling, load path median (fix-1; before = session 1): 25 bars 53 (75), 100 bars 225 (471), 200
+bars 463 (1 603), 300 bars 671 (3 120), 400 bars 937 (failed), 600 bars 1 426 (failed). `applyPedal`
+is now 3 / 13 / 33 / 41 / 74 / 87 ms over those sizes: linear. The edit kind still does not matter
+(300 × 8: 670–742 ms for every kind). Full tables: `data/s3-edit-loop/summary.md`.
+
+One observation without a code change behind it: the attributed Playback MIDI generation on 300 × 8
+is 117–122 ms after against 185–193 ms before; the generator is unchanged, and the likeliest cause
+is less garbage-collection pressure from the previous pedal step's array copies in the same
+iteration. Not investigated further.
+
+### 12.5 Remaining bottlenecks (300 × 8, fix-1 medians)
+
+| Stage | ms | Candidate (§7) |
+|---|---|---|
+| `toPlaybackScore` (2 validations + second Score build) | 218 | O2, O3 |
+| `toAlphaTab` (1 validation + build) | 138 | O2, O5 |
+| `midiLoad` hook (Playback MIDI generation ≈ 120, pedal ≈ 40) | 172 | O4 |
+| alphaTab Render-Score MIDI (discarded events) | 120 | O4 |
+| AlphaSynth `loadMidiFile` | 17 | — |
+| whole-sheet layout (Node proxy, worker in the browser) | 295 | O5, O6 |
+| derived data if recomputed per edit (timeline 80, NoteEvents 291, DerivedMeta 78) | 449 | O7 |
+
+The main-thread floor of one edit on 300 × 8 is now ≈ 0.67 s in Node (was ≈ 3.1 s); the layout
+proxy alone still exceeds 150 ms. **S3 / A9 remains not met**: no `editor-core`, RenderScheduler or
+first-painted-frame measurement exists, and the decisions of §10 items 2–5 are still open.
+
+### 12.6 Validation (2026-12-10, this machine)
+
+`pnpm format:check` and `git diff --check` clean; `pnpm turbo run lint typecheck build` 28/28;
+`pnpm turbo run test --force` 14/14 tasks (music-engine 2 079 passed, 3 benchmark tests skipped
+unless enabled; music-model 467; web 40; ui 61); `pnpm depcruise` no violations (392 modules);
+`pnpm test:e2e` 198 passed (Playwright Chromium, Firefox, WebKit; the three new large-pedal runs
+included). MIDI and GP7 export fixtures byte-identical (no fixture file changed). The two new
+heavy test files needed explicit timeouts: under the full parallel run, four of their cases took
+longer than Vitest's 5 s default (`TestTimeoutError`, no assertion failure); they now allow 120 s.

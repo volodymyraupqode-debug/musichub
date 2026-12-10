@@ -16,6 +16,7 @@ import { validateDocument, type MhdDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import { loadPlayback, notes, quietSettings } from '../test-support/playback-midi.js';
 import { generatePlaybackMidi } from './midi.js';
+import { applyPedalReference } from '../test-support/pedal-reference.js';
 import { applyPedal, pedalIntervals } from './pedal.js';
 import {
   environment,
@@ -36,6 +37,7 @@ import {
 } from '../test-support/s3-documents.js';
 import {
   editNote,
+  editRepeatCount,
   noteEdits,
   notesOf,
   repeatEdits,
@@ -210,10 +212,18 @@ describe.runIf(BENCH)('S3 benchmark (Node stage timings)', () => {
       }
     };
     const controller = async (workload: string, doc: MhdDocument, plan: EditPlan, n: number) => {
-      controllerRuns.push({
-        ...(await runController(workload, doc, plan, { warmup: W(5), count: N(n) })),
-        size: size(doc),
-      });
+      try {
+        controllerRuns.push({
+          ...(await runController(workload, doc, plan, { warmup: W(5), count: N(n) })),
+          size: size(doc),
+        });
+      } catch (error) {
+        failures.push({
+          workload: `controller ${workload}`,
+          plan: plan.name,
+          error: String(error),
+        });
+      }
     };
 
     const small = smallDocument();
@@ -239,16 +249,16 @@ describe.runIf(BENCH)('S3 benchmark (Node stage timings)', () => {
     stage('perf-300', large, sameNoteEdits(large, 'same note, piano', 4, 0), kinds);
     stage('perf-300', large, noteEdits(large, 'note bars 290-299', 0, 290, 299), kinds);
     stage('perf-300', large, tempoEdits('tempo bar 25', 25), kinds);
-    stage('perf-300', large, repeatEdits('repeat count bar 7', 7), kinds); // fails: F1
+    stage('perf-300', large, repeatEdits('repeat count bar 7', 7), kinds); // failed before F1's fix
     const perf200 = performanceDocument(200);
     stage('perf-200', perf200, repeatEdits('repeat count bar 7', 7), kinds);
     stage('perf-200', perf200, tempoEdits('tempo bar 25', 25), kinds);
 
     // Scaling with bars (8 tracks) and with tracks (300 bars).
     const scale = { warmup: W(3), count: N(30), derived: true, attribute: true };
-    // 400 bars and more fail in the midiLoad hook (`applyPedal`'s `splice(...events)` exceeds
-    // the call stack above ~120k MIDI events; see the audit, finding F1): not measurable.
-    for (const bars of [25, 100, 200]) {
+    // 400 and 600 bars failed in the midiLoad hook before the linear `applyPedal` (audit F1); a
+    // recurrence is recorded in `failures`, never left out.
+    for (const bars of [25, 100, 200, 400, 600]) {
       const doc = performanceDocument(bars);
       stage(`perf-${bars}`, doc, noteEdits(doc, 'note bars 0-1', 0, 0, 1), {
         ...scale,
@@ -268,6 +278,9 @@ describe.runIf(BENCH)('S3 benchmark (Node stage timings)', () => {
     await controller('perf-50', medium, noteEdits(medium, 'note bars 0-1', 0, 0, 1), 100);
     await controller('perf-300', large, noteEdits(large, 'note bars 0-1', 0, 0, 1), 100);
     await controller('perf-300', large, tempoEdits('tempo bar 25', 25), 30);
+    await controller('perf-300', large, repeatEdits('repeat count bar 7', 7), 30);
+    const perf600 = performanceDocument(600);
+    await controller('perf-600', perf600, noteEdits(perf600, 'note bars 0-1', 0, 0, 1), 30);
 
     mkdirSync(DATA_DIR, { recursive: true });
     const file = path.join(DATA_DIR, `session-${SESSION}${QUICK ? '-quick' : ''}.json.gz`);
@@ -388,3 +401,75 @@ describe.runIf(process.env.S3_ANALYZE === '1')('S3 benchmark summary', () => {
     expect(sessions.length).toBeGreaterThan(0);
   });
 });
+
+// --- Pedal A/B in one process (S3_PEDAL_AB=1) ----------------------------------------------------
+
+describe.runIf(process.env.S3_PEDAL_AB === '1')(
+  'S3 pedal A/B: previous vs linear applyPedal',
+  () => {
+    it('writes pedal-ab.json', () => {
+      const settings = quietSettings();
+      const rows: Record<string, unknown>[] = [];
+      for (const [name, doc] of [
+        ...[25, 50, 100, 200, 300, 400, 600].map(
+          (bars) => [`perf-${bars}`, performanceDocument(bars)] as const,
+        ),
+        ['perf-300 repeat count 3 at bar 7', editRepeatCount(performanceDocument(300), 7)] as const,
+      ]) {
+        const loaded = loadPlayback(doc);
+        const reps = QUICK ? 2 : 15;
+        const time = { previous: [] as number[], linear: [] as number[] };
+        const hook = { previous: [] as number[], linear: [] as number[] };
+        let previousError: string | undefined;
+        let events = 0;
+        // Alternate the two implementations so drift affects both alike.
+        for (let rep = 0; rep < reps + 2; rep++) {
+          for (const variant of ['previous', 'linear'] as const) {
+            const t0 = performance.now();
+            const fresh = generatePlaybackMidi(
+              loaded.playback.score,
+              settings,
+              loaded.renderTickShift,
+            );
+            const t1 = performance.now();
+            try {
+              for (const index of loaded.playback.keyboardTracks) {
+                const track = loaded.playback.score.tracks[index];
+                if (!track) continue;
+                const intervals = pedalIntervals(track, fresh.tickLookup, fresh.tickShift);
+                for (const midiTrack of fresh.midi.tracks)
+                  (variant === 'previous' ? applyPedalReference : applyPedal)(
+                    midiTrack,
+                    index,
+                    intervals,
+                  );
+              }
+            } catch (error) {
+              if (variant === 'previous') previousError = String(error);
+              else throw error;
+              continue;
+            }
+            const t2 = performance.now();
+            events = fresh.midi.tracks.reduce((sum, track) => sum + track.events.length, 0);
+            if (rep < 2) continue; // warm-up
+            time[variant].push(t2 - t1);
+            hook[variant].push(t2 - t0);
+          }
+        }
+        rows.push({
+          workload: name,
+          events,
+          previousError,
+          pedal: { previous: stats(time.previous), linear: stats(time.linear) },
+          generateAndPedal: { previous: stats(hook.previous), linear: stats(hook.linear) },
+        });
+      }
+      mkdirSync(DATA_DIR, { recursive: true });
+      writeFileSync(
+        path.join(DATA_DIR, `pedal-ab${QUICK ? '-quick' : ''}.json`),
+        `${JSON.stringify({ environment: environment(), rows }, null, 2)}\n`,
+      );
+      expect(rows.length).toBeGreaterThan(0);
+    }, 3_600_000);
+  },
+);

@@ -96,27 +96,83 @@ const isOff = (event: alphaTab.midi.MidiEvent): event is alphaTab.midi.NoteOffEv
 
 /** Note-on/note-off pairs of one Score track, per channel and key in event order. */
 function playedNotes(events: readonly alphaTab.midi.MidiEvent[], trackIndex: number): PlayedNote[] {
-  const open = new Map<string, alphaTab.midi.NoteOnEvent[]>();
+  // Open note-ons per channel and key, first in first out (a queue with a read position, so a long
+  // run of one key stays linear).
+  const open = new Map<string, { ons: alphaTab.midi.NoteOnEvent[]; next: number }>();
   const notes: PlayedNote[] = [];
   for (const event of events) {
     if (event.track !== trackIndex) continue;
     if (isOn(event)) {
       const key = `${event.channel}:${event.noteKey}`;
-      open.set(key, [...(open.get(key) ?? []), event]);
+      const queue = open.get(key);
+      if (queue) queue.ons.push(event);
+      else open.set(key, { ons: [event], next: 0 });
     } else if (isOff(event)) {
-      const key = `${event.channel}:${event.noteKey}`;
-      const on = open.get(key)?.shift();
-      if (on) notes.push({ on, off: event });
+      const queue = open.get(`${event.channel}:${event.noteKey}`);
+      const on = queue?.ons[queue.next];
+      if (queue && on) {
+        queue.next++;
+        notes.push({ on, off: event });
+      }
     }
   }
   return notes;
 }
 
 /**
+ * The latest pedal-up of an interval in which a note sounds (rules 1 and 2): the largest `up` of
+ * all intervals with `down < off` and `up > on`, or `undefined`. `byDown` is the intervals sorted by
+ * `down` when their `up`s are then non-decreasing too (what `pedalIntervals` returns): the
+ * qualifying intervals are a prefix by `down`, and the last one with `up > on` has the largest `up`.
+ * Otherwise every interval is checked.
+ */
+function latestUp(
+  intervals: readonly PedalInterval[],
+  monotone: boolean,
+  on: number,
+  off: number,
+): number | undefined {
+  if (!monotone) {
+    let up: number | undefined;
+    for (const interval of intervals) {
+      if (off > interval.down && on < interval.up) up = Math.max(up ?? interval.up, interval.up);
+    }
+    return up;
+  }
+  // The number of intervals with down < off (binary search over the sorted downs).
+  let low = 0;
+  let high = intervals.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((intervals[middle]?.down ?? Infinity) < off) low = middle + 1;
+    else high = middle;
+  }
+  const last = intervals[low - 1];
+  return last && on < last.up ? last.up : undefined;
+}
+
+const isMonotone = (intervals: readonly PedalInterval[]): boolean =>
+  intervals.every(
+    (interval, index) =>
+      index === 0 ||
+      ((intervals[index - 1]?.down ?? -Infinity) <= interval.down &&
+        (intervals[index - 1]?.up ?? -Infinity) <= interval.up),
+  );
+
+/**
  * Applies the pedal of the keyboard track `trackIndex` (Playback Score index, the `track` of its
  * MIDI events) to `midiTrack`, which may hold the events of every Score track (alphaTab writes MIDI
  * format 0). Moves note-offs as the rules above say and returns how many moved. Notes of other
  * tracks are never moved, also not on a shared channel (rule 3 looks at this track's notes only).
+ *
+ * Placement of a moved note-off (unchanged since PR 4c; S3 audit 2026-12-10 for the linear form):
+ * the moved note-offs are taken out, then put back in a fixed processing order (target tick, then
+ * original position). Each goes into a slot of the remaining events: directly before the re-struck
+ * note-on of rule 3 (its anchor), otherwise before the first remaining event that is later than its
+ * tick or is a note-on at its tick (the end of the track if there is none). Note-offs that share a
+ * slot keep the processing order. Computed in one merge pass, so the cost is linear in the events
+ * (plus sorting the moved note-offs) and no array is spread into function arguments, however long
+ * the track is.
  */
 export function applyPedal(
   midiTrack: alphaTab.midi.MidiTrack,
@@ -126,20 +182,20 @@ export function applyPedal(
   if (intervals.length === 0) return 0;
   const track = midiTrack;
   const notes = playedNotes(track.events, trackIndex);
+  const monotone = isMonotone(intervals);
   const targets = new Map<alphaTab.midi.NoteOffEvent, number>();
   for (const { on, off } of notes) {
-    let target = off.tick;
-    for (const { down, up } of intervals) {
-      // Rules 1 and 2: the note sounds at some point of [down, up).
-      if (off.tick > down && on.tick < up) target = Math.max(target, up);
-    }
-    if (target > off.tick) targets.set(off, target);
+    // Rules 1 and 2: the note sounds at some point of [down, up).
+    const up = latestUp(intervals, monotone, on.tick, off.tick);
+    if (up !== undefined && up > off.tick) targets.set(off, up);
   }
   // Rule 3: a held note ends where the next note of the same key on the same channel starts.
   const byKey = new Map<string, PlayedNote[]>();
   for (const note of notes) {
     const key = `${note.on.channel}:${note.on.noteKey}`;
-    byKey.set(key, [...(byKey.get(key) ?? []), note]);
+    const list = byKey.get(key);
+    if (list) list.push(note);
+    else byKey.set(key, [note]);
   }
   const before = new Map<alphaTab.midi.NoteOffEvent, alphaTab.midi.NoteOnEvent>();
   for (const list of byKey.values()) {
@@ -158,26 +214,41 @@ export function applyPedal(
   }
   if (targets.size === 0) return 0;
   const moved = new Set(targets.keys());
-  const events = track.events.filter((event) => !(isOff(event) && moved.has(event)));
-  // Insert in a fixed order (target tick, then original position) so the result is deterministic.
-  const original = new Map(track.events.map((event, index) => [event, index]));
+  const original = new Map<alphaTab.midi.MidiEvent, number>();
+  track.events.forEach((event, index) => original.set(event, index));
+  const remaining = track.events.filter((event) => !(isOff(event) && moved.has(event)));
+  const position = new Map<alphaTab.midi.MidiEvent, number>();
+  remaining.forEach((event, index) => position.set(event, index));
   const sorted = [...targets].sort(
     ([a, tickA], [b, tickB]) => tickA - tickB || (original.get(a) ?? 0) - (original.get(b) ?? 0),
   );
+  // slots[i]: the note-offs that go directly before remaining[i] (i = length: at the end).
+  const slots = new Map<number, alphaTab.midi.NoteOffEvent[]>();
+  // The first remaining event that is later than `tick` or a note-on at `tick` never moves back as
+  // `tick` grows, so one forward scan serves every unanchored note-off (sorted by tick).
+  let scan = 0;
   for (const [off, tick] of sorted) {
     off.tick = tick;
-    // At its tick the note-off goes before every note-on (and before the re-struck note-on of
-    // rule 3), so a note starting at the same tick is never ended by it.
     const anchor = before.get(off);
-    let position = anchor ? events.indexOf(anchor) : -1;
-    if (position < 0) {
-      position = events.findIndex(
-        (event) => event.tick > tick || (event.tick === tick && isOn(event)),
-      );
-      if (position < 0) position = events.length;
+    let slot = anchor ? (position.get(anchor) ?? -1) : -1;
+    if (slot < 0) {
+      while (scan < remaining.length) {
+        const event = remaining[scan];
+        if (event && (event.tick > tick || (event.tick === tick && isOn(event)))) break;
+        scan++;
+      }
+      slot = scan;
     }
-    events.splice(position, 0, off);
+    const list = slots.get(slot);
+    if (list) list.push(off);
+    else slots.set(slot, [off]);
   }
-  track.events.splice(0, track.events.length, ...events);
+  const events = track.events;
+  events.length = 0;
+  remaining.forEach((event, index) => {
+    for (const off of slots.get(index) ?? []) events.push(off);
+    events.push(event);
+  });
+  for (const off of slots.get(remaining.length) ?? []) events.push(off);
   return targets.size;
 }
