@@ -36,3 +36,6 @@ spikes/*/public/alphatab/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# S3 browser benchmark fixtures (generated: S3_BROWSER_FIXTURES=1, packages/music-engine)
+apps/web/e2e/.generated/

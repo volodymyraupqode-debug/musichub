@@ -42,4 +42,6 @@ export {
   type BrowserPlayback,
   type BrowserPlaybackOptions,
   type NotationColors,
+  type RenderProgress,
+  type RenderStage,
 } from './browser/create-browser-playback.js';
