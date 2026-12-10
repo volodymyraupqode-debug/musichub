@@ -1,0 +1,144 @@
+# Phase 1 exit audit (2026-12-11)
+
+- **Baseline:** `main` = `origin/main` = `5758659` (PR #68 merged), clean; branch `phase1/exit-audit`.
+- **Source of truth:** ROADMAP.md §Phase 1 *Exit* (unchanged by this audit) and the Phase 1 deliverables
+  listed above it, with the owner decisions in ADR-0002, ADR-0004 and ADR-0008.
+- **Recommendation:** **NOT READY — IMPLEMENTATION BLOCKERS REMAIN** (§5). Exit criteria also need
+  external validation and owner decisions that this repository cannot supply.
+
+Status words: **verified** (the evidence proves the criterion as written), **partially verified**
+(some of it proven; the missing part named), **not verified** (no evidence), **blocked** (waits for
+an owner decision or an external resource), **deferred** (assigned to a later phase by a recorded
+decision).
+
+## 1. Exit criteria (ROADMAP.md §Phase 1 *Exit*)
+
+| # | Criterion | Implementation (owner) | Tests and what they prove | Evidence | Status | Remaining action | Phase |
+|---|---|---|---|---|---|---|---|
+| E1a | Fixtures import, render and play correctly in **Chrome** | `importScore`, `toAlphaTab`, `PlaybackController`, `createBrowserPlayback` (music-engine); `/studio/local` (web) | `studio-local.spec.ts` (MusicXML import, render, Play/Pause/Stop with clock, position and cursor advancing), `studio-local-gp7.spec.ts` (GP7 import, render, fingering glyphs, play/stop), `studio-local-audio.spec.ts` (audio-start states), `studio-local-large-pedal.spec.ts` (≈ 196 000-event score plays). They prove import, render and that audio positions advance; not that the sound is right | Playwright Chromium 159 locally and on GitHub Actions (`ubuntu-latest`, run 48647768176 for `f47e8ef`: E2E job green) | **partially verified** | a run in Google Chrome itself; a listening check of the played fixtures (A18); the owner to name which fixtures "fixtures" means (only some import fixtures run in a browser) | Phase 1 |
+| E1b | … in **Firefox** | as E1a | the same specs in the `firefox` project | Playwright Firefox 159.0 locally and **now CI-verified**: the GitHub Actions E2E job (Chromium, Firefox, WebKit with a PulseAudio null sink) green on `main` since PR #63 (runs for `72bcf23`, `711f4f9`, `2621fbc`, `adb97cb`, `f47e8ef`) | **partially verified** | a Firefox release; a listening check | Phase 1 |
+| E1c | … in **Safari** | as E1a | the same specs in the `webkit` project | Playwright WebKit 27.2 only (ADR-0004: not Safari) | **not verified** | a run in Safari (macOS); not possible from this environment without changing Safari's developer settings | Phase 1 (external) |
+| E2a | **GP7** export opens in third-party apps | `exportGp7` (music-engine), Download action in `/studio/local` | `export/gp7.test.ts`, `gp7-round-trip.test.ts`, `fixtures.test.ts` (13 committed `.gp`, byte-checked), `studio-local-gp7.spec.ts` (download in three browsers). alphaTab's re-import is an internal round trip, not independent | one independent reader: **MuseScore 4.7.8** opened all 13 fixtures (2026-12-09, `fixtures/export/gp7/README.md`); **no Guitar Pro** (PROJECT_SPEC.md §2.1 targets GP7/GP8; OQ2: none purchased) | **partially verified** (opens in MuseScore; Guitar Pro unchecked) | opening the fixtures in Guitar Pro 7/8 with the README checklist, or an owner decision on what counts (open verification risk, ROADMAP) | Phase 1 (external) |
+| E2b | **MIDI** export opens in third-party apps | `exportMidi` (music-engine) | `export/midi*.test.ts`, `midi-fixtures.test.ts` (14 committed `.mid`, byte-checked) | two independent readers, 2026-12-09 (`fixtures/export/midi/README.md`): **Apple AudioToolbox** (macOS 26.7.3) read all 14 exactly as intended; **MuseScore 4.7.8** opened all 14. No DAW, Windows or Linux reader; nothing listened to | **verified as written** (two third-party applications open every fixture); the earlier status table asked for a DAW as well | the owner to confirm that two readers suffice or to run the README's DAW checklist; there is no `/studio/local` MIDI download (a separate follow-up) | Phase 1 |
+| E3 | Timeline parity tests (**S5**) pass | `buildTimeline`, `buildNoteEvents` (music-model, music-engine), `exportMidi` | `s5-parity.test.ts` (46 scenarios and 29 Render Score inputs: notes, tempo, order and end equal to the player's MIDI except documented differences), `timeline-parity.test.ts`, `score-end.test.ts`, `grace-timing.test.ts` — all green | Node only | **partially verified / blocked** | the D1 implicit `repeatStart` that ROADMAP's S5 bullet assigns to Phase 1 is deferred by owner decision A29 (A10): an owner decision is needed to implement it or to move it out of Phase 1; the open decision on an ending bar that opens the next repeat (refused by the timeline); no browser or audio evidence | Phase 1 (owner) |
+
+## 2. Phase 1 deliverables (ROADMAP.md §Phase 1, the list above *Exit*)
+
+| Deliverable | Status | Evidence / gap |
+|---|---|---|
+| `music-model`: MHD v1, `validateDocument`, IDs, tempo map, timeline, `NoteEvent`, `DerivedMeta`, migrations framework, JSON Schema export | implemented | `packages/music-model` (schema, `validateDocument`, `generateDocumentId`, `buildTimeline`, `deriveMeta`, `migrate`, `json-schema/mhd-v1.schema.json`); 467 tests |
+| MHD v1 **final** | **not done (owner)** | MHD v1 is not declared stable; production saving stays unavailable (A24) |
+| `NoteEvent` incl. **hand** | implemented | `NoteEvent.hand` with the A42 hand rule (`music-model/src/contracts/note-event.ts`); the hand-split *playback* is Phase 2 (A18) |
+| templates | **missing** | no template code in `music-model` or the app |
+| `music-engine`: `fromAlphaTab` import, `toAlphaTab` Render Score, Playback Score, `PlaybackController`, audio-anchored clock, lazy Playback MIDI | implemented | merged PRs #31–#37, #65–#67; ≈ 2 300 tests |
+| `toAlphaTab` **export variant** | not separate | GP7 export uses the Render Score with the Playback channel plan (A44); no third variant |
+| exports: GP7, MIDI | implemented | E2a, E2b |
+| exports: **MHD**, **alphaTex** | **missing** | no `exportMhd`/alphaTex exporter; MHD export depends on MHD v1 final (A24) |
+| theme mapping | partial | notation colours at creation (Q1–Q4); runtime `applyTheme` is later work |
+| S3 architecture constraint (A16) | met | Render and Playback Score separate, validation once per load, lazy MIDI (ADR-0008); browser load benchmark (S3 audit §16). S3/A9 itself stays open for Phase 3 |
+| S5 semantics work (invariants 14, 15, [CONV] 1–3, hi-hat exception, default dynamic) | implemented, except D1 | D1 implicit `repeatStart` deferred (A29) — see E3 |
+| Web studio **view mode**: open a local file | partial | file input only; **no drag & drop** |
+| … multi-track view | implemented | all tracks rendered (`allTracksRenderer`) |
+| … track visibility, layout mode, zoom, A-B loop, metronome, count-in, mixer, speed (UI) | **missing** | the controller has speed and mix (`setSpeed`, `setTrackMix`), but `/studio/local` offers Play, Pause, Stop and the GP download only; no loop, metronome or count-in exists |
+| transport | partial | Play/Pause/Stop; no seek control in the UI |
+| Coverage matrix, round-trip goldens | implemented | `packages/music-engine/COVERAGE.md`; MusicXML golden import tests, GP7 round trip |
+| S7 sustain pedal (A18) | implemented; **listening check outstanding** | playback-only pedal (P5) with Node and offline-synth evidence; the owner's audible check has not been recorded |
+| S4 import work | implemented | importer, deviations and decisions A20–A22 (MUSIC_ENGINE.md §4.1a); independent GP3–GP8 evidence is Phase 7 |
+| `/legal/notices` and attribution test | partial | page and light-theme check merged (PR #44); **dark-theme check** waits for `applyTheme`; **no legal review**; `/studio/local` stays unlinked |
+| Design tokens, `packages/ui`, Storybook | implemented (foundation) | PRs #46–#53; only Button and Alert exist |
+
+## 3. Architecture and invariants (checked against the code)
+
+| Check | Result | How |
+|---|---|---|
+| alphaTab only in `packages/music-engine` | holds | ESLint ban in `@musichub/config/eslint/base`; `pnpm depcruise` 0 violations (404 modules) |
+| No alphaTab type in public declarations | holds | `public-declarations.test.ts` emits the package's declarations in memory and finds no `@coderline/alphatab` in any file the entry reaches (with a negative control); it covers the new `RenderProgress` and `BrowserPlayback` additions; source-level checks in `import-score.test.ts` and `create-browser-playback.test.ts` |
+| Render Score never plays; Playback Score separate | holds | hook fail-closed and deferred paths (`hook.test.ts`), A5/A7 tests, ADR-0008 silenced MIDI |
+| PlaybackController lifecycle, lazy MIDI, failures | holds | `controller.test.ts` (71), `controller-offline.test.ts`, `lazy-slot.test.ts`; Playwright audio spec |
+| Timeline, NoteEvents, tempo, time signatures, repeats, graces, pickups, end of score | holds (documented differences) | S5, timeline-parity, grace-timing, score-end suites |
+| Pedal note-offs | holds (Node) | `pedal*.test.ts`, equivalence with the previous implementation; audible check outstanding |
+| Transposition, fingering (A49), dynamics (A23) | holds (Node) | GP7/import tests, `COVERAGE.md` |
+| Validation, migrations, freeze | holds | music-model suites; MHD v1 not declared stable (A24) |
+| Deferred decisions kept | yes | A10 (A29), the ending-bar decision, rimshot on GM 40 (A6) stay open; nothing reopened |
+
+No product code defect was found. **One test-reliability defect was found and fixed:** the first
+full baseline run (`pnpm turbo run test --force`, all packages in parallel) failed one
+music-engine test (2 315 passed, 1 failed); two further full runs and an isolated run passed. The
+output kept only the summary, so the failing test is not named; a duration survey of the passing
+runs found exactly three heavy tests left at Vitest's 5 s default timeout, all added by the O4
+work: `score-end.test.ts` *every S5 scenario* (≈ 4.2–4.4 s), `controller-offline.test.ts` *every S5
+scenario … before and after the first Play* (≈ 2.7 s) and *plays a repeat to the end …* (≈ 3.4 s).
+They now carry explicit 60 s timeouts like the other heavy tests (no assertion changed). This is
+the most likely cause, not a proven one.
+
+## 4. Validation (this machine and CI)
+
+**This machine (2026-12-11, branch `phase1/exit-audit`, after the fix below):** `pnpm format:check`
+and `git diff --check` clean; `pnpm turbo run lint typecheck build` 28/28; `pnpm turbo run test
+--force` 14/14 tasks (music-engine 2 316 passed, 7 gated benchmark tests skipped; music-model 467;
+web 51; ui 61; design-tokens 50; api-client 2; S2 spike 677 + 4 skipped; S6 spike 32); `pnpm
+depcruise` no violations (404 modules, 1 245 dependencies); `pnpm test:e2e` 207 passed and 3
+skipped (the gated S3 browser benchmark, one per project) in Playwright Chromium, Firefox and
+WebKit, plus the S1 spike's 2. Not run here: the PHP suite (`composer lint`, `composer test`; no
+PHP changes; green in CI).
+
+**GitHub Actions (read through the public API):** all three jobs (JS, PHP, E2E) green for the
+current `main` head `5758659` (run 48667996187) and for PRs #63–#67; PR #62's run failed in the S1
+spike's Playwright smoke and the next run passed.
+
+**CI enforcement** (`.github/workflows/ci.yml`): format, codegen drift, lint, typecheck, build, unit
+tests (all packages; `@musichub/ui` in the E2E job's browser runner), depcruise, PHP (Pint,
+Larastan, Pest with PostgreSQL, Redis and SeaweedFS), Playwright e2e in Chromium, Firefox and WebKit
+with a PulseAudio null sink, and the S1 spike's Playwright smoke. **Not in CI:** the gated
+benchmarks (`S3_BENCH`, `S3_LAZY_*`, `S3_BROWSER_BENCH`) — measurements, not checks; any external
+application; listening.
+
+**Test kinds:** most engine tests use alphaTab's real generator and offline synthesizer; the
+controller tests also use a fake alphaTab API (its MIDI from alphaTab's real generator, its player
+answers delivered by the test); Playwright runs the production build in real browser engines.
+External: MuseScore 4.7.8 and Apple AudioToolbox (2026-12-09, by the procedure in the fixture
+READMEs). Manual, never performed: Guitar Pro, Google Chrome, Firefox release, Safari, listening.
+
+## 5. Classification
+
+**A. Implementation blockers (Phase 1 deliverables that do not exist).** Not fixed here: each is
+feature work with its own design and owner decisions, and together they are a body of work, not a
+hardening change.
+1. Web studio view mode: drag & drop, track visibility, layout mode, zoom, A-B loop (Selection
+   API), speed and mixer controls, metronome, count-in, a seek control.
+2. Exports: alphaTex; MHD (also needs MHD v1 final, A24).
+3. Templates.
+4. The D1 implicit `repeatStart` (S5 bullet) — deferred by A29: needs an owner decision either way.
+
+**Confirmed documentation defects (fixed in this PR).** ROADMAP's Phase 1 status paragraph stated in
+the present tense facts that later merges changed ("No `PlaybackController` exists yet, so no app
+plays a score"; "Firefox is not run"; "Exit criterion 1 is not met"), and the *Exit status* table
+(2026-12-07/09) recorded Playwright Firefox as not CI-verified and E2b as "not verified" without the
+two-reader evidence. The table now points to this audit and the sentences are marked as history.
+
+**B. Evidence gaps (external validation).** Google Chrome, a Firefox release and Safari runs of the
+fixtures; a listening check (A18: sustain pedal, mute/solo, playback in general); Guitar Pro 7/8
+opening the GP7 fixtures (or an owner decision under OQ2); optionally a DAW for MIDI; the
+`/legal/notices` dark-theme run (needs `applyTheme`) and a legal review.
+
+**C. Explicitly deferred.** S3/A9 edit-to-painted-frame (Phase 3, A16; only document load is
+measured, S3 audit §16); the RenderScheduler and `editor-core` (Phase 3); hand split and
+one-hand practice (Phase 2, A18); independent GP3–GP8 evidence (Phase 7, A17); MIDI file import
+(post-v1).
+
+**Owner decisions open:** MHD v1 final (A24); A10 / D1; the ending bar that opens the next repeat;
+rimshot on GM 40 (A6); how GP7 compatibility is verified (OQ2); whether two independent readers
+satisfy E2b; which fixtures E1 means.
+
+## 6. Recommendation
+
+**NOT READY — IMPLEMENTATION BLOCKERS REMAIN.** Phase 1's own deliverables (view mode, alphaTex and
+MHD export, templates) are not implemented, and every exit criterion except E2b needs evidence or a
+decision this repository cannot produce. What *is* ready: the engine (import, Render/Playback Score,
+PlaybackController with lazy MIDI, clock, timeline, NoteEvents, GP7 and MIDI export) with green Node,
+browser and CI suites.
+
+**Next:** the owner decides whether the missing view-mode and export deliverables stay in Phase 1 or
+move (a scope decision, not made here), decides A10/D1, and arranges the external checks above.
+Phase 2 (Piano Visualizer, MIDI input, practice) and Phase 3 (editor-core, RenderScheduler, A9) should
+not start on the assumption that Phase 1 is closed.
