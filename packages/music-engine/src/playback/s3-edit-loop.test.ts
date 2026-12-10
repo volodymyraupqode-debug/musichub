@@ -606,3 +606,116 @@ describe.runIf(process.env.S3_LOAD_AB === '1')(
     }, 3_600_000);
   },
 );
+
+// --- O4 split: eager load vs a lazy-load prototype and the first Play (S3_LAZY_AB=1) -------------
+// Production functions only; the controller is unchanged (ADR-0008 is Proposed). "Lazy load" is the
+// load path with the hook's Playback MIDI replaced by an empty file, as its fail-closed path does;
+// "first Play" is what deferring would move to Play: the Playback MIDI, its pedal, the player load.
+
+describe.runIf(process.env.S3_LAZY_AB === '1')('S3 O4 split: eager vs lazy load', () => {
+  it('writes lazy-ab.json', () => {
+    const gc = (globalThis as { gc?: () => void }).gc;
+    const heap = () => {
+      gc?.();
+      gc?.();
+      return process.memoryUsage().heapUsed;
+    };
+    /** Heap kept alive by one Playback MIDI (three copies held, divided by three); null without gc. */
+    const retained = (doc: MhdDocument): number | null => {
+      if (!gc) return null;
+      const checked = validateForConversion(doc);
+      if (!checked.ok) throw new Error('invalid');
+      const playback = playbackScoreOf(checked.validated);
+      if (!playback.ok) throw new Error('conversion failed');
+      const settings = quietSettings();
+      generatePlaybackMidi(playback.score, settings); // warm, then measure
+      const before = heap();
+      const kept = [0, 1, 2].map(() => generatePlaybackMidi(playback.score, settings).midi);
+      const after = heap();
+      return kept.length === 3 ? Math.round((after - before) / 3) : null;
+    };
+    const rows: Record<string, unknown>[] = [];
+    for (const [name, doc] of [
+      ['small 8x4', smallDocument()] as const,
+      ['rhythm-100x4', rhythmicDocument(100)] as const,
+      ...[50, 300, 400, 600].map((bars) => [`perf-${bars}`, performanceDocument(bars)] as const),
+    ]) {
+      const reps = QUICK ? 2 : 20;
+      const settings = quietSettings();
+      const synth = steppedSynth();
+      const t = {
+        eagerLoad: [] as number[],
+        lazyLoad: [] as number[],
+        firstPlayGenerate: [] as number[],
+        firstPlaySynth: [] as number[],
+      };
+      let events = 0;
+      try {
+        for (let rep = 0; rep < reps + 2; rep++) {
+          // Eager: what controller.load does today (conversion, Render MIDI, hook, player load).
+          let t0 = performance.now();
+          let checked = validateForConversion(doc);
+          if (!checked.ok) throw new Error(`${name}: invalid`);
+          let render = renderScoreOf(checked.validated);
+          let playback = playbackScoreOf(checked.validated);
+          if (!render.ok || !playback.ok) throw new Error(`${name}: conversion failed`);
+          const eager = renderMidi(render.score, settings);
+          rewriteMidiFile(eager.file, playback, settings);
+          synth.synth.loadMidiFile(eager.file);
+          const eagerLoad = performance.now() - t0;
+          events = eager.file.tracks.reduce((sum, track) => sum + track.events.length, 0);
+
+          // Lazy load: the same without the Playback MIDI (the player gets an empty file).
+          t0 = performance.now();
+          checked = validateForConversion(doc);
+          if (!checked.ok) throw new Error(`${name}: invalid`);
+          render = renderScoreOf(checked.validated);
+          playback = playbackScoreOf(checked.validated);
+          if (!render.ok || !playback.ok) throw new Error(`${name}: conversion failed`);
+          const lazy = renderMidi(render.score, settings);
+          lazy.file.tracks.splice(0, lazy.file.tracks.length);
+          synth.synth.loadMidiFile(lazy.file);
+          const lazyLoad = performance.now() - t0;
+
+          // First Play: generate the Playback MIDI on the Render tick shift, pedal, load it.
+          t0 = performance.now();
+          const fresh = generatePlaybackMidi(playback.score, settings, lazy.tickShift);
+          for (const index of playback.keyboardTracks) {
+            const track = playback.score.tracks[index];
+            if (!track) continue;
+            const intervals = pedalIntervals(track, fresh.tickLookup, fresh.tickShift);
+            for (const midiTrack of fresh.midi.tracks) applyPedal(midiTrack, index, intervals);
+          }
+          const generated = performance.now() - t0;
+          t0 = performance.now();
+          synth.synth.loadMidiFile(fresh.midi);
+          const loaded = performance.now() - t0;
+          if (JSON.stringify(notes(fresh.midi)) !== JSON.stringify(notes(eager.file)))
+            throw new Error(`${name}: lazy Playback MIDI differs from the eager one`);
+          if (rep < 2) continue;
+          t.eagerLoad.push(eagerLoad);
+          t.lazyLoad.push(lazyLoad);
+          t.firstPlayGenerate.push(generated);
+          t.firstPlaySynth.push(loaded);
+        }
+      } finally {
+        synth.destroy();
+      }
+      rows.push({
+        workload: name,
+        playbackMidiEvents: events,
+        retainedBytesPerPlaybackMidi: retained(doc),
+        eagerLoad: stats(t.eagerLoad),
+        lazyLoad: stats(t.lazyLoad),
+        firstPlayGenerate: stats(t.firstPlayGenerate),
+        firstPlaySynthLoad: stats(t.firstPlaySynth),
+      });
+    }
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(
+      path.join(DATA_DIR, `lazy-ab-${SESSION}${QUICK ? '-quick' : ''}.json`),
+      `${JSON.stringify({ environment: { ...environment(), exposeGc: Boolean(gc) }, rows }, null, 2)}\n`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+  }, 3_600_000);
+});
