@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.58:** §6: pointer to the Phase 1 S3 edit-loop audit (Node stage timings of the load path; `applyPedal` dominant and failing above ≈ 121 k MIDI events; no A9 result, nothing changed).
+>
 > **Changelog v0.2.57:** §3.5 *S5 timeline parity*: the Phase 1 audit (contract, harness, 46-scenario corpus and 29 inputs, results, intentional differences, what is not established); §10 S5 status updated. No timing code changed: the audit found no new defect.
 >
 > **Changelog v0.2.56:** §3.5 *End of the score*: one end-of-score rule for the timeline, the player's MIDI and the MIDI export; the open silent-tail discrepancy (a tempo change past the real length of a pickup played last) is fixed: no tempo point or MIDI tempo event at or after the end, pedal markings there ignored. §4.5 and the P5 pedal rule say so.
@@ -842,6 +844,7 @@ editor-core command ─▶ new immutable MHD (structural sharing)
 - Fallbacks if spike S3 shows unacceptable latency on 300-bar scores: (1) `Horizontal` layout in edit mode, (2) render window of N bars around caret using `display.startBar`/`barCount`, (3) render edited track only. Selecting one is governed by the fallback policy of ADR-0002 A9; none is selected (S3's historical measurements put all three above 150 ms on 300 × 8).
 - **S3 disposition** (owner decision 2026‑11‑25, ADR-0002 A16): the S3 gap is placed in Phase 3 (Editor). There, with the real `editor-core` and RenderScheduler, the edit loop is measured under the unchanged A9 on the 300 × 8 reference document; MIDI readiness and playback-position restoration are reported separately from the 150 ms interval. S3 closes only through an A9 pass or an A9-compliant fallback that the owner explicitly selects and accepts.
 - **Phase 1 architecture constraint** (ADR-0002 A16): Phase 1's `toAlphaTab`, render-controller and Playback Score architecture must not preclude a partial Render Score, off-main-thread conversion, or MIDI regeneration on play. These are options to keep feasible for the Phase 3 evaluation, not approved or measured optimisations; Phase 1 does not implement them.
+- **Phase 1 S3 audit** (2026-12-10, `docs/audits/2026-12-10-s3-edit-loop-latency.md`; Node only, not A9): on `performanceDocument(300)` the load path a single-note edit triggers (`toAlphaTab`, `toPlaybackScore`, alphaTab's MIDI, the `midiLoad` hook) takes ≈ 3.1 s median on the S3 spike's machine, ≈ 83 % of it the hook's sustain-pedal step (`applyPedal`, quadratic in moved note-offs × MIDI events); `validateDocument` runs three times per load; above ≈ 121 k MIDI events `applyPedal` overflows the call stack and the hook fails closed (A8.3). Candidates (linear `applyPedal`, single validation, the A16 options) and fallback alternatives are listed for owner decisions; none is implemented or selected.
 - Rendering errors (`error` event) are caught, reported to Sentry with document hash, and the last good render stays visible.
 
 ## 7. Editing (`editor-core`)

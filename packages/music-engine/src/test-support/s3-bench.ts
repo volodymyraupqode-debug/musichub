@@ -1,0 +1,336 @@
+// Test support for the S3 edit-loop audit (ADR-0002 A9, A16): Node stage timings of the Phase 1
+// pipeline an edit triggers today. Not part of the build.
+//
+// WHAT THIS MEASURES: processing time in Node of production functions, each called as the
+// PlaybackController's load path calls it (MUSIC_ENGINE.md §5 *Browser playback*; `controller.ts`
+// `load`), plus alphaTab's MIDI generation as `loadMidiForScore` performs it (`renderMidi`), the
+// `midiLoad` hook (`rewriteMidiFile`) and AlphaSynth's MIDI load. Optionally a headless SVG layout
+// (`renderHeadless`, alphaTab's ScoreRenderer in Node, single thread) as a proxy for the render
+// worker's layout. It is NOT A9 latency: no browser, render worker, paint, input event,
+// `editor-core` command or RenderScheduler is involved.
+import {
+  buildTimeline,
+  deriveMeta,
+  validateDocument,
+  type MhdDocument,
+} from '@musichub/music-model';
+import { createPlaybackController } from '../playback/controller.js';
+import { rewriteMidiFile } from '../playback/hook.js';
+import { generatePlaybackMidi } from '../playback/midi.js';
+import { applyPedal, pedalIntervals } from '../playback/pedal.js';
+import { buildNoteEvents } from '../playback/note-events.js';
+import { allTracksRenderer } from '../playback/renderer.js';
+import { toPlaybackScore } from '../playback/to-playback-score.js';
+import { toAlphaTab } from '../render/to-alphatab.js';
+import { offlineApi, quietSettings, renderMidi, steppedSynth } from './playback-midi.js';
+import { renderHeadless } from './render-svg.js';
+import type { EditPlan } from './s3-edits.js';
+
+export type Stats = {
+  n: number;
+  median: number;
+  p95: number;
+  p99: number;
+  max: number;
+  min: number;
+  mean: number;
+};
+
+/** Nearest-rank percentile of sorted samples. */
+function percentile(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return Number.NaN;
+  const rank = Math.ceil((p / 100) * sorted.length);
+  return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1] ?? Number.NaN;
+}
+
+export function stats(samples: readonly number[]): Stats {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const sum = sorted.reduce((a, b) => a + b, 0);
+  return {
+    n: sorted.length,
+    median: percentile(sorted, 50),
+    p95: percentile(sorted, 95),
+    p99: percentile(sorted, 99),
+    max: sorted.at(-1) ?? Number.NaN,
+    min: sorted[0] ?? Number.NaN,
+    mean: sorted.length ? sum / sorted.length : Number.NaN,
+  };
+}
+
+/** Stage names, in the order the load path runs them. */
+export const STAGES = [
+  'edit', // modelled command: new immutable MHD with structural sharing
+  'validate', // one validateDocument (for attribution; the load path runs it 3×, see the audit)
+  'toAlphaTab', // Render Score: validate + build + finish (controller.load)
+  'toPlaybackScore', // Playback Score: validate + channels + toAlphaTab(subset) (controller.load)
+  'renderMidi', // alphaTab loadMidiForScore's generation from the Render Score (inside renderScore)
+  'hookRewrite', // midiLoad hook: Playback MIDI + sustain pedal (rewriteMidiFile)
+  'synthLoad', // AlphaSynth.loadMidiFile of the rewritten file (player prepared)
+  'layoutSvg', // optional: headless ScoreRenderer (SVG, Node, one thread) of every track
+  'timeline', // buildTimeline (derived; not on today's load path)
+  'noteEvents', // buildNoteEvents (derived; not on today's load path)
+  'deriveMeta', // deriveMeta (derived; not on today's load path)
+  // Attribution of `hookRewrite` (option `attribute`; recomputed on a fresh Playback MIDI with the
+  // same production functions `rewriteMidiFile` calls, so not part of `loadPath`):
+  'playbackMidi', // generatePlaybackMidi of the Playback Score on the Render tick shift
+  'pedalIntervals', // pedalIntervals of every keyboard track
+  'applyPedal', // applyPedal of every keyboard track (note-off moves into the MIDI track)
+] as const;
+export type Stage = (typeof STAGES)[number];
+
+export type StageRecord = Partial<Record<Stage, number>> & {
+  /** Sum of the load-path stages (toAlphaTab … synthLoad): Node lower bound of MIDI readiness. */
+  loadPath: number;
+  /** Sizes behind the attribution stages (option `attribute`). */
+  counts?: { midiEvents: number; pedalIntervals: number; noteOffsMoved: number };
+};
+
+export type StageRun = {
+  workload: string;
+  plan: string;
+  warmup: StageRecord[];
+  measured: StageRecord[];
+};
+
+const now = () => performance.now();
+
+/**
+ * Applies `warmup + count` edits of `plan` one after another to `start`; times every stage on each
+ * edited document. Each stage output is checked so a failure cannot pass as a fast stage.
+ */
+export function runStages(
+  workload: string,
+  start: MhdDocument,
+  plan: EditPlan,
+  options: {
+    warmup: number;
+    count: number;
+    layout?: boolean;
+    derived?: boolean;
+    attribute?: boolean;
+  },
+): StageRun {
+  const synth = steppedSynth();
+  const settings = quietSettings();
+  const warmup: StageRecord[] = [];
+  const measured: StageRecord[] = [];
+  let doc = start;
+  try {
+    for (let i = 0; i < options.warmup + options.count; i++) {
+      const record: StageRecord = { loadPath: 0 };
+      let t = now();
+      doc = plan.apply(doc, i);
+      record.edit = now() - t;
+
+      t = now();
+      const validation = validateDocument(doc);
+      record.validate = now() - t;
+      if (!validation.valid) throw new Error(`${workload}/${plan.name}: edit ${i} is invalid`);
+
+      t = now();
+      const render = toAlphaTab(doc);
+      record.toAlphaTab = now() - t;
+      if (!render.ok) throw new Error(`${workload}: toAlphaTab failed`);
+
+      t = now();
+      const playback = toPlaybackScore(doc);
+      record.toPlaybackScore = now() - t;
+      if (!playback.ok) throw new Error(`${workload}: toPlaybackScore failed`);
+
+      t = now();
+      const midi = renderMidi(render.score, settings);
+      record.renderMidi = now() - t;
+
+      t = now();
+      rewriteMidiFile(midi.file, playback, settings);
+      record.hookRewrite = now() - t;
+      if (midi.file.tracks.length === 0) throw new Error(`${workload}: empty Playback MIDI`);
+
+      t = now();
+      synth.synth.loadMidiFile(midi.file);
+      record.synthLoad = now() - t;
+
+      record.loadPath =
+        (record.toAlphaTab ?? 0) +
+        (record.toPlaybackScore ?? 0) +
+        (record.renderMidi ?? 0) +
+        (record.hookRewrite ?? 0) +
+        (record.synthLoad ?? 0);
+
+      if (options.attribute) {
+        t = now();
+        const fresh = generatePlaybackMidi(playback.score, settings, midi.tickShift);
+        record.playbackMidi = now() - t;
+        let intervals = 0;
+        let moved = 0;
+        let intervalTime = 0;
+        let applyTime = 0;
+        for (const index of playback.keyboardTracks) {
+          const track = playback.score.tracks[index];
+          if (!track) continue;
+          t = now();
+          const list = pedalIntervals(track, fresh.tickLookup, fresh.tickShift);
+          intervalTime += now() - t;
+          intervals += list.length;
+          t = now();
+          for (const midiTrack of fresh.midi.tracks) moved += applyPedal(midiTrack, index, list);
+          applyTime += now() - t;
+        }
+        record.pedalIntervals = intervalTime;
+        record.applyPedal = applyTime;
+        record.counts = {
+          midiEvents: midi.file.tracks.reduce((sum, track) => sum + track.events.length, 0),
+          pedalIntervals: intervals,
+          noteOffsMoved: moved,
+        };
+      }
+      if (options.layout) {
+        t = now();
+        const layout = renderHeadless(render.score);
+        record.layoutSvg = now() - t;
+        if (layout.errors.length > 0) throw new Error(`${workload}: layout ${layout.errors[0]}`);
+      }
+      if (options.derived) {
+        t = now();
+        const timeline = buildTimeline(doc);
+        record.timeline = now() - t;
+        if (!timeline.ok) throw new Error(`${workload}: timeline failed`);
+        t = now();
+        const events = buildNoteEvents(doc);
+        record.noteEvents = now() - t;
+        if (!events.ok) throw new Error(`${workload}: NoteEvents failed`);
+        t = now();
+        const meta = deriveMeta(doc);
+        record.deriveMeta = now() - t;
+        if (!meta.ok) throw new Error(`${workload}: deriveMeta failed`);
+      }
+      (i < options.warmup ? warmup : measured).push(record);
+    }
+  } finally {
+    synth.destroy();
+  }
+  return { workload, plan: plan.name, warmup, measured };
+}
+
+export type ControllerRecord = {
+  /** edit start → the renderer is called (controller.load's synchronous conversion). */
+  toRenderer: number;
+  /** edit start → `midiLoad` handled (Render MIDI generated and rewritten by the hook). */
+  toMidiLoad: number;
+  /** edit start → `load()` resolved ok (MIDI loaded into AlphaSynth, player ready). */
+  toReady: number;
+};
+
+export type ControllerRun = {
+  workload: string;
+  plan: string;
+  warmup: ControllerRecord[];
+  measured: ControllerRecord[];
+};
+
+/**
+ * The real PlaybackController (`createPlaybackController`, `allTracksRenderer`) over
+ * `offlineApi`, which reproduces alphaTab 1.9.0's MIDI load order around a real AlphaSynth in Node.
+ * Each edit: t0 → edit → `controller.load(doc)` resolves. No layout is involved (the offline API
+ * has no renderer); this is the Node lower bound of A9's separate MIDI-readiness metric.
+ */
+export async function runController(
+  workload: string,
+  start: MhdDocument,
+  plan: EditPlan,
+  options: {
+    warmup: number;
+    count: number;
+    /** Receives every MIDI file the player loads (after the hook), for equivalence checks. */
+    capture?: (
+      file: Parameters<Parameters<ReturnType<typeof offlineApi>['midiLoad']['on']>[0]>[0],
+    ) => void;
+  },
+): Promise<ControllerRun> {
+  const offline = offlineApi();
+  const timeNow = () => now();
+  let tRenderer = 0;
+  let tMidiLoad = 0;
+  const inner = allTracksRenderer(offline.api);
+  const controller = createPlaybackController({
+    api: offline.api,
+    renderer: {
+      render: (request) => {
+        tRenderer = now();
+        return inner.render(request);
+      },
+    },
+    time: timeNow,
+  });
+  // Registered after the controller's and the hook's listeners: it records the time only (after
+  // the hook's rewrite), it does not change the file.
+  const offMidiLoad = offline.midiLoad.on((file) => {
+    tMidiLoad = now();
+    options.capture?.(file);
+  });
+  const warmup: ControllerRecord[] = [];
+  const measured: ControllerRecord[] = [];
+  let doc = start;
+  try {
+    for (let i = 0; i < options.warmup + options.count; i++) {
+      const t0 = now();
+      doc = plan.apply(doc, i);
+      const result = await controller.load(doc);
+      const tReady = now();
+      if (!result.ok) throw new Error(`${workload}/${plan.name}: load failed (${result.reason})`);
+      (i < options.warmup ? warmup : measured).push({
+        toRenderer: tRenderer - t0,
+        toMidiLoad: tMidiLoad - t0,
+        toReady: tReady - t0,
+      });
+    }
+  } finally {
+    offMidiLoad();
+    controller.dispose();
+    offline.destroy();
+  }
+  return { workload, plan: plan.name, warmup, measured };
+}
+
+/** Workload size: what the stages scale with. */
+export function size(doc: MhdDocument) {
+  let notes = 0;
+  let beats = 0;
+  let voices = 0;
+  let staves = 0;
+  for (const track of doc.tracks)
+    for (const staff of track.staves) {
+      staves++;
+      for (const bar of staff.bars)
+        for (const voice of bar.voices) {
+          voices++;
+          for (const beat of voice.beats) {
+            beats++;
+            notes += beat.notes.length;
+          }
+        }
+    }
+  const timeline = buildTimeline(doc);
+  return {
+    masterBars: doc.masterBars.length,
+    playedBars: timeline.ok ? timeline.timeline.played.length : null,
+    tracks: doc.tracks.length,
+    staves,
+    voices,
+    beats,
+    notes,
+    jsonBytes: JSON.stringify(doc).length,
+  };
+}
+
+/** Runtime facts recorded with every result file. */
+export function environment() {
+  return {
+    node: process.version,
+    v8: process.versions.v8,
+    platform: process.platform,
+    arch: process.arch,
+    alphaTab: '1.9.0',
+    execArgv: process.execArgv,
+  };
+}
