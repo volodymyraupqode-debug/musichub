@@ -8,20 +8,17 @@
 // (`renderHeadless`, alphaTab's ScoreRenderer in Node, single thread) as a proxy for the render
 // worker's layout. It is NOT A9 latency: no browser, render worker, paint, input event,
 // `editor-core` command or RenderScheduler is involved.
-import {
-  buildTimeline,
-  deriveMeta,
-  validateDocument,
-  type MhdDocument,
-} from '@musichub/music-model';
+import * as alphaTab from '@coderline/alphatab';
+import { buildTimeline, deriveMeta, type MhdDocument } from '@musichub/music-model';
 import { createPlaybackController } from '../playback/controller.js';
 import { rewriteMidiFile } from '../playback/hook.js';
 import { generatePlaybackMidi } from '../playback/midi.js';
 import { applyPedal, pedalIntervals } from '../playback/pedal.js';
 import { buildNoteEvents } from '../playback/note-events.js';
 import { allTracksRenderer } from '../playback/renderer.js';
-import { toPlaybackScore } from '../playback/to-playback-score.js';
-import { toAlphaTab } from '../render/to-alphatab.js';
+import { playbackScoreOf } from '../playback/to-playback-score.js';
+import { renderScoreOf } from '../render/to-alphatab.js';
+import { validateForConversion } from '../render/validated.js';
 import { offlineApi, quietSettings, renderMidi, steppedSynth } from './playback-midi.js';
 import { renderHeadless } from './render-svg.js';
 import type { EditPlan } from './s3-edits.js';
@@ -60,9 +57,12 @@ export function stats(samples: readonly number[]): Stats {
 /** Stage names, in the order the load path runs them. */
 export const STAGES = [
   'edit', // modelled command: new immutable MHD with structural sharing
-  'validate', // one validateDocument (for attribution; the load path runs it 3×, see the audit)
-  'toAlphaTab', // Render Score: validate + build + finish (controller.load)
-  'toPlaybackScore', // Playback Score: validate + channels + toAlphaTab(subset) (controller.load)
+  'validate', // sessions 1, 2, fix-*: one extra validateDocument for attribution (the load ran 3);
+  // since O2: the load's own single validation (validateForConversion), part of loadPath
+  'toAlphaTab', // sessions before O2: Render Score with its own validation (controller.load then)
+  'toPlaybackScore', // sessions before O2: Playback Score, 2 validations + toAlphaTab(subset)
+  'renderScore', // since O2: renderScoreOf(validated), the Render Score build (controller.load)
+  'playbackScore', // since O2: playbackScoreOf(validated), the Playback Score build
   'renderMidi', // alphaTab loadMidiForScore's generation from the Render Score (inside renderScore)
   'hookRewrite', // midiLoad hook: Playback MIDI + sustain pedal (rewriteMidiFile)
   'synthLoad', // AlphaSynth.loadMidiFile of the rewritten file (player prepared)
@@ -81,6 +81,8 @@ export type Stage = (typeof STAGES)[number];
 export type StageRecord = Partial<Record<Stage, number>> & {
   /** Sum of the load-path stages (toAlphaTab … synthLoad): Node lower bound of MIDI readiness. */
   loadPath: number;
+  /** Validations and Score builds of this load's conversion (since O2). */
+  perLoad?: { validations: number; scoreBuilds: number };
   /** Sizes behind the attribution stages (option `attribute`). */
   counts?: { midiEvents: number; pedalIntervals: number; noteOffsMoved: number };
 };
@@ -93,6 +95,30 @@ export type StageRun = {
 };
 
 const now = () => performance.now();
+
+/** Score builds (`Score.finish` calls) while counting is on; see `countBuilds`. */
+const builds = { count: 0 };
+const finish = alphaTab.model.Score.prototype.finish;
+
+/** Score builds counted so far (while `countBuilds` is on). */
+export const buildCount = (): number => builds.count;
+
+/** Counts Score builds until the returned function is called (benchmark only). */
+export function countBuilds(): () => void {
+  alphaTab.model.Score.prototype.finish = function (this: alphaTab.model.Score, settings) {
+    builds.count++;
+    finish.call(this, settings);
+  };
+  return () => {
+    alphaTab.model.Score.prototype.finish = finish;
+  };
+}
+
+/** Validations so far; the benchmark file injects a counter (`vi.mock` of music-model). */
+const counts = { validations: (): number => 0 };
+export function countValidationsWith(read: () => number): void {
+  counts.validations = read;
+}
 
 /**
  * Applies `warmup + count` edits of `plan` one after another to `start`; times every stage on each
@@ -122,20 +148,26 @@ export function runStages(
       doc = plan.apply(doc, i);
       record.edit = now() - t;
 
+      // The conversion exactly as PlaybackController.load runs it (one validation, two builds).
+      const before = { validations: counts.validations(), builds: builds.count };
       t = now();
-      const validation = validateDocument(doc);
+      const checked = validateForConversion(doc);
       record.validate = now() - t;
-      if (!validation.valid) throw new Error(`${workload}/${plan.name}: edit ${i} is invalid`);
+      if (!checked.ok) throw new Error(`${workload}/${plan.name}: edit ${i} is invalid`);
 
       t = now();
-      const render = toAlphaTab(doc);
-      record.toAlphaTab = now() - t;
-      if (!render.ok) throw new Error(`${workload}: toAlphaTab failed`);
+      const render = renderScoreOf(checked.validated);
+      record.renderScore = now() - t;
+      if (!render.ok) throw new Error(`${workload}: Render Score failed`);
 
       t = now();
-      const playback = toPlaybackScore(doc);
-      record.toPlaybackScore = now() - t;
-      if (!playback.ok) throw new Error(`${workload}: toPlaybackScore failed`);
+      const playback = playbackScoreOf(checked.validated);
+      record.playbackScore = now() - t;
+      if (!playback.ok) throw new Error(`${workload}: Playback Score failed`);
+      record.perLoad = {
+        validations: counts.validations() - before.validations,
+        scoreBuilds: builds.count - before.builds,
+      };
 
       t = now();
       const midi = renderMidi(render.score, settings);
@@ -151,8 +183,9 @@ export function runStages(
       record.synthLoad = now() - t;
 
       record.loadPath =
-        (record.toAlphaTab ?? 0) +
-        (record.toPlaybackScore ?? 0) +
+        (record.validate ?? 0) +
+        (record.renderScore ?? 0) +
+        (record.playbackScore ?? 0) +
         (record.renderMidi ?? 0) +
         (record.hookRewrite ?? 0) +
         (record.synthLoad ?? 0);
@@ -219,6 +252,9 @@ export type ControllerRecord = {
   toMidiLoad: number;
   /** edit start → `load()` resolved ok (MIDI loaded into AlphaSynth, player ready). */
   toReady: number;
+  /** Validations and Score builds during this load (since O2). */
+  validations?: number;
+  scoreBuilds?: number;
 };
 
 export type ControllerRun = {
@@ -275,13 +311,19 @@ export async function runController(
     for (let i = 0; i < options.warmup + options.count; i++) {
       const t0 = now();
       doc = plan.apply(doc, i);
+      const before = { validations: counts.validations(), builds: builds.count };
       const result = await controller.load(doc);
+      const loadCounts = {
+        validations: counts.validations() - before.validations,
+        scoreBuilds: builds.count - before.builds,
+      };
       const tReady = now();
       if (!result.ok) throw new Error(`${workload}/${plan.name}: load failed (${result.reason})`);
       (i < options.warmup ? warmup : measured).push({
         toRenderer: tRenderer - t0,
         toMidiLoad: tMidiLoad - t0,
         toReady: tReady - t0,
+        ...loadCounts,
       });
     }
   } finally {

@@ -1,6 +1,6 @@
 // The PlaybackController (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). It coordinates loading and
-// playback over the existing pieces and adds none of its own: `toAlphaTab` and `toPlaybackScore`
-// build the two Scores, an injected `ScoreRenderer` renders the Render Score, the `midiLoad` hook
+// playback over the existing pieces and adds none of its own: `renderScoreOf` and `playbackScoreOf`
+// build the two Scores from one validation per load (`render/validated.ts`, S3 audit O2), an injected `ScoreRenderer` renders the Render Score, the `midiLoad` hook
 // replaces alphaTab's MIDI with the Playback MIDI, the clock driver feeds an `AudioAnchoredClock`,
 // and `resolveMix` turns the document mix and session overrides into channel settings.
 //
@@ -35,7 +35,8 @@ import type {
   Unsubscribe,
 } from '@musichub/music-model';
 import type { Diagnostic } from '../diagnostics/diagnostic.js';
-import { toAlphaTab } from '../render/to-alphatab.js';
+import { invalidRenderResult, renderScoreOf } from '../render/to-alphatab.js';
+import { validateForConversion } from '../render/validated.js';
 import { AudioAnchoredClock, type TimeSource } from './clock.js';
 import { driveClock, type ClockDriver, type ClockDriverTarget } from './clock-driver.js';
 import type {
@@ -51,7 +52,7 @@ import type {
 import { attachPlaybackScore, channelSharers, type HookTarget } from './hook.js';
 import { resolveMix, type ResolvedMix, type TrackMixOverride } from './mix.js';
 import { renderScoreHandle } from './renderer.js';
-import { toPlaybackScore } from './to-playback-score.js';
+import { playbackScoreOf } from './to-playback-score.js';
 import type { PlaybackBuild } from './types.js';
 
 /**
@@ -422,8 +423,13 @@ export function createPlaybackController(options: {
       if (disposed) {
         return Promise.resolve({ ok: false, reason: 'disposed', diagnostics: [], issues: [] });
       }
-      const render = toAlphaTab(document);
-      if (!render.ok) {
+      // One validation per load (S3 audit O2): both Scores are built from the same validated copy,
+      // owned by this call only. A later load validates its input again.
+      const checked = validateForConversion(document);
+      const render = checked.ok
+        ? renderScoreOf(checked.validated)
+        : invalidRenderResult(checked.issues);
+      if (!render.ok || !checked.ok) {
         return Promise.resolve({
           ok: false,
           reason: 'invalid-document',
@@ -431,7 +437,7 @@ export function createPlaybackController(options: {
           issues: render.issues,
         });
       }
-      const playback = toPlaybackScore(document);
+      const playback = playbackScoreOf(checked.validated);
       if (!playback.ok) {
         return Promise.resolve({
           ok: false,

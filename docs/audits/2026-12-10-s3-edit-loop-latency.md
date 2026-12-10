@@ -7,8 +7,10 @@
 > edit will drive, names its bottlenecks and prepares the decisions Phase 3 needs. Nothing here is
 > an A9 result, a browser result or a selected fallback.
 >
-> **Update (2026-12-10, branch `phase1/pedal-scalability`, not merged):** F1 and O1 are fixed by
-> a linear `applyPedal` (§12). §4–§7 keep the baseline as measured before the fix.
+> **Update (2026-12-10):** F1 and O1 are fixed by a linear `applyPedal` (§12; merged, PR #65). O2
+> (one validation per load) is implemented and O3 investigated on branch
+> `phase1/load-validation-score`, not merged (§13). §4–§7 keep the baseline as measured before
+> both.
 
 ## 1. The S3 contract (recovered, unchanged)
 
@@ -262,8 +264,8 @@ implementation still need their own tests. The prototype is not part of the bran
 | Rank | Change | Expected effect on 300 × 8 (S1) | Risk | Decision needed |
 |---|---|---|---|---|
 | **O1** (*implemented, §12*) | `applyPedal` in linear time (single merge pass, `push` instead of array spreads); also removes F1 and the same spread in `midi.ts:70` | hook ≈ 2.6 s → ≈ 0.3 s; loadPath ≈ 3.1 s → ≈ 0.75 s (prototype: pedal 4.4 s → 0.09 s) | low: no semantic change; gate by byte-identical Playback MIDI on every input, `pedal.test.ts`, S5 parity, controller-offline tests | a bug-fix PR (owner authorisation); no ADR |
-| **O2** | validate once per load: an internal, branded "validated document" passed from `controller.load` to the builders | − ≈ 145 ms (2 of 3 validations) | low–medium: A1's "never convert an invalid document" must stay provable by types; `toAlphaTab`/`toPlaybackScore` keep validating when called with `unknown` | internal API change; owner review |
-| O3 | build the Playback Score without a second full `toAlphaTab` (e.g. one build, then derive the subset) | − ≈ 70 ms | medium: the Render Score must stay unchanged (A5, A28 P1 brush default only in Playback) | owner decision (A28 implementation detail) |
+| **O2** (*implemented, §13*) | validate once per load: an internal, branded "validated document" passed from `controller.load` to the builders | − ≈ 145 ms (2 of 3 validations) | low–medium: A1's "never convert an invalid document" must stay provable by types; `toAlphaTab`/`toPlaybackScore` keep validating when called with `unknown` | internal API change; owner review |
+| O3 (*investigated, not possible safely, §13*) | build the Playback Score without a second full `toAlphaTab` (e.g. one build, then derive the subset) | − ≈ 70 ms | medium: the Render Score must stay unchanged (A5, A28 P1 brush default only in Playback) | owner decision (A28 implementation detail) |
 | O4 | **A16 option 3**: render without MIDI (`api.renderer.renderScore`) and generate MIDI on Play | − B4 − hook from the paint path (≈ 0.3 s after O1); MIDI readiness moves to Play | medium–high: `api.score`, cursor and beat lookup refer to the previous Score until Play; playback-position restore and MIDI readiness must be re-specified (A9 condition 5) | **owner decision + ADR** (changes A8.7 behaviour) |
 | O5 | **A16 option 1**: partial Render Score / render window for the visible bars | removes most of B5 and the linear part of conversion from the first paint; the S3 spike measured window + no MIDI at 244 ms median (Chromium) without a partial Score | high: hit-testing, caret, scrolling and the cursor need the full layout later; alphaTab `startBar`/`barCount` still transfers the whole Score (spike §6) | **owner decision + ADR**; Phase 3 |
 | O6 | **A16 option 2**: conversion off the main thread | moves ≈ 0.35–0.5 s of conversion off the main thread; adds serialisation of a Score (unmeasured) | high: alphaTab's API takes a Score object on the main thread | **ADR** (worker infrastructure) |
@@ -344,8 +346,9 @@ Every candidate in §7 must keep, and be checked against:
    same spread in `midi.ts:70`), gated by a byte-identical Playback MIDI on every input. It changes
    no approved semantics. Until then, scores above ≈ 300 × 8 (or the reference document after one
    added repeat pass) cannot be played (fail closed).
-2. **O2 and O3**: whether the internal builders may take an already validated document, and
-   whether the Playback Score may be derived from one build.
+2. ~~**O2 and O3**~~ (*O2 implemented, O3 shown unsafe or slower, §13; awaiting review*): whether
+   the internal builders may take an already validated document, and whether the Playback Score
+   may be derived from one build.
 3. **The A16 options for Phase 3**: which of a partial Render Score (O5), MIDI on Play (O4) and
    off-main-thread conversion (O6) to measure first under A9, each with its ADR where it changes an
    approved decision.
@@ -370,7 +373,7 @@ Every candidate in §7 must keep, and be checked against:
   since the spike: within 1 tick).
 - **No A9 result**: S3 stays not met; Phase 3 owns the A9 measurement (A16).
 
-## 12. Fix for F1 and O1: linear `applyPedal` (branch `phase1/pedal-scalability`, not merged)
+## 12. Fix for F1 and O1: linear `applyPedal` (merged, PR #65)
 
 Production changes, limited to the pedal step and event-array safety: `playback/pedal.ts`
 (`playedNotes`, `applyPedal`, new internal `latestUp` and `isMonotone`) and `playback/midi.ts`
@@ -530,3 +533,194 @@ unless enabled; music-model 467; web 40; ui 61); `pnpm depcruise` no violations 
 included). MIDI and GP7 export fixtures byte-identical (no fixture file changed). The two new
 heavy test files needed explicit timeouts: under the full parallel run, four of their cases took
 longer than Vitest's 5 s default (`TestTimeoutError`, no assertion failure); they now allow 120 s.
+
+## 13. O2 and O3: one validation per load (branch `phase1/load-validation-score`, not merged)
+
+Production changes: `render/validated.ts` (new, internal), `render/to-alphatab.ts`
+(`renderScoreOf`, `invalidRenderResult`), `playback/to-playback-score.ts` (`playbackScoreOf`),
+`playback/controller.ts` (`load`). Nothing is exported from the package entry point; no alphaTab
+type reaches a public declaration. Not implemented: O4–O7, `editor-core`, RenderScheduler, any
+fallback, any cache.
+
+### 13.1 Before: what one `PlaybackController.load` validated and built
+
+| # | Call | Validates | Builds |
+|---|---|---|---|
+| 1 | `controller.load` → `toAlphaTab(document)` | `validateDocument(document)` → copy A | Render Score from A (all tracks) |
+| 2 | `controller.load` → `toPlaybackScore(document)` | `validateDocument(document)` again → copy B (same content as A) | — |
+| 3 | `toPlaybackScore` → `allocateChannels(B)`, subset S of B's playable tracks → `toAlphaTab(S)` | `validateDocument(S)` → copy C | Playback Score from C |
+
+Three validations (each a full Zod parse into a fresh copy plus the cross-field invariants) and two
+Score builds per load; on the first load in a process alphaTab's articulation table is read once
+more through an alphaTex import (a third, one-time Score; `render/articulations.ts`).
+Other callers, unchanged and out of this load path: `exportMidi` and `exportGp7` validate their
+input (public API boundary); `exportGp7` validates its transformed document again before building;
+`buildNoteEvents`, `buildTimeline` and `deriveMeta` validate their input (public, unknown runtime
+input); the importer validates its converted document.
+
+### 13.2 O2: what changed and why it is safe
+
+- `validateForConversion(input)` runs `validateDocument` once and, when valid, returns a frozen
+  `ValidatedDocument` holding the parsed copy and its warnings. Only this function creates one; it
+  registers it in a module-private `WeakSet`, and `renderScoreOf` / `playbackScoreOf` throw
+  `TypeError` for anything else (a forged object, or a spread copy of a real holder). The proof is
+  checked at runtime, not inferred from a TypeScript type.
+- `controller.load` validates once and builds both Scores from that holder. The holder lives for
+  that one synchronous call and is dropped; nothing keeps it, nothing is keyed by the input object,
+  and every `load` validates its input again, so a document changed in place after a valid load is
+  validated afresh (tested: it fails exactly as before).
+- **Call 2 removed**: it validated the same input as call 1 in the same synchronous call, so it
+  could only reach the same verdict on plain data. (An input whose getters return different values
+  on each read could previously be judged twice; now it is read once, and both Scores come from one
+  snapshot.)
+- **Call 3 removed only when it repeats call 1**: when the channel plan gives every track a
+  playback channel, S has exactly the validated document's tracks in the same order, so its
+  validation is a pure function of identical content. When tracks are left out (more than the A5
+  plan can place), S is a different document and cross-track invariants can judge it differently,
+  so it is still validated (`toAlphaTab(S)`), as before.
+- **Boundaries kept**: `toAlphaTab` and `toPlaybackScore` still validate any input on every call
+  (counted in the tests); every export, import, timeline, NoteEvents and DerivedMeta call is
+  unchanged. Failure results are the same objects as before (`invalidRenderResult` is
+  `toAlphaTab`'s former failure branch): diagnostics, issues, order.
+- **Immutability**: the builders never write to the MHD. Proved by deep-freezing the validated copy
+  and building both Scores (twice) from it on every corpus document: a write would throw in these
+  strict-mode modules. Both Scores are built from one copy that only the holder references.
+
+| Load | Validations | Score builds |
+|---|---|---|
+| every track playable (all benchmark documents) | 3 → **1** | 2 → 2 |
+| tracks left out of playback (17 tracks, A5) | 3 → **2** | 2 → 2 |
+| first load in a process | + 0 | + 1 (articulation table, unchanged) |
+
+### 13.3 O3: investigated, no Score build removed
+
+Measured on 300 × 8 (Node, medians of 10): a Render Score build is ≈ 73 ms after validation, of
+which alphaTab's `finish()` is ≈ 10 ms; the rest is MusicHub's builder creating alphaTab objects and
+the id map. Options considered:
+
+- **Share one Score**: unsafe. The Playback Score is changed after its build (A5 channels on every
+  track, the P1 brush default on beats); the Render Score must never be filtered or changed (A5,
+  A28), it is posted to the render worker and drives alphaTab's own MIDI tick lookup, and alphaTab
+  objects belong to exactly one Score.
+- **Clone the Render Score** (`JsonConverter.scoreToJsObject` → `jsObjectToScore`): 189 ms, ≈ 2.6 × a
+  build, and it would need a new MHD id map. Rejected on the numbers.
+- **An intermediate representation**: the shareable MHD-only work inside a build (concert keys,
+  endings, lookups) is a small part of it; the cost is in creating each Score's own objects. No
+  evidence that an IR would pay for itself; not built.
+- **Skip the Playback build's discarded notation checks**: `toPlaybackScore` drops the build's
+  diagnostics. `checkFermatas` changes the Score (removes unattached fermatas), so it must run;
+  `checkFinished` only reports, but costs a few ms; skipping it would add a build mode for little
+  gain. Not done.
+
+What O3 does get: the Playback Score is built from the already validated copy (no copy C, no
+third validation) when every track is playable. Two Score builds per load remain, by necessity.
+
+### 13.4 Correctness coverage (`playback/load-validation.test.ts`, 173 tests)
+
+- **Oracle**: `test-support/playback-score-reference.ts` is the previous `toPlaybackScore`
+  verbatim. On 83 documents (the 29 Render Score inputs, the 46 S5 scenarios — repeats, endings,
+  D.C./D.S., graces, lead-in, voices, ties, triplet feel, pedal, final pickup, under-full last bar,
+  tempo and time-signature changes, transposition, fingering, percussion — the playback synthetic
+  documents, rhythm 100 × 4, `performanceDocument(50)`, a repeat-count edit, and the 17-track case
+  with tracks left out) the new path's Render and Playback Scores equal the previous ones as
+  alphaTab JSON (built with `Score.resetIds()` first: alphaTab's global id counters otherwise make
+  two builds of one document differ, also before this change), with equal id maps, diagnostics,
+  issues, channel plans and keyboard tracks, and the two Scores are distinct objects.
+- **Counts**: 1 validation and 2 Score builds per load (2 and 2 with tracks left out); the public
+  entry points validate on every call.
+- **No bypass**: a document made invalid in place after a valid load of the same object, and
+  external invalid input (not an object, a newer schema version, no master bars), fail with exactly
+  `toAlphaTab`'s result and nothing reaches the player; forged and copied holders are rejected.
+- **No stale Score or leakage**: one controller loads a document, a one-note edit, the same note
+  edited twice, a tempo edit, a repeat-count edit, a pedalled piano released at the end, an
+  independent rhythm document and the first document again; every load plays exactly the MIDI the
+  untimed production path builds for that document, and the first and last loads are equal.
+- **Mutation check**: with a deliberately wrong cache keyed by input identity in
+  `validateForConversion`, two of these tests fail (the in-place invalid edit and the public
+  entry-point count); without it they pass.
+- **One-off before/after snapshot** (not committed): before changing the code, every conversion
+  output for 82 documents (Score JSON hash, ids, diagnostics, issues, channel plan, hook MIDI) was
+  recorded; the changed code reproduces it exactly through both the public functions and the load
+  path. MIDI and GP7 export fixtures are byte-identical (no fixture changed); S5 parity, grace
+  timing, final-pickup end, pedal equivalence and large-track tests unchanged and green.
+
+### 13.5 Benchmark before and after
+
+**Same-process A/B** (`S3_LOAD_AB=1`, `data/s3-edit-loop/load-ab.json`): the previous conversion
+(`toAlphaTab` + the reference `toPlaybackScore`, as `controller.load` ran it) and the new one
+(`validateForConversion` + `renderScoreOf` + `playbackScoreOf`) alternately on the same document,
+20 measured repetitions after 2 warm-ups each, then alphaTab's Render-Score MIDI, the hook and
+AlphaSynth's load on the result; the pedal fix active in both; median / p95 ms:
+
+| Document | Validations | Conversion, previous | Conversion, new | Conversion → synth loaded, previous | … new |
+|---|---|---|---|---|---|
+| small 8 × 4 | 3 → 1 | 2.2 / 4.5 | 1.3 / 2.7 | 3.6 / 7.6 | 2.7 / 5.9 |
+| rhythm 100 × 4 | 3 → 1 | 91.5 / 121.9 | 48.3 / 58.7 | 146.5 / 183.3 | 110.9 / 146.6 |
+| perf-25 | 3 → 1 | 31.7 / 36.2 | 15.0 / 19.2 | 61.0 / 67.1 | 46.5 / 54.4 |
+| perf-50 | 3 → 1 | 65.3 / 74.8 | 33.5 / 37.7 | 122.8 / 132.6 | 92.9 / 124.7 |
+| perf-100 | 3 → 1 | 125.1 / 185.2 | 66.6 / 81.2 | 248.9 / 304.9 | 193.6 / 244.4 |
+| perf-200 | 3 → 1 | 254.4 / 420.7 | 155.0 / 204.8 | 508.6 / 671.5 | 402.4 / 477.2 |
+| **perf-300** | 3 → 1 | **418.5 / 461.8** | **250.3 / 310.3** | **780.9 / 835.8** | **622.3 / 675.7** |
+| perf-300, repeat count 3 at bar 7 | 3 → 1 | 422.5 / 518.6 | 252.3 / 330.2 | 786.0 / 885.0 | 618.3 / 709.2 |
+| perf-400 | 3 → 1 | 575.3 / 676.9 | 344.1 / 432.1 | 1 059.4 / 1 170.0 | 847.2 / 915.0 |
+| perf-600 | 3 → 1 | 888.1 / 1 022.2 | 521.4 / 605.1 | 1 611.8 / 1 739.7 | 1 307.6 / 1 367.5 |
+| 17 tracks, two left out | 3 → 2 | 1.7 / 3.1 | 1.4 / 1.7 | 3.0 / 4.4 | 2.6 / 3.7 |
+
+Score builds: 2 → 2 everywhere. The conversion is ≈ 40 % shorter; the whole chain to a loaded
+synthesizer ≈ 20 % on 300 × 8.
+
+**Edit-loop sessions** (§3 harness; two new sessions `o2-1`, `o2-2` against the post-pedal sessions
+`fix-1`, `fix-2`; 300 × 8 single-note edits n = 100; median / p95 ms; sessions before · after):
+
+| Measure | Before (fix-1 · fix-2) | After (o2-1 · o2-2) |
+|---|---|---|
+| validations / Score builds per load | 3 / 2 | 1 / 2 (counted) |
+| validation | 3 × ≈ 73 | 81 / 100 · 84 / 91 (one) |
+| conversion (edit → renderer called, controller) | 363 / 429 · 364 / 423 | 258 / 306 · 244 / 285 |
+| `midiLoad` phase (renderer → hook done, controller) | 301 / 356 · 302 / 371 | 362 / 427 · 367 / 420 |
+| `midiLoad` hook (stage) | 172 / 192 · 170 / 220 | 207 / 314 · 216 / 242 |
+| `applyPedal` (attributed) | 41 / 52 · 40 / 55 | 48 / 78 · 47 / 61 |
+| **controller: edit → `load()` resolved** | **690 / 747 · 697 / 754** | **645 / 713 · 633 / 688** |
+| load path (stages) | 671 / 789 · 673 / 957 | 604 / 790 · 636 / 745 |
+| repeat count bar 7, controller | 695 / 747 · 707 / 1 362 | 648 / 741 · 643 / 693 |
+| perf-50, controller | 105 / 128 · 110 / 202 | 98 / 125 · 95 / 105 |
+| 8 × 4, controller | 2 / 3 · 2 / 4 | 2 / 4 · 2 / 4 |
+| perf-400 / perf-600, load path | 937 · 932 / 1 426 · 1 430 | 886 · 865 / 1 373 · 1 325 |
+| perf-600, controller | 1 445 / 1 550 · 1 431 / 1 623 | 1 363 / 1 531 · 1 356 / 1 453 |
+| cold, first load (load path) | 1 098 · 853 | 856 · 945 |
+
+No scenario failed in any session. **The sessions are not fully comparable**: the unchanged MIDI
+stages (alphaTab's Render-Score MIDI 120 → 142–148 ms, the hook 170 → 207–216 ms) ran ≈ 20 %
+slower in the afternoon sessions than in the morning ones, with no code change in them. A
+same-process check alternating both conversions before identical MIDI stages gave equal MIDI times
+(Render-Score MIDI 142 vs 137 ms, hook 201 vs 193 ms) and a whole chain of 770 → 617 ms; the
+difference between the sessions is therefore drift of the machine, and the A/B table above is the
+like-for-like result. In the sessions, the controller's edit → `load()` gain (≈ 50–60 ms) is smaller
+than the A/B gain (≈ 160 ms) because of that drift.
+
+### 13.6 Remaining bottlenecks (300 × 8, o2 sessions and A/B, medians)
+
+| Stage | ms | Candidate |
+|---|---|---|
+| validation (one) | 80–84 | needed at the controller's boundary; a cheaper validator would be its own task |
+| Render Score build | 74–77 | O5 (partial Render Score) |
+| Playback Score build | 81–83 | none safe now (§13.3) |
+| alphaTab's Render-Score MIDI (events discarded) | 140–150 | O4 |
+| `midiLoad` hook (Playback MIDI ≈ 120–150, pedal ≈ 47) | 207–216 | O4 |
+| whole-sheet layout (Node proxy) | ≈ 290 | O5, O6 |
+| derived data if recomputed per edit | ≈ 450 | O7 |
+
+The two MIDI generations are now the largest main-thread cost of a load (≈ 350 ms together);
+**O4 (MIDI on Play)** is the next candidate by size, and needs its owner decision and ADR (§7, §8).
+
+**This is document-loading latency in Node, not A9.** Edit → first painted frame is still
+unmeasured: there is no `editor-core` command, no RenderScheduler, no browser paint in these runs.
+**S3 / A9 remains incomplete.**
+
+### 13.7 Validation (2026-12-10, this machine)
+
+`pnpm format:check` and `git diff --check` clean; `pnpm turbo run lint typecheck build` 28/28;
+`pnpm turbo run test --force` 14/14 tasks (music-engine 2 252 passed, 4 benchmark tests skipped
+unless enabled; music-model 467; web 40; ui 61); `pnpm depcruise` no violations (395 modules);
+`pnpm test:e2e` 198 passed (Playwright Chromium, Firefox and WebKit builds, the large-pedal runs
+included). MIDI and GP7 export fixtures byte-identical (no fixture file changed).

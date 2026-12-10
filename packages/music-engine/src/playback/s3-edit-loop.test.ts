@@ -13,12 +13,27 @@ import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { validateDocument, type MhdDocument } from '@musichub/music-model';
-import { describe, expect, it } from 'vitest';
-import { loadPlayback, notes, quietSettings } from '../test-support/playback-midi.js';
+import type * as MusicModel from '@musichub/music-model';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  loadPlayback,
+  notes,
+  quietSettings,
+  renderMidi,
+  steppedSynth,
+} from '../test-support/playback-midi.js';
+import { rewriteMidiFile } from './hook.js';
 import { generatePlaybackMidi } from './midi.js';
 import { applyPedalReference } from '../test-support/pedal-reference.js';
 import { applyPedal, pedalIntervals } from './pedal.js';
+import { playbackScoreOf } from './to-playback-score.js';
+import { renderScoreOf, toAlphaTab } from '../render/to-alphatab.js';
+import { validateForConversion } from '../render/validated.js';
+import { toPlaybackScoreReference } from '../test-support/playback-score-reference.js';
 import {
+  buildCount,
+  countBuilds,
+  countValidationsWith,
   environment,
   runController,
   runStages,
@@ -28,6 +43,12 @@ import {
   type ControllerRun,
   type StageRun,
 } from '../test-support/s3-bench.js';
+import {
+  s5CombinationScenarios,
+  s5Corpus,
+  s5OrderScenarios,
+  s5SurfaceScenarios,
+} from '../test-support/s5-corpus.js';
 import {
   firstTracks,
   performanceDocument,
@@ -45,6 +66,20 @@ import {
   tempoEdits,
   type EditPlan,
 } from '../test-support/s3-edits.js';
+
+// Counts validateDocument calls for the per-load figures (a pass-through wrapper; no behaviour change).
+const counted = vi.hoisted(() => ({ validations: 0 }));
+vi.mock('@musichub/music-model', async (original) => {
+  const actual = await original<typeof MusicModel>();
+  return {
+    ...actual,
+    validateDocument: (input: unknown) => {
+      counted.validations++;
+      return actual.validateDocument(input);
+    },
+  };
+});
+countValidationsWith(() => counted.validations);
 
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -125,6 +160,7 @@ describe('S3 audit inputs', () => {
 
 describe('S3 audit instrumentation', () => {
   it('the stage runner records every stage and fails on nothing', () => {
+    const stopCounting = countBuilds();
     const doc = smallDocument();
     const run = runStages('small', doc, noteEdits(doc, 'n', 0, 0, 1), {
       warmup: 1,
@@ -134,8 +170,16 @@ describe('S3 audit instrumentation', () => {
       attribute: true,
     });
     expect(run.measured).toHaveLength(2);
-    for (const record of run.measured)
-      for (const stage of STAGES) expect(record[stage]).toBeGreaterThanOrEqual(0);
+    // Every stage this pipeline has (the pre-O2 `toAlphaTab`/`toPlaybackScore` stages are read from
+    // the older session files only).
+    const legacy = new Set(['toAlphaTab', 'toPlaybackScore']);
+    for (const record of run.measured) {
+      for (const stage of STAGES)
+        if (!legacy.has(stage)) expect(record[stage]).toBeGreaterThanOrEqual(0);
+      expect(record.perLoad?.scoreBuilds).toBe(2);
+      expect(record.perLoad?.validations).toBe(1);
+    }
+    stopCounting();
   });
 
   it('the hook attribution (Playback MIDI, pedal intervals, applyPedal) equals rewriteMidiFile', () => {
@@ -194,6 +238,7 @@ const W = (count: number) => (QUICK ? 1 : count);
 
 describe.runIf(BENCH)('S3 benchmark (Node stage timings)', () => {
   it(`session ${SESSION}`, async () => {
+    const stopCounting = countBuilds();
     const started = new Date().toISOString();
     const stageRuns: (StageRun & { size: ReturnType<typeof size> })[] = [];
     /** Scenarios a production stage failed on (recorded, not timed). */
@@ -305,6 +350,7 @@ describe.runIf(BENCH)('S3 benchmark (Node stage timings)', () => {
         }),
       ),
     );
+    stopCounting();
     expect(stageRuns.length).toBeGreaterThan(0);
   }, 3_600_000);
 });
@@ -346,8 +392,8 @@ describe.runIf(process.env.S3_ANALYZE === '1')('S3 benchmark summary', () => {
       lines.push(
         '| Workload | Edit plan | n | ' +
           STAGES.join(' | ') +
-          ' | load path | MIDI events / pedal intervals / note-offs moved |',
-        '|---|---|---|' + STAGES.map(() => '---').join('|') + '|---|---|',
+          ' | load path | validations / Score builds per load | MIDI events / pedal intervals / note-offs moved |',
+        '|---|---|---|' + STAGES.map(() => '---').join('|') + '|---|---|---|',
       );
       for (const run of session.stageRuns) {
         const cell = (values: (number | undefined)[]) => {
@@ -359,13 +405,13 @@ describe.runIf(process.env.S3_ANALYZE === '1')('S3 benchmark summary', () => {
         lines.push(
           `| ${run.workload} | ${run.plan} | ${run.measured.length} | ` +
             STAGES.map((st) => cell(run.measured.map((r) => r[st]))).join(' | ') +
-            ` | ${cell(run.measured.map((r) => r.loadPath))} | ${run.measured[0]?.counts ? `${run.measured[0].counts.midiEvents} / ${run.measured[0].counts.pedalIntervals} / ${run.measured[0].counts.noteOffsMoved}` : '—'} |`,
+            ` | ${cell(run.measured.map((r) => r.loadPath))} | ${run.measured[0]?.perLoad ? `${run.measured[0].perLoad.validations} / ${run.measured[0].perLoad.scoreBuilds}` : '3 / 2 (before O2)'} | ${run.measured[0]?.counts ? `${run.measured[0].counts.midiEvents} / ${run.measured[0].counts.pedalIntervals} / ${run.measured[0].counts.noteOffsMoved}` : '—'} |`,
         );
       }
       lines.push(
         '',
-        '| Workload | Edit plan | n | t0 → renderer | t0 → midiLoad handled | t0 → load resolved |',
-        '|---|---|---|---|---|---|',
+        '| Workload | Edit plan | n | t0 → renderer | t0 → midiLoad handled | t0 → load resolved | validations / Score builds per load |',
+        '|---|---|---|---|---|---|---|',
       );
       for (const run of session.controllerRuns) {
         const cell = (values: number[]) => {
@@ -373,7 +419,7 @@ describe.runIf(process.env.S3_ANALYZE === '1')('S3 benchmark summary', () => {
           return `${fmt(s.median)} / ${fmt(s.p95)} / ${fmt(s.p99)} / ${fmt(s.max)}`;
         };
         lines.push(
-          `| ${run.workload} | ${run.plan} | ${run.measured.length} | ${cell(run.measured.map((r) => r.toRenderer))} | ${cell(run.measured.map((r) => r.toMidiLoad))} | ${cell(run.measured.map((r) => r.toReady))} |`,
+          `| ${run.workload} | ${run.plan} | ${run.measured.length} | ${cell(run.measured.map((r) => r.toRenderer))} | ${cell(run.measured.map((r) => r.toMidiLoad))} | ${cell(run.measured.map((r) => r.toReady))} | ${run.measured[0]?.validations !== undefined ? `${run.measured[0].validations} / ${run.measured[0].scoreBuilds ?? '?'}` : '3 / 2 (before O2)'} |`,
         );
       }
       for (const failure of session.failures ?? [])
@@ -467,6 +513,93 @@ describe.runIf(process.env.S3_PEDAL_AB === '1')(
       mkdirSync(DATA_DIR, { recursive: true });
       writeFileSync(
         path.join(DATA_DIR, `pedal-ab${QUICK ? '-quick' : ''}.json`),
+        `${JSON.stringify({ environment: environment(), rows }, null, 2)}\n`,
+      );
+      expect(rows.length).toBeGreaterThan(0);
+    }, 3_600_000);
+  },
+);
+
+// --- Load conversion A/B in one process (S3_LOAD_AB=1) -------------------------------------------
+
+describe.runIf(process.env.S3_LOAD_AB === '1')(
+  'S3 load A/B: previous vs single-validation conversion',
+  () => {
+    it('writes load-ab.json', () => {
+      const rows: Record<string, unknown>[] = [];
+      const seventeen = [
+        ...s5Corpus(),
+        ...s5OrderScenarios(),
+        ...s5SurfaceScenarios(),
+        ...s5CombinationScenarios(),
+      ].find((s) => s.name.startsWith('17 melodic tracks'));
+      for (const [name, doc] of [
+        ['small 8x4', smallDocument()] as const,
+        ['rhythm-100x4', rhythmicDocument(100)] as const,
+        ...[25, 50, 100, 200, 300, 400, 600].map(
+          (bars) => [`perf-${bars}`, performanceDocument(bars)] as const,
+        ),
+        ['perf-300 repeat count 3 at bar 7', editRepeatCount(performanceDocument(300), 7)] as const,
+        ...(seventeen ? [['17 tracks, two left out', seventeen.doc] as const] : []),
+      ]) {
+        const reps = QUICK ? 2 : 20;
+        // conversion only, and conversion + alphaTab's Render-Score MIDI + hook + AlphaSynth load
+        const time = { previous: [] as number[], single: [] as number[] };
+        const chain = { previous: [] as number[], single: [] as number[] };
+        const settings = quietSettings();
+        const synth = steppedSynth();
+        const perLoad = {
+          previous: { validations: 0, builds: 0 },
+          single: { validations: 0, builds: 0 },
+        };
+        const stop = countBuilds();
+        try {
+          for (let rep = 0; rep < reps + 2; rep++) {
+            for (const variant of ['previous', 'single'] as const) {
+              const v0 = counted.validations;
+              const b0 = buildCount();
+              const t0 = performance.now();
+              let render;
+              let playback;
+              if (variant === 'previous') {
+                render = toAlphaTab(doc);
+                playback = toPlaybackScoreReference(doc);
+              } else {
+                const checked = validateForConversion(doc);
+                if (!checked.ok) throw new Error(`${name}: invalid`);
+                render = renderScoreOf(checked.validated);
+                playback = playbackScoreOf(checked.validated);
+              }
+              if (!render.ok || !playback.ok) throw new Error(`${name}: ${variant} path failed`);
+              const elapsed = performance.now() - t0;
+              const midi = renderMidi(render.score, settings);
+              rewriteMidiFile(midi.file, playback, settings);
+              synth.synth.loadMidiFile(midi.file);
+              const whole = performance.now() - t0;
+              perLoad[variant] = {
+                validations: counted.validations - v0,
+                builds: buildCount() - b0,
+              };
+              if (rep >= 2) {
+                time[variant].push(elapsed);
+                chain[variant].push(whole);
+              }
+            }
+          }
+        } finally {
+          stop();
+          synth.destroy();
+        }
+        rows.push({
+          workload: name,
+          perLoad,
+          conversion: { previous: stats(time.previous), single: stats(time.single) },
+          conversionToSynth: { previous: stats(chain.previous), single: stats(chain.single) },
+        });
+      }
+      mkdirSync(DATA_DIR, { recursive: true });
+      writeFileSync(
+        path.join(DATA_DIR, `load-ab${QUICK ? '-quick' : ''}.json`),
         `${JSON.stringify({ environment: environment(), rows }, null, 2)}\n`,
       );
       expect(rows.length).toBeGreaterThan(0);
