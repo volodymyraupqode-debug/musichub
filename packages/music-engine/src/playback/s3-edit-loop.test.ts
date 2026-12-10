@@ -35,6 +35,7 @@ import {
   countBuilds,
   countValidationsWith,
   environment,
+  retainedByFirstPlay,
   runController,
   runStages,
   size,
@@ -210,18 +211,28 @@ describe('S3 audit instrumentation', () => {
       warmup: 0,
       count: 3,
       capture: (file) => loaded.push(file),
+      play: true,
     });
     expect(run.measured).toHaveLength(3);
     for (const record of run.measured) {
       expect(record.toRenderer).toBeGreaterThan(0);
       expect(record.toMidiLoad).toBeGreaterThanOrEqual(record.toRenderer);
       expect(record.toReady).toBeGreaterThanOrEqual(record.toMidiLoad);
+      expect(record.play?.firstPlayWork).toBeGreaterThan(0);
+      expect(record.play?.laterPlay).toBeGreaterThanOrEqual(0);
     }
-    // The edited document after three edits plays what the untimed production path plays.
+    // Per edit: the load (silenced, ADR-0008), then the first Play's Playback MIDI. The edited
+    // document after three edits plays what the untimed production path plays.
     const final = applyAll(doc, plan, 3);
-    expect(loaded).toHaveLength(3);
-    expect(notes(loaded[2] ?? loadPlayback(doc).file)).toEqual(notes(loadPlayback(final).file));
-    expect(notes(loaded[2] ?? loadPlayback(doc).file)).not.toEqual(notes(loadPlayback(doc).file));
+    expect(loaded).toHaveLength(6);
+    const file = (index: number) => {
+      const found = loaded[index];
+      if (!found) throw new Error(`no MIDI load ${index}`);
+      return found;
+    };
+    for (const index of [0, 2, 4]) expect(notes(file(index))).toEqual([]);
+    expect(notes(file(5))).toEqual(notes(loadPlayback(final).file));
+    expect(notes(file(5))).not.toEqual(notes(loadPlayback(doc).file));
   });
 });
 
@@ -603,6 +614,175 @@ describe.runIf(process.env.S3_LOAD_AB === '1')(
         `${JSON.stringify({ environment: environment(), rows }, null, 2)}\n`,
       );
       expect(rows.length).toBeGreaterThan(0);
+    }, 3_600_000);
+  },
+);
+
+// --- O4 split: eager load vs a lazy-load prototype and the first Play (S3_LAZY_AB=1) -------------
+// Production functions only; the controller is unchanged (ADR-0008 is Proposed). "Lazy load" is the
+// load path with the hook's Playback MIDI replaced by an empty file, as its fail-closed path does;
+// "first Play" is what deferring would move to Play: the Playback MIDI, its pedal, the player load.
+
+describe.runIf(process.env.S3_LAZY_AB === '1')('S3 O4 split: eager vs lazy load', () => {
+  it('writes lazy-ab.json', () => {
+    const gc = (globalThis as { gc?: () => void }).gc;
+    const heap = () => {
+      gc?.();
+      gc?.();
+      return process.memoryUsage().heapUsed;
+    };
+    /** Heap kept alive by one Playback MIDI (three copies held, divided by three); null without gc. */
+    const retained = (doc: MhdDocument): number | null => {
+      if (!gc) return null;
+      const checked = validateForConversion(doc);
+      if (!checked.ok) throw new Error('invalid');
+      const playback = playbackScoreOf(checked.validated);
+      if (!playback.ok) throw new Error('conversion failed');
+      const settings = quietSettings();
+      generatePlaybackMidi(playback.score, settings); // warm, then measure
+      const before = heap();
+      const kept = [0, 1, 2].map(() => generatePlaybackMidi(playback.score, settings).midi);
+      const after = heap();
+      return kept.length === 3 ? Math.round((after - before) / 3) : null;
+    };
+    const rows: Record<string, unknown>[] = [];
+    for (const [name, doc] of [
+      ['small 8x4', smallDocument()] as const,
+      ['rhythm-100x4', rhythmicDocument(100)] as const,
+      ...[50, 300, 400, 600].map((bars) => [`perf-${bars}`, performanceDocument(bars)] as const),
+    ]) {
+      const reps = QUICK ? 2 : 20;
+      const settings = quietSettings();
+      const synth = steppedSynth();
+      const t = {
+        eagerLoad: [] as number[],
+        lazyLoad: [] as number[],
+        firstPlayGenerate: [] as number[],
+        firstPlaySynth: [] as number[],
+      };
+      let events = 0;
+      try {
+        for (let rep = 0; rep < reps + 2; rep++) {
+          // Eager: what controller.load does today (conversion, Render MIDI, hook, player load).
+          let t0 = performance.now();
+          let checked = validateForConversion(doc);
+          if (!checked.ok) throw new Error(`${name}: invalid`);
+          let render = renderScoreOf(checked.validated);
+          let playback = playbackScoreOf(checked.validated);
+          if (!render.ok || !playback.ok) throw new Error(`${name}: conversion failed`);
+          const eager = renderMidi(render.score, settings);
+          rewriteMidiFile(eager.file, playback, settings);
+          synth.synth.loadMidiFile(eager.file);
+          const eagerLoad = performance.now() - t0;
+          events = eager.file.tracks.reduce((sum, track) => sum + track.events.length, 0);
+
+          // Lazy load: the same without the Playback MIDI (the player gets an empty file).
+          t0 = performance.now();
+          checked = validateForConversion(doc);
+          if (!checked.ok) throw new Error(`${name}: invalid`);
+          render = renderScoreOf(checked.validated);
+          playback = playbackScoreOf(checked.validated);
+          if (!render.ok || !playback.ok) throw new Error(`${name}: conversion failed`);
+          const lazy = renderMidi(render.score, settings);
+          lazy.file.tracks.splice(0, lazy.file.tracks.length);
+          synth.synth.loadMidiFile(lazy.file);
+          const lazyLoad = performance.now() - t0;
+
+          // First Play: generate the Playback MIDI on the Render tick shift, pedal, load it.
+          t0 = performance.now();
+          const fresh = generatePlaybackMidi(playback.score, settings, lazy.tickShift);
+          for (const index of playback.keyboardTracks) {
+            const track = playback.score.tracks[index];
+            if (!track) continue;
+            const intervals = pedalIntervals(track, fresh.tickLookup, fresh.tickShift);
+            for (const midiTrack of fresh.midi.tracks) applyPedal(midiTrack, index, intervals);
+          }
+          const generated = performance.now() - t0;
+          t0 = performance.now();
+          synth.synth.loadMidiFile(fresh.midi);
+          const loaded = performance.now() - t0;
+          if (JSON.stringify(notes(fresh.midi)) !== JSON.stringify(notes(eager.file)))
+            throw new Error(`${name}: lazy Playback MIDI differs from the eager one`);
+          if (rep < 2) continue;
+          t.eagerLoad.push(eagerLoad);
+          t.lazyLoad.push(lazyLoad);
+          t.firstPlayGenerate.push(generated);
+          t.firstPlaySynth.push(loaded);
+        }
+      } finally {
+        synth.destroy();
+      }
+      rows.push({
+        workload: name,
+        playbackMidiEvents: events,
+        retainedBytesPerPlaybackMidi: retained(doc),
+        eagerLoad: stats(t.eagerLoad),
+        lazyLoad: stats(t.lazyLoad),
+        firstPlayGenerate: stats(t.firstPlayGenerate),
+        firstPlaySynthLoad: stats(t.firstPlaySynth),
+      });
+    }
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(
+      path.join(DATA_DIR, `lazy-ab-${SESSION}${QUICK ? '-quick' : ''}.json`),
+      `${JSON.stringify({ environment: { ...environment(), exposeGc: Boolean(gc) }, rows }, null, 2)}\n`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+  }, 3_600_000);
+});
+
+// --- O4 integrated: the lazy PlaybackController itself (S3_LAZY_CONTROLLER=1) --------------------
+// ADR-0008: `runController` with `play` over `offlineApi` (alphaTab's offline synthesizer in Node).
+// Per single-note edit: edit → `load()` resolved, then a first Play (its Playback MIDI, pedal and
+// player load through `loadMidiForScore`) and a later Play. The eager baseline is the two recorded
+// O4 sessions (`lazy-ab-1.json`, `lazy-ab-2.json`: eager load of production functions) and the
+// controller sessions before O4 (`session-*.json.gz`, `toReady`). Node only; not A9.
+
+describe.runIf(process.env.S3_LAZY_CONTROLLER === '1')(
+  'S3 O4: the integrated lazy controller',
+  () => {
+    it('writes lazy-controller.json', async () => {
+      const gc = (globalThis as { gc?: () => void }).gc;
+      const rows: Record<string, unknown>[] = [];
+      const workloads: [string, MhdDocument, number][] = [
+        ['small 8x4', smallDocument(), 50],
+        ['perf-50', performanceDocument(50), 50],
+        ['rhythm-100x4', rhythmicDocument(100), 30],
+        ['perf-300', performanceDocument(300), 30],
+        ['perf-400', performanceDocument(400), 20],
+        ['perf-600', performanceDocument(600), 15],
+      ];
+      for (const [name, doc, n] of workloads) {
+        const run = await runController(name, doc, noteEdits(doc, 'note bars 0-1', 0, 0, 1), {
+          warmup: W(3),
+          count: N(n),
+          play: true,
+        });
+        const of = (pick: (r: (typeof run.measured)[number]) => number | undefined) =>
+          stats(run.measured.map(pick).filter((v): v is number => v !== undefined));
+        rows.push({
+          workload: name,
+          size: size(doc),
+          load: of((r) => r.toReady),
+          loadToMidiLoad: of((r) => r.toMidiLoad),
+          firstPlayReturns: of((r) => r.play?.firstPlayReturns),
+          firstPlayRenderMidi: of((r) => r.play?.firstPlayRenderMidi),
+          firstPlayPlaybackMidi: of((r) => r.play?.firstPlayPlaybackMidi),
+          firstPlayPlayerLoad: of((r) => r.play?.firstPlayPlayerLoad),
+          firstPlayStart: of((r) => r.play?.firstPlayStart),
+          firstPlayWork: of((r) => r.play?.firstPlayWork),
+          laterPlay: of((r) => r.play?.laterPlay),
+          validationsPerLoad: of((r) => r.validations),
+          scoreBuildsPerLoad: of((r) => r.scoreBuilds),
+          retainedByFirstPlayBytes: gc ? await retainedByFirstPlay(doc, gc) : null,
+        });
+      }
+      mkdirSync(DATA_DIR, { recursive: true });
+      writeFileSync(
+        path.join(DATA_DIR, `lazy-controller-${SESSION}${QUICK ? '-quick' : ''}.json`),
+        `${JSON.stringify({ environment: { ...environment(), exposeGc: Boolean(gc) }, rows }, null, 2)}\n`,
+      );
+      expect(rows.length).toBe(workloads.length);
     }, 3_600_000);
   },
 );

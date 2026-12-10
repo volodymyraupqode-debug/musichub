@@ -3,13 +3,25 @@
 // AlphaSynth, so channel mute, solo and volume act in alphaTab's synthesizer itself.
 import type { MhdDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
-import { energy, loadPlayback, notes, offlineApi } from '../test-support/playback-midi.js';
+import {
+  energy,
+  loadPlayback,
+  notes,
+  offlineApi,
+  yieldSchedule,
+} from '../test-support/playback-midi.js';
 import {
   brushDocument,
   melodicTracksDocument,
   pedalDocument,
   repeatAfterRepeatDocument,
 } from '../test-support/playback-synthetic.js';
+import {
+  s5CombinationScenarios,
+  s5Corpus,
+  s5OrderScenarios,
+  s5SurfaceScenarios,
+} from '../test-support/s5-corpus.js';
 import { toAlphaTab } from '../render/to-alphatab.js';
 import { createPlaybackController } from './controller.js';
 import { allTracksRenderer } from './renderer.js';
@@ -18,12 +30,20 @@ const OTHER_ID = '0195f2a4-7c3e-7a10-9b2d-000000000002';
 
 function session() {
   const offline = offlineApi();
+  const timers = yieldSchedule();
   let time = 0;
   const controller = createPlaybackController({
     api: offline.api,
     renderer: allTracksRenderer(offline.api),
     time: () => time,
+    schedule: timers.schedule,
   });
+  /** Play; the first Play of a document builds and loads its Playback MIDI first (ADR-0008). */
+  const play = async () => {
+    const accepted = controller.play();
+    await timers.settle();
+    return accepted;
+  };
   /** Plays to the end (or `limit` ms), advancing the page time with the audio. */
   const playThrough = (limit = 60_000, each?: (ms: number) => void) => {
     let played = 0;
@@ -37,7 +57,7 @@ function session() {
     }
     return played;
   };
-  return { ...offline, controller, playThrough, now: () => time };
+  return { ...offline, controller, playThrough, play, settle: timers.settle, now: () => time };
 }
 
 const ids = (doc: MhdDocument) => doc.tracks.map((track) => track.id);
@@ -73,8 +93,11 @@ describe('PlaybackController on AlphaSynth: Playback MIDI unchanged', () => {
     const doc = make();
     await expect(s.controller.load(doc)).resolves.toMatchObject({ ok: true });
     expect(loaded).toHaveLength(1);
-    expect(notes(item(loaded, 0))).toEqual(notes(loadPlayback(doc).file));
-    expect(s.tickShifts).toEqual([0]);
+    expect(notes(item(loaded, 0))).toEqual([]); // the load: silenced (ADR-0008)
+    expect(await s.play()).toBe(true);
+    expect(loaded).toHaveLength(2); // the first Play's own load
+    expect(notes(item(loaded, 1))).toEqual(notes(loadPlayback(doc).file));
+    expect(s.tickShifts).toEqual([0, 0]);
     s.destroy();
   });
 });
@@ -84,7 +107,7 @@ describe('PlaybackController on AlphaSynth: transport and clock', () => {
     const s = session();
     await s.controller.load(melodicTracksDocument(1)); // one 4/4 bar at 120 bpm: 2000 ms
     expect(s.controller.status).toBe('ready');
-    expect(s.controller.play()).toBe(true);
+    expect(await s.play()).toBe(true);
     const readings: number[] = [];
     let changed = false;
     s.playThrough(10_000, () => {
@@ -111,7 +134,7 @@ describe('PlaybackController on AlphaSynth: transport and clock', () => {
   it('pause holds the clock; play resumes it', async () => {
     const s = session();
     await s.controller.load(melodicTracksDocument(1));
-    s.controller.play();
+    await s.play();
     s.playThrough(500);
     s.controller.pause();
     const held = s.controller.clock.now();
@@ -132,7 +155,7 @@ describe('PlaybackController on AlphaSynth: mute, solo and volume', () => {
     const doc = melodicTracksDocument(2);
     await s.controller.load(doc);
     mix(s.controller, ids(doc));
-    s.controller.play();
+    await s.play();
     s.playThrough();
     const result = energy(s.rendered(), 0, 3);
     s.destroy();
@@ -161,11 +184,11 @@ describe('PlaybackController on AlphaSynth: mute, solo and volume', () => {
     await s.controller.load(doc);
     for (const id of ids(doc)) s.controller.setTrackMix(id, { mute: true });
     await s.controller.load(structuredClone(doc)); // same id: still muted
-    s.controller.play();
+    await s.play();
     s.playThrough();
     const sameId = energy(s.rendered(), 0, 100);
     await s.controller.load({ ...structuredClone(doc), id: OTHER_ID });
-    s.controller.play();
+    await s.play();
     s.playThrough();
     const total = energy(s.rendered(), 0, 100);
     expect(sameId).toBe(0);
@@ -194,6 +217,77 @@ describe('PlaybackController on AlphaSynth: fail closed', () => {
     expect(energy(s.rendered(), 0, 100)).toBe(0);
     controller.dispose();
     s.controller.dispose();
+    s.destroy();
+  });
+});
+
+describe('PlaybackController on AlphaSynth: lazy Playback MIDI (ADR-0008)', () => {
+  it('every S5 scenario: the score end the player reports is the same before and after the first Play', async () => {
+    const scenarios = [
+      ...s5Corpus(),
+      ...s5OrderScenarios(),
+      ...s5SurfaceScenarios(),
+      ...s5CombinationScenarios(),
+    ];
+    const s = session();
+    const ends: { endTime: number; endTick: number }[] = [];
+    s.synth.midiLoaded.on((e) => ends.push({ endTime: e.endTime, endTick: e.endTick }));
+    const loaded: Parameters<Parameters<typeof s.midiLoad.on>[0]>[0][] = [];
+    s.midiLoad.on((file) => loaded.push(file));
+    for (const scenario of scenarios) {
+      const before = ends.length;
+      const result = await s.controller.load(scenario.doc);
+      expect(result.ok, scenario.name).toBe(true);
+      expect(await s.play(), scenario.name).toBe(true);
+      s.controller.pause();
+      expect(ends.length - before, scenario.name).toBe(2); // the load, then the first Play
+      const [atLoad, atPlay] = [item(ends, before), item(ends, before + 1)];
+      expect(atLoad.endTick, scenario.name).toBe(atPlay.endTick);
+      // Equal up to the order of alphaTab's per-event time sums (score-end.test.ts).
+      expect(Math.abs(atLoad.endTime - atPlay.endTime), scenario.name).toBeLessThanOrEqual(1e-9);
+      // The player plays exactly the eager Playback MIDI.
+      expect(notes(item(loaded, loaded.length - 1)), scenario.name).toEqual(
+        notes(loadPlayback(scenario.doc).file),
+      );
+    }
+    expect(scenarios.length).toBeGreaterThanOrEqual(45);
+    s.destroy();
+  });
+
+  it('plays a repeat to the end; Play again replays from the start without a new preparation', async () => {
+    const s = session();
+    let prepared = 0;
+    s.midiLoad.on(() => prepared++);
+    await s.controller.load(repeatAfterRepeatDocument());
+    expect(await s.play()).toBe(true);
+    const first = s.playThrough();
+    expect(s.controller.clock.now()).toMatchObject({ ms: 0, state: 'stopped' }); // the end
+    expect(s.controller.audio.state).toBe('idle');
+    expect(await s.play()).toBe(true);
+    const second = s.playThrough();
+    expect(prepared).toBe(2); // the load and the first Play only
+    expect(second).toBeCloseTo(first, 0);
+    s.destroy();
+  });
+
+  it('a seek before the first Play: the synthesizer plays from there', async () => {
+    const s = session();
+    const twoBars = pedalDocument([
+      {
+        bars: [
+          [60, 62, 64, 65],
+          [67, 67, 67, 67],
+        ],
+      },
+    ]); // two 4/4 bars at 120 bpm: 4000 ms
+    await s.controller.load(twoBars);
+    expect(s.controller.seek(3840)).toBe(true); // the second bar
+    expect(await s.play()).toBe(true);
+    // alphaTab seeks through milliseconds and reports the tick back (as for any seek).
+    expect(Math.abs(s.synth.tickPosition - 3840)).toBeLessThanOrEqual(5);
+    const played = s.playThrough();
+    expect(played).toBeGreaterThan(1500); // one bar, not two and not none
+    expect(played).toBeLessThan(2500);
     s.destroy();
   });
 });

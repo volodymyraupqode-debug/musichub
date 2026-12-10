@@ -5,11 +5,12 @@
 // `controller-offline.test.ts`.
 import type * as alphaTab from '@coderline/alphatab';
 import type { MhdDocument, Track } from '@musichub/music-model';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DOCUMENT_ID } from '../test-support/fixtures.js';
 import {
   Emitter,
   EmitterOfT,
+  loadPlayback,
   notes,
   quietSettings,
   renderMidi,
@@ -29,6 +30,16 @@ import {
 } from './controller.js';
 import type { RenderRequest, ScoreRenderer } from './controller-types.js';
 import * as entry from '../index.js';
+import type * as MidiModule from './midi.js';
+import { generatePlaybackMidi } from './midi.js';
+
+// Counts Playback MIDI generations (ADR-0008: none at load, one per prepared document); the real
+// generator runs unchanged. A test can make one generation throw.
+vi.mock('./midi.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof MidiModule>();
+  return { ...actual, generatePlaybackMidi: vi.fn(actual.generatePlaybackMidi) };
+});
+const generations = () => vi.mocked(generatePlaybackMidi).mock.calls.length;
 import { allTracksRenderer, renderScoreOf, type RenderTarget } from './renderer.js';
 
 const OTHER_ID = '0195f2a4-7c3e-7a10-9b2d-000000000002';
@@ -37,6 +48,8 @@ function fakeApi() {
   const calls: string[] = [];
   const files: alphaTab.midi.MidiFile[] = [];
   const state = { ready: true, playResult: true as boolean | undefined };
+  /** MIDI loads triggered and answered (`deliver`); the first Play's preparation needs an answer. */
+  const loads = { triggered: 0, answered: 0 };
   let speed = 1;
   let tick = 0;
   const api = {
@@ -76,6 +89,13 @@ function fakeApi() {
       calls.push(`seek ${value}`);
       tick = value;
     },
+    get timePosition() {
+      return (tick * 500) / 960;
+    },
+    set timePosition(value: number) {
+      calls.push(`time ${value}`);
+      tick = (value * 960) / 500;
+    },
     get playbackSpeed() {
       return speed;
     },
@@ -98,11 +118,22 @@ function fakeApi() {
       api.score = score;
       const midi = renderMidi(score, api.settings);
       files.push(midi.file);
+      loads.triggered++;
+      api.midiLoad.trigger(midi.file);
+    },
+    // alphaTab's `loadMidiForScore` for the rendered Score (the first Play's own load, ADR-0008).
+    loadMidiForScore() {
+      calls.push('loadMidiForScore');
+      if (!api.score) return;
+      const midi = renderMidi(api.score, api.settings);
+      files.push(midi.file);
+      loads.triggered++;
       api.midiLoad.trigger(midi.file);
     },
   } satisfies ControllerTarget & { renderScore: (score: alphaTab.model.Score) => void };
   /** The worker's answer to the last MIDI load: `midiLoaded`, then `readyForPlayback`. */
   const deliver = (endTime = 2000, endTick = 3840) => {
+    loads.answered++;
     api.midiLoaded.trigger({
       currentTime: 0,
       currentTick: 0,
@@ -114,7 +145,7 @@ function fakeApi() {
     });
     if (state.ready) api.playerReady.trigger();
   };
-  return { api, calls, files, state, deliver };
+  return { api, calls, files, state, deliver, loads };
 }
 
 function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRenderer) {
@@ -142,6 +173,16 @@ function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRende
     time = t;
   };
   const liveTimers = () => timers.filter((timer) => timer.live).length;
+  /**
+   * Completes a first Play's preparation (ADR-0008): runs the yield timer (alphaTab's
+   * `loadMidiForScore` follows), answers every unanswered MIDI load as the worker does, and lets
+   * the microtasks run (position restored, the player started).
+   */
+  const prepare = async (endTime?: number, endTick?: number) => {
+    advance(time);
+    while (fake.loads.answered < fake.loads.triggered) fake.deliver(endTime, endTick);
+    for (let i = 0; i < 10; i++) await flush();
+  };
   const requests: RenderRequest[] = [];
   const base = renderer ? renderer(fake.api) : allTracksRenderer(fake.api);
   const controller = createPlaybackController({
@@ -176,7 +217,18 @@ function setup(renderer?: (api: ReturnType<typeof fakeApi>['api']) => ScoreRende
     time = t;
     return controller.clock.now();
   };
-  return { ...fake, controller, requests, position, playing, at, advance, liveTimers };
+  return {
+    ...fake,
+    controller,
+    requests,
+    position,
+    playing,
+    at,
+    advance,
+    liveTimers,
+    prepare,
+    now: () => time,
+  };
 }
 
 /** Channel state after the log: mute and solo since the last reset, the last volume per channel. */
@@ -231,6 +283,13 @@ async function loaded(s: ReturnType<typeof setup>, doc: MhdDocument) {
   return result;
 }
 
+/** Prepares the Playback MIDI with a first Play, then pauses: later Plays are synchronous. */
+async function primed(s: ReturnType<typeof setup>) {
+  expect(s.controller.play()).toBe(true);
+  await s.prepare();
+  s.controller.pause();
+}
+
 describe('PlaybackController: renderer boundary and load', () => {
   it('builds both Scores, renders through the injected renderer and waits for the player', async () => {
     const s = setup();
@@ -238,14 +297,22 @@ describe('PlaybackController: renderer boundary and load', () => {
     const result = s.controller.load(doc);
     expect(s.requests).toHaveLength(1);
     expect(s.requests[0]).toMatchObject({ documentId: DOCUMENT_ID, document: doc });
-    expect(s.controller.status).toBe('loading'); // MIDI rewritten, worker not answered yet
+    expect(s.controller.status).toBe('loading'); // MIDI silenced, worker not answered yet
     expect(s.controller.play()).toBe(false);
     s.deliver();
     await expect(result).resolves.toMatchObject({ ok: true, documentId: DOCUMENT_ID });
     expect(s.controller.status).toBe('ready');
-    // The rendered Score is the Render Score (every track), the player got the Playback MIDI.
+    // The rendered Score is the Render Score (every track); the player got its silenced MIDI
+    // (ADR-0008: the Playback MIDI is built at the first Play) ...
     expect(renderScoreOf(item(s.requests, 0).score).tracks).toHaveLength(2);
-    expect(notes(item(s.files, 0)).length).toBeGreaterThan(0);
+    expect(notes(item(s.files, 0))).toEqual([]);
+    expect(s.calls).not.toContain('loadMidiForScore');
+    // ... and the Playback MIDI at the first Play.
+    expect(s.controller.play()).toBe(true);
+    await s.prepare();
+    expect(s.calls.filter((call) => call === 'loadMidiForScore')).toHaveLength(1);
+    expect(notes(item(s.files, 1)).length).toBeGreaterThan(0);
+    expect(s.calls.at(-1)).toBe('play');
   });
 
   it('works with any ScoreRenderer, including an asynchronous one', async () => {
@@ -344,9 +411,10 @@ describe('PlaybackController: renderer boundary and load', () => {
 });
 
 describe('PlaybackController: transport', () => {
-  it('delegates play, pause, stop, seek and speed once ready', async () => {
+  it('delegates play, pause, stop, seek and speed once ready (Playback MIDI prepared)', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
+    await primed(s);
     s.calls.length = 0;
     expect(s.controller.play()).toBe(true);
     s.controller.pause();
@@ -360,6 +428,7 @@ describe('PlaybackController: transport', () => {
   it("returns false when alphaTab's play() refuses", async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
+    await primed(s);
     s.state.playResult = false;
     expect(s.controller.play()).toBe(false);
     s.state.playResult = undefined;
@@ -486,8 +555,14 @@ describe('PlaybackController: settings follow the MHD document id (owner decisio
     expect(reset).toBeGreaterThanOrEqual(0);
     expect(s.calls.slice(0, reset).some((call) => call.startsWith('mute'))).toBe(false);
     expect(channelState(s.calls).muted).toEqual([]);
-    // After a reset the hook re-applies the Playback transposition pitches.
-    expect(s.calls[reset + 1]).toMatch(/^pitches /);
+    // The Playback MIDI's own load (first Play, ADR-0008) resets the channels too; after that
+    // reset the hook re-applies the Playback transposition pitches.
+    s.calls.length = 0;
+    await primed(s);
+    const prepared = s.calls.indexOf('reset');
+    expect(prepared).toBeGreaterThanOrEqual(0);
+    expect(s.calls[prepared + 1]).toMatch(/^pitches /);
+    expect(channelState(s.calls).muted).toEqual([]);
   });
 });
 
@@ -681,10 +756,14 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     const { state, attempt, diagnostic } = s.controller.audio;
     return { state, attempt, code: diagnostic?.code ?? null };
   };
-  /** Play at `t`; alphaTab's Playing state follows; returns the attempt number. */
-  const play = (s: ReturnType<typeof setup>, t: number) => {
+  /**
+   * Play at `t` (the first Play of a document prepares its Playback MIDI, ADR-0008); alphaTab's
+   * Playing state follows; returns the attempt number.
+   */
+  const play = async (s: ReturnType<typeof setup>, t: number) => {
     s.advance(t);
     expect(s.controller.play()).toBe(true);
+    await s.prepare();
     s.playing(t);
     return s.controller.audio.attempt;
   };
@@ -702,7 +781,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
     expect(audioOf(s)).toEqual({ state: 'idle', attempt: 0, code: null });
-    play(s, 100);
+    await play(s, 100);
     expect(audioOf(s)).toEqual({ state: 'starting', attempt: 1, code: null });
     expect(s.at(400).state).toBe('waiting'); // the transport plays; no audio yet
     audioAt(s, 500, 0);
@@ -713,7 +792,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('no audio within the start deadline: stalled, audio-not-started (not "no device")', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     s.advance(AUDIO_START_TIMEOUT_MS - 1);
     expect(audioOf(s).state).toBe('starting');
     s.advance(AUDIO_START_TIMEOUT_MS);
@@ -727,7 +806,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('a suspended AudioContext that resumes later: stalled, then running by itself (no retry)', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     s.advance(AUDIO_START_TIMEOUT_MS);
     expect(audioOf(s).code).toBe('audio-not-started');
     s.calls.length = 0;
@@ -739,7 +818,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('audio stops during playback (an interrupted or closed AudioContext): stalled, audio-interrupted; it recovers', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     audioAt(s, 300, 0);
     audioAt(s, 800, 500);
     s.advance(800 + AUDIO_STALL_MS - AUDIO_CHECK_INTERVAL_MS);
@@ -753,7 +832,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('positions that keep coming keep it running; no timer is left after Stop', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     for (let t = 200; t <= 10_000; t += 200) audioAt(s, t, t - 200);
     expect(audioOf(s).state).toBe('running');
     s.controller.stop();
@@ -765,21 +844,26 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
     s.state.playResult = false;
-    expect(s.controller.play()).toBe(false);
+    // The first Play is accepted and prepares the Playback MIDI; then the player refuses.
+    expect(s.controller.play()).toBe(true);
+    await s.prepare();
     expect(audioOf(s)).toEqual({ state: 'failed', attempt: 1, code: 'player-failed' });
     expect(s.liveTimers()).toBe(0);
+    // A later Play (the Playback MIDI is ready) is refused synchronously, as before.
+    expect(s.controller.play()).toBe(false);
+    expect(audioOf(s)).toEqual({ state: 'failed', attempt: 2, code: 'player-failed' });
     s.state.playResult = true;
-    play(s, 100);
-    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 2, code: null });
+    await play(s, 100);
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 3, code: null });
     audioAt(s, 300, 0);
-    expect(audioOf(s)).toEqual({ state: 'running', attempt: 2, code: null });
+    expect(audioOf(s)).toEqual({ state: 'running', attempt: 3, code: null });
   });
 
   it('Play while starting or running asks the player once; Play while stalled starts a new attempt', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
     s.calls.length = 0;
-    play(s, 0);
+    await play(s, 0);
     expect(s.controller.play()).toBe(true);
     expect(s.controller.play()).toBe(true);
     expect(s.calls.filter((call) => call === 'play')).toHaveLength(1);
@@ -819,7 +903,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('a Pause state still on its way from before Play does not end the new attempt', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     audioAt(s, 200, 0);
     s.controller.pause();
     s.advance(300);
@@ -834,7 +918,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('the end of the score (alphaTab stops the player) ends the attempt', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     audioAt(s, 200, 0);
     stateEvent(s, 2200, 0, true);
     expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
@@ -845,7 +929,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
   it('a new document while starting: idle; the old deadline and old positions change nothing', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
-    play(s, 0);
+    await play(s, 0);
     const next = s.controller.load(melodicTracksDocument(2)); // midiLoad: alphaTab stops the player
     expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
     audioAt(s, 100, 0); // a position of the old MIDI, before the new midiLoaded
@@ -861,7 +945,7 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     await loaded(s, melodicTracksDocument(1));
     const seen: string[] = [];
     s.controller.onAudioChange((status) => seen.push(`${status.state} ${status.attempt}`));
-    play(s, 0);
+    await play(s, 0);
     s.controller.dispose();
     audioAt(s, 100, 0);
     stateEvent(s, 150, 1);
@@ -878,13 +962,13 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     const off = s.controller.onAudioChange((status) =>
       seen.push(`${status.state}${status.diagnostic ? ` ${status.diagnostic.code}` : ''}`),
     );
-    play(s, 0);
+    await play(s, 0);
     s.advance(AUDIO_START_TIMEOUT_MS);
     audioAt(s, 6000, 0);
     audioAt(s, 6100, 100); // no change: no call
     s.controller.pause();
     off();
-    play(s, 7000);
+    await play(s, 7000);
     expect(seen).toEqual(['starting', 'stalled audio-not-started', 'running', 'idle']);
   });
 });
@@ -928,5 +1012,342 @@ describe('PlaybackController: the player cannot be prepared', () => {
     s.api.player.midiLoadFailed.trigger(new Error('late'));
     await loaded(s, melodicTracksDocument(2));
     expect(s.controller.status).toBe('ready');
+  });
+});
+
+describe('PlaybackController: lazy Playback MIDI (ADR-0008)', () => {
+  /** A loaded controller; `before` is the generation count after the load. */
+  async function ready(doc = melodicTracksDocument(2)) {
+    const s = setup();
+    await loaded(s, doc);
+    return { s, doc, before: generations() };
+  }
+  const count = (s: ReturnType<typeof setup>, call: string) =>
+    s.calls.filter((entry) => entry === call).length;
+  const audio = (s: ReturnType<typeof setup>) => {
+    const { state, attempt, diagnostic } = s.controller.audio;
+    return { state, attempt, code: diagnostic?.code ?? null, feature: diagnostic?.feature ?? null };
+  };
+
+  it('a load builds no Playback MIDI: the player gets the silenced Render MIDI, status ready', async () => {
+    const before = generations();
+    const { s } = await ready();
+    expect(generations()).toBe(before);
+    expect(s.controller.status).toBe('ready');
+    expect(notes(item(s.files, 0))).toEqual([]);
+    expect(count(s, 'loadMidiForScore')).toBe(0);
+  });
+
+  it('the first Play generates once and plays exactly the eager Playback MIDI', async () => {
+    const { s, doc, before } = await ready();
+    expect(s.controller.play()).toBe(true);
+    expect(audio(s).state).toBe('starting');
+    expect(generations()).toBe(before); // play() returns before the work (one yield)
+    expect(count(s, 'play')).toBe(0);
+    await s.prepare();
+    expect(generations()).toBe(before + 1);
+    expect(count(s, 'loadMidiForScore')).toBe(1);
+    expect(count(s, 'play')).toBe(1);
+    expect(notes(item(s.files, 1))).toEqual(notes(loadPlayback(doc).file));
+    expect(s.controller.status).toBe('ready');
+  });
+
+  it('concurrent Plays share one preparation and ask the player once', async () => {
+    const { s, before } = await ready();
+    expect([s.controller.play(), s.controller.play(), s.controller.play()]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    s.advance(s.now()); // the preparation starts: alphaTab's MIDI load, no answer yet
+    expect(s.controller.play()).toBe(true);
+    expect(s.controller.status).toBe('ready'); // the document stays ready while it prepares
+    await s.prepare();
+    expect(generations()).toBe(before + 1);
+    expect(count(s, 'loadMidiForScore')).toBe(1);
+    expect(count(s, 'play')).toBe(1);
+    expect(audio(s)).toMatchObject({ state: 'starting', attempt: 1 });
+  });
+
+  it('a later Play reuses the Playback MIDI: synchronous, no generation, no MIDI load', async () => {
+    const { s, before } = await ready();
+    s.controller.play();
+    await s.prepare();
+    s.controller.pause();
+    s.calls.length = 0;
+    expect(s.controller.play()).toBe(true);
+    expect(s.calls).toEqual(['play']);
+    expect(generations()).toBe(before + 1);
+  });
+
+  it.each([
+    ['before the preparation starts', false],
+    ['while the player loads the Playback MIDI', true],
+  ])(
+    'Pause %s: the player is not started; the next Play reuses the preparation',
+    async (_when, started) => {
+      const { s, before } = await ready();
+      s.controller.play();
+      if (started) s.advance(s.now());
+      s.controller.pause();
+      expect(audio(s)).toMatchObject({ state: 'idle', attempt: 1 });
+      await s.prepare();
+      expect(count(s, 'play')).toBe(0);
+      expect(audio(s).state).toBe('idle');
+      expect(s.controller.play()).toBe(true); // resume after the preparation: immediate
+      expect(count(s, 'play')).toBe(1);
+      expect(generations()).toBe(before + 1);
+      expect(count(s, 'loadMidiForScore')).toBe(1);
+    },
+  );
+
+  it('Stop while preparing: the player is not started and continues from 0', async () => {
+    const { s } = await ready();
+    expect(s.controller.seek(1920)).toBe(true);
+    s.controller.play();
+    s.advance(s.now());
+    s.controller.stop();
+    await s.prepare();
+    expect(count(s, 'play')).toBe(0);
+    expect(s.calls.filter((call) => /^(seek|time) /.test(call)).at(-1)).toBe('time 0');
+  });
+
+  it('a seek before the first Play acts on the player at once and is kept through the preparation', async () => {
+    const { s } = await ready();
+    s.calls.length = 0;
+    expect(s.controller.seek(960)).toBe(true);
+    expect(s.calls).toEqual(['seek 960']); // the silenced MIDI keeps the time line: seeking works
+    s.controller.play();
+    await s.prepare();
+    const after = s.calls.slice(s.calls.indexOf('loadMidiForScore'));
+    // alphaTab's load moves the player to 0; the controller restores the position, then plays.
+    // (A seek not yet confirmed by the player is restored as that tick.)
+    expect(after.filter((call) => call.startsWith('seek') || call === 'play')).toEqual([
+      'seek 960',
+      'play',
+    ]);
+  });
+
+  it("a confirmed position is restored by the clock's time, not by alphaTab's rounded tick", async () => {
+    const { s } = await ready();
+    // alphaTab's seek to 0 after a load reports tick 1 (tick → ms → tick); restoring that tick
+    // would move the player by another tick.
+    s.position(10, { currentTime: 0, currentTick: 1, isSeek: true });
+    s.calls.length = 0;
+    s.controller.play();
+    await s.prepare();
+    expect(s.calls.filter((call) => /^(seek|time) /.test(call) || call === 'play')).toEqual([
+      'time 0',
+      'play',
+    ]);
+  });
+
+  it('a seek while the Playback MIDI loads is where the player continues', async () => {
+    const { s } = await ready();
+    s.controller.play();
+    s.advance(s.now());
+    s.calls.length = 0;
+    expect(s.controller.seek(1920)).toBe(true);
+    expect(s.calls).toEqual([]); // the player is between files: nothing sent yet
+    await s.prepare();
+    expect(s.calls.filter((call) => call.startsWith('seek') || call === 'play')).toEqual([
+      'seek 1920',
+      'play',
+    ]);
+  });
+
+  it('speed and track mix set before the first Play are in effect when it plays', async () => {
+    const { s, doc } = await ready();
+    s.controller.setSpeed(0.5);
+    expect(s.controller.setTrackMix(idOf(doc, 1), { mute: true })).toMatchObject({
+      status: 'applied',
+    });
+    s.calls.length = 0;
+    s.controller.play();
+    await s.prepare();
+    const beforePlay = s.calls.slice(0, s.calls.indexOf('play'));
+    expect(channelState(beforePlay).muted).toEqual([2, 3]); // re-applied after the reset
+    expect(s.api.playbackSpeed).toBe(0.5);
+    expect(s.controller.speed).toBe(0.5);
+    expect(s.controller.trackMix(idOf(doc, 1))).toMatchObject({ mute: true });
+  });
+
+  it('a new document while the preparation waits to start: never prepared, never played', async () => {
+    const { s, before } = await ready(melodicTracksDocument(1));
+    s.controller.play();
+    const next = s.controller.load({ ...melodicTracksDocument(2), id: OTHER_ID });
+    expect(audio(s)).toMatchObject({ state: 'idle', attempt: 1 });
+    await s.prepare(); // the yield runs: the preparation is stale and loads nothing
+    await expect(next).resolves.toMatchObject({ ok: true });
+    expect(count(s, 'loadMidiForScore')).toBe(0);
+    expect(count(s, 'play')).toBe(0);
+    expect(generations()).toBe(before);
+    expect(s.controller.status).toBe('ready');
+  });
+
+  it.each([
+    ['a replacement', () => ({ ...melodicTracksDocument(3), id: OTHER_ID })],
+    ['an edit (same id)', () => withMixer(melodicTracksDocument(2), 0, { volume: 0.25 })],
+  ])(
+    '%s while the Playback MIDI loads: the old preparation is stale; the next Play prepares the new document',
+    async (_name, make) => {
+      const { s, before } = await ready();
+      s.controller.play();
+      s.advance(s.now()); // the old document's Playback MIDI is built and sent to the player
+      expect(generations()).toBe(before + 1);
+      const doc = make();
+      const next = s.controller.load(doc);
+      expect(audio(s)).toMatchObject({ state: 'idle', attempt: 1 });
+      await s.prepare(); // the worker answers in order: the stale preparation, then the new load
+      await expect(next).resolves.toMatchObject({ ok: true });
+      expect(count(s, 'play')).toBe(0);
+      expect(s.controller.status).toBe('ready');
+      s.controller.play();
+      await s.prepare();
+      expect(generations()).toBe(before + 2);
+      expect(count(s, 'play')).toBe(1);
+      expect(notes(s.files.at(-1) ?? item(s.files, 0))).toEqual(notes(loadPlayback(doc).file));
+    },
+  );
+
+  it("an old preparation's answer arriving after a newer one began never starts the player", async () => {
+    const { s } = await ready();
+    s.controller.play();
+    s.advance(s.now()); // preparation 1 sent, no answer
+    const doc = { ...melodicTracksDocument(3), id: OTHER_ID };
+    const next = s.controller.load(doc); // load 2 sent
+    s.deliver(); // answer of preparation 1 (stale)
+    for (let i = 0; i < 10; i++) await flush();
+    expect(count(s, 'play')).toBe(0);
+    s.deliver(); // answer of load 2
+    await expect(next).resolves.toMatchObject({ ok: true });
+    s.controller.play();
+    s.advance(s.now()); // preparation 2 sent
+    expect(count(s, 'play')).toBe(0);
+    s.deliver();
+    for (let i = 0; i < 10; i++) await flush();
+    expect(count(s, 'play')).toBe(1);
+    expect(notes(s.files.at(-1) ?? item(s.files, 0))).toEqual(notes(loadPlayback(doc).file));
+  });
+
+  it('a Playback MIDI that cannot be built fails that Play only; the next Play retries and plays', async () => {
+    const { s, before } = await ready();
+    vi.mocked(generatePlaybackMidi).mockImplementationOnce(() => {
+      throw new Error('generator failed');
+    });
+    expect(s.controller.play()).toBe(true);
+    await s.prepare();
+    expect(audio(s)).toEqual({
+      state: 'failed',
+      attempt: 1,
+      code: 'playback-failed',
+      feature: 'playback.midi',
+    });
+    expect(count(s, 'play')).toBe(0);
+    expect(notes(item(s.files, 1))).toEqual([]); // silenced, never the Render MIDI
+    expect(s.controller.status).toBe('ready'); // the document stays loaded
+    expect(s.controller.diagnostics).toEqual([]); // no load diagnostic
+    expect(s.controller.play()).toBe(true);
+    await s.prepare();
+    expect(generations()).toBe(before + 2);
+    expect(count(s, 'play')).toBe(1);
+    expect(audio(s)).toMatchObject({ state: 'starting', attempt: 2, code: null });
+  });
+
+  it('a Playback MIDI the player cannot load fails that Play only; the next Play retries', async () => {
+    const { s, before } = await ready();
+    s.controller.play();
+    s.advance(s.now());
+    s.loads.answered++; // the worker answers this load with midiLoadFailed instead of midiLoaded
+    s.api.player.midiLoadFailed.trigger(new Error('worker could not load'));
+    for (let i = 0; i < 10; i++) await flush();
+    expect(audio(s)).toEqual({
+      state: 'failed',
+      attempt: 1,
+      code: 'player-failed',
+      feature: 'player.midi',
+    });
+    expect(s.controller.status).toBe('ready');
+    expect(count(s, 'play')).toBe(0);
+    s.controller.play();
+    await s.prepare();
+    expect(count(s, 'play')).toBe(1);
+    expect(generations()).toBe(before + 2); // a failed result is never reused
+  });
+
+  it.each([
+    ['before the preparation starts', false],
+    ['while the player loads the Playback MIDI', true],
+  ])(
+    'dispose %s: nothing reaches the player afterwards, no timer is left',
+    async (_when, started) => {
+      const { s, before } = await ready();
+      s.controller.play();
+      if (started) s.advance(s.now());
+      s.controller.dispose();
+      await s.prepare();
+      expect(count(s, 'play')).toBe(0);
+      expect(count(s, 'loadMidiForScore')).toBe(started ? 1 : 0);
+      expect(generations()).toBe(before + (started ? 1 : 0));
+      expect(s.liveTimers()).toBe(0);
+      expect(s.controller.status).toBe('disposed');
+      expect(s.controller.play()).toBe(false);
+    },
+  );
+
+  it("alphaTab's own MIDI reload after the preparation drops it: the next Play prepares again", async () => {
+    const { s, before } = await ready();
+    s.controller.play();
+    await s.prepare();
+    s.controller.pause();
+    s.api.loadMidiForScore(); // e.g. alphaTab reloading after a setting change (not requested)
+    s.deliver();
+    for (let i = 0; i < 10; i++) await flush();
+    expect(notes(s.files.at(-1) ?? item(s.files, 0))).toEqual([]); // deferred: silenced
+    s.calls.length = 0;
+    s.controller.play();
+    await s.prepare();
+    expect(generations()).toBe(before + 2);
+    expect(s.calls.filter((call) => call === 'loadMidiForScore' || call === 'play')).toEqual([
+      'loadMidiForScore',
+      'play',
+    ]);
+  });
+
+  it("the clock: alphaTab's seek to 0 after the Playback MIDI load is not taken; the restored position is", async () => {
+    const { s } = await ready();
+    s.position(10, { currentTime: 500, currentTick: 960, isSeek: true }); // the user's seek
+    expect(s.at(20)).toMatchObject({ tick: 960 });
+    s.controller.play();
+    s.advance(s.now());
+    s.deliver(2000, 3840); // the Playback MIDI is loaded ...
+    s.position(30, { currentTime: 0, currentTick: 0, isSeek: true }); // ... alphaTab seeks to 0
+    expect(s.at(40)).toMatchObject({ tick: 960 }); // not taken
+    for (let i = 0; i < 10; i++) await flush();
+    s.position(50, { currentTime: 500, currentTick: 960, isSeek: true }); // the restore
+    expect(s.at(60)).toMatchObject({ tick: 960 });
+    expect(count(s, 'play')).toBe(1);
+  });
+
+  it('the score end: from the silenced MIDI at load, from the Playback MIDI after the first Play', async () => {
+    const s = setup();
+    const result = s.controller.load(melodicTracksDocument(1));
+    s.deliver(2000, 3840); // the silenced MIDI's end (it equals the Playback MIDI's, score-end tests)
+    await result;
+    s.playing(0);
+    s.position(0, { currentTime: 0, currentTick: 0 });
+    expect(s.at(10_000)).toMatchObject({ ms: 2000, tick: 3840 }); // capped at the end
+    s.controller.stop();
+    s.api.playerStateChanged.trigger({ state: 0, stopped: true });
+    s.controller.play();
+    s.advance(s.now());
+    s.deliver(3000, 5760); // a different end would be taken from the Playback MIDI
+    s.position(s.now(), { currentTime: 0, currentTick: 0, isSeek: true }); // alphaTab's seek to 0
+    for (let i = 0; i < 10; i++) await flush();
+    expect(count(s, 'play')).toBe(1);
+    s.playing(10_000);
+    s.position(10_000, { currentTime: 0, currentTick: 0, isSeek: true }); // the restored position
+    s.position(10_000, { currentTime: 0, currentTick: 0 }); // the first audio position
+    expect(s.at(30_000)).toMatchObject({ ms: 3000, tick: 5760 });
   });
 });

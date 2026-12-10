@@ -27,6 +27,9 @@ export const DIAGNOSTIC_CODES = [
   'audio-not-started',
   'audio-interrupted',
   'player-failed',
+  // Lazy Playback MIDI (ADR-0008): the Playback MIDI of the loaded document could not be built at
+  // Play. The Play request fails; the document stays loaded and a later Play tries again.
+  'playback-failed',
 ] as const;
 
 export type DiagnosticCode = (typeof DIAGNOSTIC_CODES)[number];

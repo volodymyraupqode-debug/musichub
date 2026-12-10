@@ -44,6 +44,10 @@ export type ClockDriver = {
   detach(): void;
 };
 
+/** What `accept` is asked about: the kind of player event (and for a position, whether it seeks). */
+export type DriverEvent =
+  { kind: 'loaded' } | { kind: 'state' } | { kind: 'position'; isSeek: boolean };
+
 /** Playback speed of an event, or undefined when its tempos cannot give one. */
 export function eventSpeed(
   e: Pick<PlayerPosition, 'originalTempo' | 'modifiedTempo'>,
@@ -67,7 +71,7 @@ export function eventTicksPerSecond(e: Pick<PlayerPosition, 'modifiedTempo'>): n
 export function driveClock(
   api: ClockDriverTarget,
   clock: AudioAnchoredClock,
-  options: { accept?: () => boolean } = {},
+  options: { accept?: (event: DriverEvent) => boolean } = {},
 ): ClockDriver {
   const accept = options.accept ?? (() => true);
   const outcomes = new Map<PositionOutcome, number>();
@@ -75,7 +79,7 @@ export function driveClock(
   let rate: number | null | undefined;
 
   const offLoaded = api.midiLoaded.on((e) => {
-    if (!attached || !accept()) return;
+    if (!attached || !accept({ kind: 'loaded' })) return;
     const speed = eventSpeed(e);
     const valid =
       speed !== undefined &&
@@ -86,13 +90,13 @@ export function driveClock(
     clock.setScoreEnd(valid ? { ms: e.endTime * speed, tick: e.endTick } : null);
   });
   const offState = api.playerStateChanged.on((e) => {
-    if (!attached || !accept()) return;
+    if (!attached || !accept({ kind: 'state' })) return;
     clock.setTransport(
       e.state === synth.PlayerState.Playing ? 'playing' : e.stopped ? 'stopped' : 'paused',
     );
   });
   const offPosition = api.playerPositionChanged.on((e) => {
-    if (!attached || !accept()) return;
+    if (!attached || !accept({ kind: 'position', isSeek: e.isSeek })) return;
     const next = eventTicksPerSecond(e);
     if (next !== rate) {
       clock.setTickRate(next);

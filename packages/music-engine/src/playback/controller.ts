@@ -23,6 +23,21 @@
 // are played. Each accepted Play is an attempt with a number; a timer or event of an older attempt
 // changes nothing. No retry is made on the user's behalf.
 //
+// Lazy Playback MIDI (ADR-0008, accepted 2026-12-10): a load builds both Scores and renders, but the
+// `midiLoad` hook defers the Playback MIDI: the player gets the Render MIDI silenced (the tempo map
+// and the end, no channel event), so `ready` means "rendered, the player has this document's time
+// line, Play can be accepted"; seeking, the clock's score end and the channel settings work as
+// before. The first Play prepares the Playback MIDI through a lazy slot (`lazy-slot.ts`): it yields
+// once, calls alphaTab's public `loadMidiForScore()` (the same MIDI load `renderScore` runs, so
+// alphaTab's own MIDI path stays the only one), lets the hook build the Playback MIDI in that load,
+// waits for the player's answer, restores the position and then starts the player. Concurrent Plays
+// share the preparation; a later Play reuses it until the next MIDI load. Every MIDI load the
+// controller did not request for Play (a new document, an edit, alphaTab's own reload) invalidates
+// it: a preparation then resolves stale and never starts the player. A failed preparation (the
+// Playback MIDI cannot be built, or the player cannot load it) fails that Play only (`audio`
+// `failed`, `playback-failed` or `player-failed`); the document stays loaded and a later Play tries
+// again.
+//
 // Channel settings (owner decision 2): alphaTab keeps channel mute and solo across MIDI loads and
 // `resetChannelStates` also clears transposition pitches. After every MIDI load, and on every mix
 // change, the controller resets the channel states, lets the hook re-apply the Playback pitches and
@@ -38,7 +53,12 @@ import type { Diagnostic } from '../diagnostics/diagnostic.js';
 import { invalidRenderResult, renderScoreOf } from '../render/to-alphatab.js';
 import { validateForConversion } from '../render/validated.js';
 import { AudioAnchoredClock, type TimeSource } from './clock.js';
-import { driveClock, type ClockDriver, type ClockDriverTarget } from './clock-driver.js';
+import {
+  driveClock,
+  type ClockDriver,
+  type ClockDriverTarget,
+  type DriverEvent,
+} from './clock-driver.js';
 import type {
   PlaybackAudioState,
   PlaybackAudioStatus,
@@ -50,6 +70,7 @@ import type {
   TrackMixState,
 } from './controller-types.js';
 import { attachPlaybackScore, channelSharers, type HookTarget } from './hook.js';
+import { createLazySlot } from './lazy-slot.js';
 import { resolveMix, type ResolvedMix, type TrackMixOverride } from './mix.js';
 import { renderScoreHandle } from './renderer.js';
 import { playbackScoreOf } from './to-playback-score.js';
@@ -94,14 +115,53 @@ export type ControllerTarget = Omit<HookTarget, 'player'> &
     readonly player: ChannelPlayer | null;
     readonly isReadyForPlayback: boolean;
     tickPosition: number;
+    /** Player time in ms at the playback speed (MUSIC_ENGINE.md §2.5). */
+    timePosition: number;
     playbackSpeed: number;
     play(): boolean | undefined;
     pause(): void;
     stop(): void;
+    /**
+     * alphaTab's public MIDI load for the rendered Score (since 1.6.0; MUSIC_ENGINE.md §2): the
+     * same load `renderScore` runs for a new Score (Render MIDI → `midiLoad` → player).
+     */
+    loadMidiForScore(): void;
   };
 
 type LoadEntry = { doc: MhdDocument; score: alphaTab.model.Score; playback: PlaybackBuild };
 type Pending = { entry: LoadEntry; finish: (result: PlaybackLoadResult) => void };
+
+/** Why a first-Play preparation did not load the Playback MIDI (ADR-0008). */
+class PreparationFailure extends Error {
+  constructor(
+    readonly kind: 'playback' | 'player' | 'superseded',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A player position to restore after the first Play's MIDI load: a tick the controller asked for
+ * (not yet confirmed by the player), or the clock's score time (ms at speed 1). alphaTab reports a
+ * tick back through milliseconds (tick → ms → tick can move it by a tick or two), so a confirmed
+ * position is restored by time, which round-trips exactly.
+ */
+type Restore = { tick: number } | { ms: number };
+
+/** The controller's own MIDI load for the first Play of a document (ADR-0008). */
+type Preparation = {
+  readonly entry: LoadEntry;
+  /** The MIDI load (request number) it is answered by; set in `midiLoad`. */
+  index?: number;
+  /** The hook built the Playback MIDI in that load. */
+  generated: boolean;
+  /** Where the player continues: the position before the load, or a seek or Stop made meanwhile. */
+  restore: Restore;
+  readonly resolve: (index: number) => void;
+  readonly reject: (failure: PreparationFailure) => void;
+  done: boolean;
+};
 
 export function createPlaybackController(options: {
   api: ControllerTarget;
@@ -121,6 +181,7 @@ export function createPlaybackController(options: {
   let requested = 0;
   let received = 0;
   let lastRewritten = 0;
+  let lastDeferred = 0;
   let documentId: string | undefined;
   let speed = 1;
   const overrides = new Map<string, TrackMixOverride>();
@@ -136,6 +197,30 @@ export function createPlaybackController(options: {
   let driver: ClockDriver | undefined;
   let offAudioPosition: Unsubscribe = () => {};
   const loadIsCurrent = () => received === requested;
+  // Lazy Playback MIDI (see the header). `wantPlayback` is true only inside the controller's own
+  // `loadMidiForScore()` call: every other MIDI load is deferred by the hook.
+  let wantPlayback = false;
+  let preparing: Preparation | undefined;
+  let cancelBegin: (() => void) | undefined;
+  /** alphaTab seeks to 0 right after `midiLoaded`; after a preparation that seek is not the user's. */
+  let skipSeek = 0;
+  /** A position the controller asked for (seek, Stop) that the player has not confirmed yet. */
+  let pendingPosition: Restore | undefined;
+  /** Every MIDI load is answered, or the only outstanding one is this document's preparation. */
+  const settled = () =>
+    loadIsCurrent() ||
+    (preparing?.index !== undefined && preparing.index === requested && received === requested - 1);
+  const acceptEvent = (event: DriverEvent) => {
+    if (!loadIsCurrent()) return false;
+    if (event.kind === 'position' && event.isSeek) {
+      if (skipSeek > 0) {
+        skipSeek--;
+        return false;
+      }
+      pendingPosition = undefined;
+    }
+    return true;
+  };
   const replaceClock = (drive: boolean) => {
     driver?.detach();
     driver = undefined;
@@ -145,7 +230,7 @@ export function createPlaybackController(options: {
     clock = new AudioAnchoredClock({ time });
     clockOff = clock.onSeek(emitSeek);
     if (drive) {
-      driver = driveClock(api, clock, { accept: loadIsCurrent });
+      driver = driveClock(api, clock, { accept: acceptEvent });
       // After the driver, so the clock has taken the position when the check reads it.
       offAudioPosition = api.playerPositionChanged.on(onAudioPosition);
     }
@@ -179,7 +264,7 @@ export function createPlaybackController(options: {
     cancelAudioTimer = undefined;
   };
   const playbackDiagnostic = (
-    code: 'audio-not-started' | 'audio-interrupted' | 'player-failed',
+    code: 'audio-not-started' | 'audio-interrupted' | 'player-failed' | 'playback-failed',
     feature: string,
     detail: string,
   ): Diagnostic => ({ code, severity: 'error', aspect: 'playback', feature, mhdIds: [], detail });
@@ -213,17 +298,34 @@ export function createPlaybackController(options: {
     };
     cancelAudioTimer = schedule(check, AUDIO_CHECK_INTERVAL_MS);
   };
-  const startAttempt = (): number => {
+  /** A new attempt, `starting`; the start deadline runs from when the player is asked to play. */
+  const beginAttempt = (): number => {
     clearAudioTimer();
     const attempt = audio.attempt + 1;
     awaitingPlay = true;
     setAudio('starting', null, attempt);
+    return attempt;
+  };
+  const armStartDeadline = (attempt: number) => {
+    clearAudioTimer();
     cancelAudioTimer = schedule(() => {
       cancelAudioTimer = undefined;
       if (disposed || audio.attempt !== attempt || audio.state !== 'starting') return;
       setAudio('stalled', NOT_STARTED(), attempt);
     }, AUDIO_START_TIMEOUT_MS);
-    return attempt;
+  };
+  /** Asks alphaTab to play for `attempt` (its Playback MIDI is loaded). */
+  const startPlayer = (attempt: number): boolean => {
+    armStartDeadline(attempt);
+    if (api.play() === true) return true;
+    clearAudioTimer();
+    awaitingPlay = false;
+    setAudio(
+      'failed',
+      playbackDiagnostic('player-failed', 'player.play', 'The player refused to start.'),
+      attempt,
+    );
+    return false;
   };
   function onAudioPosition() {
     if (disposed || !loadIsCurrent()) return;
@@ -274,14 +376,113 @@ export function createPlaybackController(options: {
 
   const hook = attachPlaybackScore(api, (score) => builds.get(score)?.playback, {
     afterChannelState: applyChannels,
+    deferred: () => !wantPlayback,
   });
   const ready = () =>
-    !disposed &&
-    !failed &&
-    current !== undefined &&
-    midiOk &&
-    loadIsCurrent() &&
-    api.isReadyForPlayback;
+    !disposed && !failed && current !== undefined && midiOk && settled() && api.isReadyForPlayback;
+
+  // --- First-Play preparation (ADR-0008) --------------------------------------------------------
+  /** The player answered the preparation's MIDI load: restore the position, then settle. */
+  const answer = (prep: Preparation, playerLoaded: boolean) => {
+    if (preparing === prep) preparing = undefined;
+    // A microtask: after the rest of alphaTab's load (its seek to 0 follows `midiLoaded` in the
+    // same call in Node, in a later message in a browser) and after the hook's channel microtask.
+    void Promise.resolve().then(() => {
+      if (prep.done) return;
+      if (disposed || current !== prep.entry || !loadIsCurrent()) {
+        settle(prep, new PreparationFailure('superseded', 'A later MIDI load replaced it'));
+        return;
+      }
+      pendingPosition = prep.restore;
+      if ('tick' in prep.restore) api.tickPosition = prep.restore.tick;
+      else api.timePosition = prep.restore.ms / speed;
+      if (!playerLoaded) {
+        settle(
+          prep,
+          new PreparationFailure('player', 'The player could not load the Playback MIDI'),
+        );
+      } else if (!prep.generated) {
+        settle(
+          prep,
+          new PreparationFailure(
+            'playback',
+            hook.state.failures.at(-1) ?? 'The Playback MIDI could not be built',
+          ),
+        );
+      } else {
+        settle(prep);
+      }
+    });
+  };
+  const settle = (prep: Preparation, failure?: PreparationFailure) => {
+    if (prep.done) return;
+    prep.done = true;
+    if (preparing === prep) preparing = undefined;
+    if (failure) prep.reject(failure);
+    else prep.resolve(prep.index ?? requested);
+  };
+  /** Ends a preparation that can no longer load this document's Playback MIDI. */
+  const abortPreparation = (reason: string) => {
+    cancelBegin?.();
+    cancelBegin = undefined;
+    if (preparing) settle(preparing, new PreparationFailure('superseded', reason));
+  };
+  const slot = createLazySlot<number>({
+    generate: (_revision, signal) =>
+      new Promise<number>((resolve, reject) => {
+        // Yield once: `play()` returns and `starting` can be shown before the main thread builds
+        // the Playback MIDI (≈ 0.2 s on 300 bars × 8 tracks in Node, ADR-0008).
+        const begin = () => {
+          cancelBegin = undefined;
+          const entry = current;
+          if (disposed || signal.stale || !entry || !settled()) {
+            reject(new PreparationFailure('superseded', 'The document changed before Play'));
+            return;
+          }
+          const prep: Preparation = {
+            entry,
+            generated: false,
+            restore: pendingPosition ?? { ms: clock.now().ms },
+            resolve,
+            reject,
+            done: false,
+          };
+          preparing = prep;
+          wantPlayback = true;
+          try {
+            api.loadMidiForScore();
+          } catch (error) {
+            settle(
+              prep,
+              new PreparationFailure(
+                'playback',
+                `alphaTab could not load the MIDI (${error instanceof Error ? error.message : 'unknown error'})`,
+              ),
+            );
+          } finally {
+            wantPlayback = false;
+          }
+          if (prep.index === undefined) {
+            settle(prep, new PreparationFailure('playback', 'alphaTab loaded no MIDI'));
+          }
+          // Otherwise the player's answer (`midiLoaded` or `midiLoadFailed`) settles it, or a later
+          // MIDI load or `dispose` does.
+        };
+        cancelBegin = schedule(begin, 0);
+      }),
+  });
+  const preparationDiagnostic = (error: unknown): Diagnostic =>
+    error instanceof PreparationFailure && error.kind === 'player'
+      ? playbackDiagnostic(
+          'player-failed',
+          'player.midi',
+          'The player could not load the MIDI of this score.',
+        )
+      : playbackDiagnostic(
+          'playback-failed',
+          'playback.midi',
+          'The Playback MIDI of this score could not be built. The score stays loaded; Play tries again.',
+        );
 
   const fail = (
     reason: 'render-failed' | 'playback-failed' | 'player-failed',
@@ -312,6 +513,12 @@ export function createPlaybackController(options: {
   // `midiLoaded` sends both; the answer is never counted past the requests.)
   const offMidiFailed = api.player?.midiLoadFailed.on(() => {
     if (received < requested) received++;
+    // The answer to the first Play's own MIDI load: that Play fails, the document stays loaded.
+    const prep = preparing;
+    if (prep?.index !== undefined && prep.index === received && loadIsCurrent()) {
+      answer(prep, false);
+      return;
+    }
     playerFailed('midi');
   });
   // The transport: alphaTab's Playing confirms the attempt; a later Pause or Stop (also the end of
@@ -338,9 +545,32 @@ export function createPlaybackController(options: {
   // Registered after the hook's listeners (the hook rewrites first) and before any clock driver.
   const offMidiLoad = api.midiLoad.on(() => {
     requested++;
+    const prep = preparing;
+    if (
+      wantPlayback &&
+      prep &&
+      prep.index === undefined &&
+      current === prep.entry &&
+      api.score === prep.entry.score
+    ) {
+      // The first Play's own load of this document: the attempt, the clock (the player's seeks
+      // before `midiLoaded` are refused by the load accounting) and the settings stay.
+      prep.index = requested;
+      prep.generated = hook.state.rewritten > lastRewritten;
+      lastRewritten = hook.state.rewritten;
+      lastDeferred = hook.state.deferred;
+      return;
+    }
+    // Any other MIDI load (a new document, an edit, alphaTab's own reload) replaces the player's
+    // MIDI: a prepared Playback MIDI is gone and a running preparation is stale.
+    abortPreparation('A later MIDI load replaced the preparation');
+    slot.invalidate();
+    skipSeek = 0;
+    pendingPosition = undefined;
     endAttempt(); // alphaTab stops the player for every MIDI load
-    midiOk = hook.state.rewritten > lastRewritten;
+    midiOk = hook.state.deferred > lastDeferred || hook.state.rewritten > lastRewritten;
     lastRewritten = hook.state.rewritten;
+    lastDeferred = hook.state.deferred;
     const entry = api.score ? builds.get(api.score) : undefined;
     replaceClock(true);
     emitSeek(0);
@@ -370,6 +600,12 @@ export function createPlaybackController(options: {
     if (!loadIsCurrent()) return;
     if (current && api.playbackSpeed !== speed) api.playbackSpeed = speed;
     applyChannels();
+    const prep = preparing;
+    if (prep?.index === received) {
+      skipSeek = 1;
+      answer(prep, true);
+      return;
+    }
     finishIfReady();
   });
   // After the hook's `playerReady` listener, which already re-applied the channels.
@@ -401,7 +637,7 @@ export function createPlaybackController(options: {
       if (failed) return 'failed';
       if (!current) return 'empty';
       if (!midiOk) return 'failed';
-      return loadIsCurrent() && api.isReadyForPlayback ? 'ready' : 'loading';
+      return settled() && api.isReadyForPlayback ? 'ready' : 'loading';
     },
     get diagnostics() {
       return diagnostics();
@@ -490,19 +726,28 @@ export function createPlaybackController(options: {
     },
     play() {
       if (!ready()) return false;
-      // No second attempt while audio starts or runs; a stalled attempt is started again (alphaTab
-      // then asks its AudioContext to resume once more).
+      // No second attempt while audio starts or runs (also while the first Play prepares the
+      // Playback MIDI); a stalled attempt is started again (alphaTab then asks its AudioContext to
+      // resume once more).
       if (audio.state === 'starting' || audio.state === 'running') return true;
-      const attempt = startAttempt();
-      if (api.play() === true) return true;
-      clearAudioTimer();
-      awaitingPlay = false;
-      setAudio(
-        'failed',
-        playbackDiagnostic('player-failed', 'player.play', 'The player refused to start.'),
-        attempt,
-      );
-      return false;
+      if (slot.peek() !== undefined && !preparing) return startPlayer(beginAttempt());
+      // The first Play of this document (or after a failed one): prepare the Playback MIDI, then
+      // start, unless this attempt ended meanwhile (Pause, Stop, a new document, dispose).
+      const attempt = beginAttempt();
+      void slot.get().then((result) => {
+        if (disposed || audio.attempt !== attempt || audio.state !== 'starting') return;
+        if (result.ok) {
+          startPlayer(attempt);
+          return;
+        }
+        awaitingPlay = false;
+        if (result.reason === 'failed') {
+          setAudio('failed', preparationDiagnostic(result.error), attempt);
+        } else {
+          setAudio('idle', null, attempt);
+        }
+      });
+      return true;
     },
     pause() {
       if (disposed) return;
@@ -512,10 +757,19 @@ export function createPlaybackController(options: {
     stop() {
       if (disposed) return;
       endAttempt();
+      pendingPosition = { ms: 0 };
+      if (preparing) preparing.restore = pendingPosition;
       api.stop();
     },
     seek(tick) {
       if (!ready() || !Number.isFinite(tick) || tick < 0) return false;
+      pendingPosition = { tick };
+      // While the first Play loads the Playback MIDI, the player is between files: the seek is
+      // where the player continues once it has the file.
+      if (preparing) {
+        preparing.restore = pendingPosition;
+        return true;
+      }
       api.tickPosition = tick;
       return true;
     },
@@ -564,6 +818,8 @@ export function createPlaybackController(options: {
       endAttempt();
       audioListeners.clear();
       disposed = true;
+      abortPreparation('The controller was disposed');
+      slot.dispose();
       hook.detach();
       offMidiLoad();
       offMidiLoaded();

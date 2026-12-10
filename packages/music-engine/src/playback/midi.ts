@@ -74,3 +74,38 @@ function dropTempoAfterEnd(midi: alphaTab.midi.MidiFile, end: number): void {
     for (const event of kept) track.events.push(event);
   }
 }
+
+/**
+ * Turns a MIDI file into its silent placeholder (ADR-0008): only the tempo map, time signatures,
+ * metronome ticks and the End of Track stay; every channel event (notes, controllers, programs,
+ * bends, rests) goes. The placeholder keeps the player's time line — seeking, alphaTab's cursor
+ * and the score end (`midiLoaded` `endTime`/`endTick`) work as with the full file — and sounds
+ * nothing (A8.3: the Render Score's MIDI never plays). A tempo change at or after the End of Track
+ * is dropped as `generatePlaybackMidi` drops it (MUSIC_ENGINE.md §3.5 *End of the score*).
+ */
+export function silenceMidiFile(midi: alphaTab.midi.MidiFile): void {
+  let end = 0;
+  for (const track of midi.tracks) {
+    for (const event of track.events) {
+      if (event instanceof alphaTab.midi.EndOfTrackEvent && event.tick > end) end = event.tick;
+    }
+  }
+  let tempo = false; // the first tempo change always stays: the player needs one to seek
+  for (const track of midi.tracks) {
+    const kept = track.events.filter((event) => {
+      if (event instanceof alphaTab.midi.TempoChangeEvent) {
+        const keep = !tempo || event.tick < end;
+        tempo = true;
+        return keep;
+      }
+      return (
+        event instanceof alphaTab.midi.EndOfTrackEvent ||
+        event instanceof alphaTab.midi.TimeSignatureEvent ||
+        event instanceof alphaTab.midi.AlphaTabMetronomeEvent
+      );
+    });
+    // In place, without spreading the events into arguments (S3 audit F1).
+    track.events.length = 0;
+    for (const event of kept) track.events.push(event);
+  }
+}

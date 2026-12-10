@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtInArticulations } from '../render/articulations.js';
 import { invalidRenderResult, renderScoreOf, toAlphaTab } from '../render/to-alphatab.js';
 import { validateForConversion, type ValidatedDocument } from '../render/validated.js';
-import { loadPlayback, notes, offlineApi } from '../test-support/playback-midi.js';
+import { loadPlayback, notes, offlineApi, yieldSchedule } from '../test-support/playback-midi.js';
 import { toPlaybackScoreReference } from '../test-support/playback-score-reference.js';
 import { PLAYBACK_SYNTHETIC, pedalDocument } from '../test-support/playback-synthetic.js';
 import { RENDER_INPUTS } from '../test-support/render-inputs.js';
@@ -57,16 +57,24 @@ afterEach(() => {
 
 function session() {
   const offline = offlineApi();
+  const timers = yieldSchedule();
   const controller = createPlaybackController({
     api: offline.api,
     renderer: allTracksRenderer(offline.api),
     time: () => 0,
+    schedule: timers.schedule,
   });
   const loaded: alphaTab.midi.MidiFile[] = [];
   offline.midiLoad.on((file) => loaded.push(file));
   return {
     controller,
     loaded,
+    /** The first Play's Playback MIDI load (ADR-0008), then a pause. */
+    prepare: async () => {
+      controller.play();
+      await timers.settle();
+      controller.pause();
+    },
     dispose: () => {
       controller.dispose();
       offline.destroy();
@@ -302,15 +310,18 @@ describe('consecutive loads: no stale Score, no leakage between loads', () => {
         rhythmicDocument(16),
         first,
       ];
+      const played: alphaTab.midi.MidiFile[] = [];
       for (const doc of sequence) {
         await expect(s.controller.load(doc)).resolves.toMatchObject({ ok: true });
-        expect(notes(s.loaded.at(-1) ?? new alphaTab.midi.MidiFile())).toEqual(
-          notes(loadPlayback(doc).file),
-        );
+        expect(notes(s.loaded.at(-1) ?? new alphaTab.midi.MidiFile())).toEqual([]); // deferred
+        await s.prepare(); // the first Play builds this document's Playback MIDI (ADR-0008)
+        const file = s.loaded.at(-1) ?? new alphaTab.midi.MidiFile();
+        played.push(file);
+        expect(notes(file)).toEqual(notes(loadPlayback(doc).file));
       }
       // The first and the last load (the same document) play the same MIDI.
-      expect(notes(s.loaded.at(-1) ?? new alphaTab.midi.MidiFile())).toEqual(
-        notes(s.loaded[0] ?? new alphaTab.midi.MidiFile()),
+      expect(notes(played.at(-1) ?? new alphaTab.midi.MidiFile())).toEqual(
+        notes(played[0] ?? new alphaTab.midi.MidiFile()),
       );
     } finally {
       s.dispose();

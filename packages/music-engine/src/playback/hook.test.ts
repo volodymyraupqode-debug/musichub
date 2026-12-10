@@ -34,6 +34,16 @@ function graceOnExcludedTrack(): MhdDocument {
   return doc;
 }
 
+/** The events a silenced MIDI keeps (ADR-0008): tempo, time signature, metronome, End of Track. */
+const metaOnly = (events: readonly alphaTab.midi.MidiEvent[]) =>
+  events.filter(
+    (e) =>
+      e instanceof alphaTab.midi.TempoChangeEvent ||
+      e instanceof alphaTab.midi.TimeSignatureEvent ||
+      e instanceof alphaTab.midi.AlphaTabMetronomeEvent ||
+      e instanceof alphaTab.midi.EndOfTrackEvent,
+  );
+
 const tempoEvents = (file: alphaTab.midi.MidiFile) =>
   file.events
     .filter((e): e is alphaTab.midi.TempoChangeEvent => e instanceof alphaTab.midi.TempoChangeEvent)
@@ -52,7 +62,7 @@ describe('the hook replaces the Render MIDI with the Playback MIDI', () => {
     expect(notes(file).some((n) => n.track === 18)).toBe(true);
     api.midiLoad.trigger(file);
     // Synchronous: alphaTab passes this very file to the player right after the event.
-    expect(state).toEqual({ midiLoads: 1, rewritten: 1, failures: [] });
+    expect(state).toEqual({ midiLoads: 1, rewritten: 1, deferred: 0, failures: [] });
     const played = notes(file);
     expect(played.some((n) => n.track === 18)).toBe(false);
     expect(
@@ -120,6 +130,30 @@ describe('fail closed (A8.3)', () => {
     ]);
   });
 
+  it('when the Playback MIDI of a build cannot be made, the MIDI is silenced: time line kept, no channel event (ADR-0008)', () => {
+    const doc = melodicTracksDocument(2);
+    const rendered = render(doc);
+    const { api } = fakeApi(rendered.score);
+    const broken = build(doc);
+    const { state } = attachPlaybackScore(api, () => ({
+      ...broken,
+      get keyboardTracks(): ReadonlySet<number> {
+        throw new Error('broken');
+      },
+    }));
+    const file = renderMidi(rendered.score).file;
+    const timeLine = metaOnly(file.events);
+    expect(() => api.midiLoad.trigger(file)).not.toThrow();
+    expect(notes(file)).toEqual([]);
+    expect(file.events).toEqual(timeLine);
+    expect(timeLine.some((e) => e instanceof alphaTab.midi.TempoChangeEvent)).toBe(true);
+    expect(timeLine.some((e) => e instanceof alphaTab.midi.EndOfTrackEvent)).toBe(true);
+    expect(state).toMatchObject({ rewritten: 0, deferred: 0 });
+    expect(state.failures).toEqual([
+      'The Playback MIDI could not be built (broken); the MIDI is silenced',
+    ]);
+  });
+
   it('a Playback Score that needs a larger tick shift than the Render Score fails closed', () => {
     const withGrace = melodicTracksDocument(1);
     const b = createBuilder('TS');
@@ -130,9 +164,12 @@ describe('fail closed (A8.3)', () => {
     const { api } = fakeApi(rendered.score);
     const { state } = attachPlaybackScore(api, () => build(withGrace));
     const file = renderMidi(rendered.score).file;
+    const timeLine = metaOnly(file.events);
     api.midiLoad.trigger(file);
-    expect(file.events).toEqual([]);
+    expect(notes(file)).toEqual([]);
+    expect(file.events).toEqual(timeLine); // silenced: the Render time line, no channel event
     expect(state.failures[0]).toMatch(/needs tick shift \d+; the Render Score has 0/);
+    expect(state.failures[0]).toMatch(/the MIDI is silenced$/);
   });
 
   it('a failed load clears the previous Playback Score: playerReady sets no stale volumes', async () => {
@@ -387,7 +424,7 @@ describe('hook lifecycle (fake AlphaTabApi; Node only)', () => {
       const file = renderMidi(rendered.score).file;
       api.midiLoad.trigger(file);
       await Promise.resolve();
-      expect(hook.state).toEqual({ midiLoads: 1, rewritten: 1, failures: [] });
+      expect(hook.state).toEqual({ midiLoads: 1, rewritten: 1, deferred: 0, failures: [] });
       expect(playerState(calls).volumes).toEqual(playbackVolumes(playback));
       hook.detach();
       expect([api.midiLoad.size, api.playerReady.size]).toEqual([0, 0]);
@@ -484,7 +521,7 @@ describe('hook lifecycle (fake AlphaTabApi; Node only)', () => {
     expect(notes(loaded)).toEqual(before);
     expect(before.some((n) => n.track === 18)).toBe(true);
     expect(calls).toEqual([]);
-    expect(hook.state).toEqual({ midiLoads: 0, rewritten: 0, failures: [] });
+    expect(hook.state).toEqual({ midiLoads: 0, rewritten: 0, deferred: 0, failures: [] });
     // The next MIDI load is rewritten.
     const next = renderMidi(rendered.score).file;
     api.midiLoad.trigger(next);
