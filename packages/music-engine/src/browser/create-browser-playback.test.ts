@@ -51,6 +51,10 @@ function fakeApi() {
     midiLoaded: new EmitterOfT<PlayerPosition>(),
     playerStateChanged: new EmitterOfT<PlayerStateChange>(),
     playerPositionChanged: new EmitterOfT<PlayerPosition>(),
+    renderStarted: new EmitterOfT<boolean>(),
+    renderFinished: new EmitterOfT<unknown>(),
+    postRenderFinished: new Emitter(),
+    renderer: { partialRenderFinished: new EmitterOfT<{ id: string }>() },
     isReadyForPlayback: true,
     tickPosition: 0,
     timePosition: 0,
@@ -93,23 +97,56 @@ function fakeApi() {
     api.playerReady.size +
     api.midiLoaded.size +
     api.playerStateChanged.size +
-    api.playerPositionChanged.size;
+    api.playerPositionChanged.size +
+    api.renderStarted.size +
+    api.renderFinished.size +
+    api.postRenderFinished.size +
+    api.renderer.partialRenderFinished.size;
   return { api, calls, rendered, state, deliver, listeners };
 }
 
-function setup() {
+/**
+ * A container with alphaTab's placeholders (`.at-surface > div` with its expando properties):
+ * each part has a box (top, height) in a 1000 × 800 viewport.
+ */
+function surface() {
+  type Part = { layoutResultId?: string; renderedResultId?: string; top: number; height: number };
+  const parts: Part[] = [];
+  const element = (part: Part) =>
+    Object.assign(part, {
+      getBoundingClientRect: () => ({
+        top: part.top,
+        bottom: part.top + part.height,
+        left: 0,
+        right: 900,
+        width: 900,
+        height: part.height,
+      }),
+    });
+  const container = {
+    nodeName: 'DIV',
+    querySelectorAll: (selector: string) => {
+      expect(selector).toBe('.at-surface > div');
+      return parts.map(element);
+    },
+  } as unknown as HTMLElement;
+  return { container, parts };
+}
+
+function setup(container: HTMLElement = CONTAINER, clock = { now: 0 }) {
   const fake = fakeApi();
   const timers = yieldSchedule();
   const created: { container: HTMLElement; settings: alphaTab.json.SettingsJson }[] = [];
   const playback = createBrowserPlaybackWith(
-    { container: CONTAINER, assetBaseUrl: ASSETS },
+    { container, assetBaseUrl: ASSETS },
     {
       createApi: (container, settings) => {
         created.push({ container, settings });
         return fake.api;
       },
-      time: () => 0,
+      time: () => clock.now,
       schedule: timers.schedule,
+      viewport: () => ({ width: 1000, height: 800 }),
     },
   );
   /** The first Play's preparation (ADR-0008): alphaTab's MIDI load, the worker's answer. */
@@ -384,5 +421,107 @@ describe('public API (O2)', () => {
       const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
       expect(source, file).not.toContain('@coderline/alphatab');
     }
+  });
+});
+
+describe('render progress (S3 browser benchmark; observation only)', () => {
+  /** A load whose render the fake alphaTab answers with the given steps. */
+  function rendered(s: ReturnType<typeof setup>) {
+    const seen: string[] = [];
+    const off = s.playback.onRender((p) =>
+      seen.push(`${p.generation} ${p.stage}${p.selfStarted ? ' self' : ''} @${p.time}`),
+    );
+    return { seen, off };
+  }
+
+  it('a generation per render the controller requests; alphaTab steps carry it', () => {
+    const clock = { now: 5 };
+    const { container, parts } = surface();
+    const s = setup(container, clock);
+    const { seen } = rendered(s);
+    expect(s.playback.renderGeneration).toBe(0);
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    expect(s.playback.renderGeneration).toBe(1);
+    clock.now = 6;
+    s.api.renderStarted.trigger(false);
+    parts.push({ layoutResultId: 'a', top: 0, height: 300 });
+    s.api.renderFinished.trigger({});
+    parts[0] = { ...parts[0], renderedResultId: 'a', top: 0, height: 300 };
+    clock.now = 9;
+    s.api.renderer.partialRenderFinished.trigger({ id: 'a' });
+    s.api.postRenderFinished.trigger();
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    expect(seen).toEqual([
+      '1 requested @5',
+      '1 started @6',
+      '1 layout-finished @6',
+      '1 partial-committed @9',
+      '1 finished @9',
+      '2 requested @9',
+    ]);
+  });
+
+  it('a partial result that has no place in the current layout is not reported (stale)', () => {
+    const { container, parts } = surface();
+    const s = setup(container);
+    const { seen } = rendered(s);
+    parts.push({ layoutResultId: 'new', top: 0, height: 100 });
+    s.api.renderer.partialRenderFinished.trigger({ id: 'old' }); // alphaTab drops it too
+    expect(seen).toEqual([]);
+  });
+
+  it('a render alphaTab starts by itself (a resize) keeps the generation and is marked', () => {
+    const s = setup();
+    const { seen } = rendered(s);
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    s.api.renderStarted.trigger(false);
+    s.api.postRenderFinished.trigger();
+    s.api.renderStarted.trigger(true);
+    s.api.postRenderFinished.trigger();
+    expect(seen.map((line) => line.replace(/ @.*/, ''))).toEqual([
+      '1 requested',
+      '1 started',
+      '1 finished',
+      '1 started self',
+      '1 finished self',
+    ]);
+  });
+
+  it('listeners: a throwing one changes nothing, removal and dispose detach everything', () => {
+    const s = setup();
+    s.playback.onRender(() => {
+      throw new Error('listener failed');
+    });
+    const { seen, off } = rendered(s);
+    expect(() =>
+      s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')),
+    ).not.toThrow();
+    off();
+    s.api.renderStarted.trigger(false);
+    expect(seen).toHaveLength(1);
+    s.playback.dispose();
+    expect(s.listeners()).toBe(0);
+    expect(s.playback.onRender(() => seen.push('after dispose'))).toBeTypeOf('function');
+    s.api.postRenderFinished.trigger();
+    expect(seen).toHaveLength(1);
+    expect(s.playback.viewportRendered()).toBe(false);
+  });
+
+  it('viewportRendered: every on-screen part of the current layout shows its result', () => {
+    const { container, parts } = surface();
+    const s = setup(container);
+    expect(s.playback.viewportRendered()).toBe(false); // no layout yet
+    parts.push(
+      { layoutResultId: 'a', top: 0, height: 400 },
+      { layoutResultId: 'b', top: 400, height: 400 },
+      { layoutResultId: 'c', top: 900, height: 400 }, // below the 800 px viewport
+    );
+    expect(s.playback.viewportRendered()).toBe(false);
+    Object.assign(parts[0] ?? {}, { renderedResultId: 'a' });
+    expect(s.playback.viewportRendered()).toBe(false);
+    Object.assign(parts[1] ?? {}, { renderedResultId: 'b' });
+    expect(s.playback.viewportRendered()).toBe(true); // c is off screen (lazy loading)
+    Object.assign(parts[1] ?? {}, { layoutResultId: 'b2' }); // a new layout of that part
+    expect(s.playback.viewportRendered()).toBe(false);
   });
 });

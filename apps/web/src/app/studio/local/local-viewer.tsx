@@ -9,10 +9,16 @@ import {
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
 import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { exportSummary, gpFileName, type ExportSummary } from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+import {
+  createLoadPaintProbe,
+  type LoadPaintProbe,
+  type LoadPaintRun,
+} from '@/lib/perf/load-paint';
+import { browserClock, installPerfBridge, perfEnabled } from '@/lib/perf/perf-bridge';
 import { loadFailureMessage, PLAYBACK_UNAVAILABLE, playbackProblem } from '@/lib/playback-problem';
 import {
   formatPosition,
@@ -73,10 +79,45 @@ export function LocalViewer() {
   const downloadUrls = useRef(new Set<string>());
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
+  /**
+   * The load-to-first-painted-frame probe (S3 browser benchmark), only when the page enabled it
+   * (`perf-bridge.ts`); otherwise null and nothing below measures anything.
+   */
+  const perf = useRef<LoadPaintProbe | null>(null);
+  /** The measured load waiting for the viewer's `ready` state to reach the DOM. */
+  const perfReady = useRef<LoadPaintRun | null>(null);
+  /**
+   * The request whose `ready` state was set last. A token, not the status: two loads in a row can
+   * go `ready` → `loading` → `ready` within one React commit (a busy main thread), so the status
+   * alone may not change.
+   */
+  const [readyRequest, setReadyRequest] = useState(0);
+  const showDocumentRef = useRef<(doc: MhdDocument, name: string) => LoadPaintRun | null>(
+    () => null,
+  );
 
   useEffect(() => {
     readyRef.current = status === 'ready';
   }, [status]);
+
+  // After React committed `ready` to the DOM, before the browser paints it.
+  useLayoutEffect(() => {
+    if (status !== 'ready' || !perfReady.current) return;
+    perfReady.current.uiReady();
+    perfReady.current = null;
+  }, [status, readyRequest]);
+
+  useEffect(() => {
+    if (!perfEnabled()) return;
+    const probe = createLoadPaintProbe({ clock: browserClock });
+    perf.current = probe;
+    const uninstall = installPerfBridge(probe, (doc, name) => showDocumentRef.current(doc, name));
+    return () => {
+      uninstall();
+      probe.dispose();
+      perf.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const requests = request; // the counter object, not a rendered node
@@ -107,32 +148,53 @@ export function LocalViewer() {
     };
   }, []);
 
-  const open = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
+  /** A new request: clears what the previous file showed; returns its id. */
+  const beginRequest = (name: string, next: ViewerStatus): number => {
     const id = ++request.current;
-    setStatus('importing');
-    setFileName(file.name);
+    setStatus(next);
+    setFileName(name);
     setSettled(null);
     openedDocument.current = null;
     setExportResult(null);
     setError(null);
     setMessages([]);
     setTracks([]);
+    return id;
+  };
+
+  const open = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    const id = beginRequest(file.name, 'importing');
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (id !== request.current) return;
+    const run = perf.current?.begin(`file:${file.name}`) ?? null;
+    run?.mark('import-start');
     const imported = importLocalScore(bytes);
+    run?.mark('import-done');
     setMessages(imported.messages);
     if (!imported.ok) {
+      run?.loadResolved(false, 'import-failed');
       setStatus('failed');
       setError('The file could not be imported.');
       return;
     }
-    setTracks(imported.document.tracks.map((track) => track.name));
+    await show(imported.document, id, run);
+  };
+
+  /**
+   * Loads an imported document into the PlaybackController (creating it on first use) and shows
+   * its state: the application's load path, also used by the benchmark bridge.
+   */
+  const show = async (doc: MhdDocument, id: number, run: LoadPaintRun | null) => {
+    setTracks(doc.tracks.map((track) => track.name));
     let instance = playback.current;
     if (!instance) {
       const element = container.current;
-      if (!element) return;
+      if (!element) {
+        run?.loadResolved(false, 'no-container');
+        return;
+      }
       try {
         instance = createBrowserPlayback({
           container: element,
@@ -141,26 +203,47 @@ export function LocalViewer() {
         });
       } catch {
         // The engine's own message is not shown: it can be browser-specific.
+        run?.loadResolved(false, 'playback-unavailable');
         setStatus('failed');
         setError(PLAYBACK_UNAVAILABLE);
         return;
       }
       playback.current = instance;
       instance.controller.onAudioChange(setAudio);
+      run?.mark('playback-created');
+      if (perf.current) {
+        const created = instance;
+        created.onRender((progress) =>
+          perf.current?.render(progress, () => created.viewportRendered()),
+        );
+      }
     }
     setStatus('loading');
-    const result = await instance.controller.load(imported.document);
+    run?.mark('load-start');
+    const result = await instance.controller.load(doc);
     if (id !== request.current) return; // a later file, or unmounted
+    run?.loadResolved(result.ok, result.ok ? undefined : result.reason);
     if (result.ok) {
       setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
       lastPlayback.current = instance.controller.clock.now().state;
-      openedDocument.current = imported.document;
+      openedDocument.current = doc;
+      perfReady.current = run;
+      setReadyRequest(id);
       setStatus('ready');
     } else {
       setStatus('failed');
       setError(loadFailureMessage(result.reason));
     }
   };
+  // The benchmark bridge loads a document through `show` (the latest one, after each render).
+  useEffect(() => {
+    showDocumentRef.current = (doc, name) => {
+      const id = beginRequest(name, 'loading');
+      const run = perf.current?.begin(name) ?? null;
+      void show(doc, id, run);
+      return run;
+    };
+  });
 
   const controller = () => playback.current?.controller;
   const ready = status === 'ready';
