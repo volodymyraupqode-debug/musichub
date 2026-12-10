@@ -67,6 +67,10 @@ function dropTempoAfterEnd(midi: alphaTab.midi.MidiFile, end: number): void {
     const kept = track.events.filter(
       (event) => !(event instanceof alphaTab.midi.TempoChangeEvent && event.tick >= end),
     );
-    if (kept.length !== track.events.length) track.events.splice(0, track.events.length, ...kept);
+    if (kept.length === track.events.length) continue;
+    // Refill in place without spreading the events into arguments (a long track would exceed the
+    // engine's argument limit; S3 audit F1).
+    track.events.length = 0;
+    for (const event of kept) track.events.push(event);
   }
 }
