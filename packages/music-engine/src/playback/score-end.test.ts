@@ -8,9 +8,16 @@ import { buildTimeline, type MasterBar, type MhdDocument, type Track } from '@mu
 import { describe, expect, it } from 'vitest';
 import { projectMidi } from '../export/midi-projection.js';
 import { createBuilder } from '../test-support/mhd-builder.js';
-import { renderMidi, steppedSynth } from '../test-support/playback-midi.js';
+import { notes, renderMidi, steppedSynth } from '../test-support/playback-midi.js';
+import {
+  s5CombinationScenarios,
+  s5Corpus,
+  s5OrderScenarios,
+  s5SurfaceScenarios,
+} from '../test-support/s5-corpus.js';
 import { toAlphaTab } from '../render/to-alphatab.js';
 import { rewriteMidiFile } from './hook.js';
+import { silenceMidiFile } from './midi.js';
 import { buildNoteEvents } from './note-events.js';
 import { toPlaybackScore } from './to-playback-score.js';
 
@@ -333,5 +340,77 @@ describe('sustain pedal markings after the end (P5: a pedal still down at the en
         (e) => e.type === 'controlChange' && e.controller === 64,
       ),
     ).toEqual([]);
+  });
+});
+
+// ADR-0008 (lazy Playback MIDI): until the first Play the player holds the Render MIDI silenced
+// (`silenceMidiFile`: tempo map, time signatures, metronome, End of Track; no channel event). The
+// clock driver takes the score end from every `midiLoaded`, so the silenced file must end exactly
+// where the Playback MIDI ends: the same tick, and the same milliseconds up to the order in which
+// alphaTab's sequencer sums the per-event times (it adds every event's delta; the Playback MIDI has
+// more events, so the floating-point sum can differ in the last bits).
+const SUM_ORDER_MS = 1e-9;
+
+/** The silenced Render MIDI the player holds after a load (ADR-0008). */
+function silencedMidi(doc: MhdDocument): alphaTab.midi.MidiFile {
+  const render = toAlphaTab(doc);
+  if (!render.ok) throw new Error('setup');
+  const { file } = renderMidi(render.score);
+  silenceMidiFile(file);
+  return file;
+}
+
+const ALL_S5 = () => [
+  ...s5Corpus(),
+  ...s5OrderScenarios(),
+  ...s5SurfaceScenarios(),
+  ...s5CombinationScenarios(),
+];
+
+describe('before the first Play: the silenced MIDI ends where the Playback MIDI ends (ADR-0008)', () => {
+  it.each(SCENARIOS)('%s', (_name, doc) => {
+    const silenced = silencedMidi(doc);
+    const played = synthEnd(playedMidi(doc));
+    const before = synthEnd(silenced);
+    expect(before.tick).toBe(played.tick);
+    expect(Math.abs(before.ms - played.ms)).toBeLessThanOrEqual(SUM_ORDER_MS);
+    // Silent: no channel event at all, and no tempo change at or after the end.
+    expect(notes(silenced)).toEqual([]);
+    expect(
+      silenced.events.every(
+        (e) =>
+          e instanceof alphaTab.midi.TempoChangeEvent ||
+          e instanceof alphaTab.midi.TimeSignatureEvent ||
+          e instanceof alphaTab.midi.AlphaTabMetronomeEvent ||
+          e instanceof alphaTab.midi.EndOfTrackEvent,
+      ),
+    ).toBe(true);
+    for (const tick of tempoTicks(silenced)) expect(tick).toBeLessThan(before.tick);
+  });
+
+  it('every S5 scenario (repeats, endings, jumps, fermatas, graces, lead-in, percussion)', () => {
+    let exact = 0;
+    const scenarios = ALL_S5();
+    for (const scenario of scenarios) {
+      const played = synthEnd(playedMidi(scenario.doc));
+      const before = synthEnd(silencedMidi(scenario.doc));
+      expect(before.tick, scenario.name).toBe(played.tick);
+      expect(Math.abs(before.ms - played.ms), scenario.name).toBeLessThanOrEqual(SUM_ORDER_MS);
+      if (before.ms === played.ms) exact++;
+    }
+    // Recorded, not a tolerance: most scenarios agree to the last bit.
+    expect(scenarios.length).toBeGreaterThanOrEqual(45);
+    expect(exact).toBeGreaterThanOrEqual(scenarios.length - 3);
+  });
+
+  it('the timeline is not the player end when alphaTab plays another repeat order (A10 deferred, D1)', () => {
+    // Why the clock keeps the player's end instead of the timeline's: for a D1 document alphaTab
+    // plays its own repeat order (A29 warning), and the player ends where that order ends.
+    const d1 = ALL_S5().find((s) => s.name.startsWith('a repeat end without its own start'));
+    if (!d1) throw new Error('no D1 scenario');
+    const t = timelineOf(d1.doc);
+    const before = synthEnd(silencedMidi(d1.doc));
+    expect(before.tick).toBe(synthEnd(playedMidi(d1.doc)).tick);
+    expect(before.tick).not.toBe(t.totalTicks + t.leadInTicks);
   });
 });

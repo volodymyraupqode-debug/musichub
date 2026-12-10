@@ -1,8 +1,7 @@
-// A lazily generated value with an explicit revision (S3 audit O4; docs/adr/0008-lazy-playback-midi.md,
-// status Proposed). Internal to music-engine and generic: it holds no alphaTab type and knows
-// nothing about MIDI. It is NOT wired into the PlaybackController yet: deferring the Playback MIDI
-// changes approved contract points (ADR-0002 A30–A32) that await owner decisions (the ADR lists
-// them). It is the lifecycle core such a change would use.
+// A lazily generated value with an explicit revision (S3 audit O4; docs/adr/0008-lazy-playback-midi.md).
+// Internal to music-engine and generic: it holds no alphaTab type and knows nothing about MIDI.
+// The PlaybackController uses it for the first Play's preparation (the value is the MIDI load that
+// carries the Playback MIDI; `controller.ts`).
 //
 // Rules:
 // - The caller owns the revision: `invalidate()` starts a new one for every new input (every load,

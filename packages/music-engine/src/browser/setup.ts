@@ -13,7 +13,11 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { PlaybackController } from '../playback/controller-types.js';
 import type { BrowserPlayback, BrowserPlaybackOptions, NotationColors } from './types.js';
-import { createPlaybackController, type ControllerTarget } from '../playback/controller.js';
+import {
+  createPlaybackController,
+  type ControllerTarget,
+  type Schedule,
+} from '../playback/controller.js';
 import type { TimeSource } from '../playback/clock.js';
 import { allTracksRenderer, type RenderTarget } from '../playback/renderer.js';
 import { LoadStableScrollHandler } from './scroll-handler.js';
@@ -86,6 +90,8 @@ export function createBrowserPlaybackWith(
   dependencies: {
     createApi: (container: HTMLElement, settings: alphaTab.json.SettingsJson) => BrowserApi;
     time: TimeSource;
+    /** Timers of the controller (tests inject a deterministic one). */
+    schedule?: Schedule;
   },
 ): BrowserPlayback {
   const settings = browserSettings(options.assetBaseUrl, options.notation);
@@ -96,6 +102,7 @@ export function createBrowserPlaybackWith(
       api,
       renderer: allTracksRenderer(api),
       time: dependencies.time,
+      ...(dependencies.schedule ? { schedule: dependencies.schedule } : {}),
     });
   } catch (error) {
     api.destroy();

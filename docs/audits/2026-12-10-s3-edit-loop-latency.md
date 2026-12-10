@@ -266,7 +266,7 @@ implementation still need their own tests. The prototype is not part of the bran
 | **O1** (*implemented, §12*) | `applyPedal` in linear time (single merge pass, `push` instead of array spreads); also removes F1 and the same spread in `midi.ts:70` | hook ≈ 2.6 s → ≈ 0.3 s; loadPath ≈ 3.1 s → ≈ 0.75 s (prototype: pedal 4.4 s → 0.09 s) | low: no semantic change; gate by byte-identical Playback MIDI on every input, `pedal.test.ts`, S5 parity, controller-offline tests | a bug-fix PR (owner authorisation); no ADR |
 | **O2** (*implemented, §13*) | validate once per load: an internal, branded "validated document" passed from `controller.load` to the builders | − ≈ 145 ms (2 of 3 validations) | low–medium: A1's "never convert an invalid document" must stay provable by types; `toAlphaTab`/`toPlaybackScore` keep validating when called with `unknown` | internal API change; owner review |
 | O3 (*investigated, not possible safely, §13*) | build the Playback Score without a second full `toAlphaTab` (e.g. one build, then derive the subset) | − ≈ 70 ms | medium: the Render Score must stay unchanged (A5, A28 P1 brush default only in Playback) | owner decision (A28 implementation detail) |
-| O4 (*investigated; ADR-0008 Proposed, §14*) | **A16 option 3**: render without MIDI (`api.renderer.renderScore`) and generate MIDI on Play | − B4 − hook from the paint path (≈ 0.3 s after O1); MIDI readiness moves to Play | medium–high: `api.score`, cursor and beat lookup refer to the previous Score until Play; playback-position restore and MIDI readiness must be re-specified (A9 condition 5) | **owner decision + ADR** (changes A8.7 behaviour) |
+| O4 (*implemented in the controller; ADR-0008 Accepted, §14–§15; not merged*) | **A16 option 3**: render without MIDI (`api.renderer.renderScore`) and generate MIDI on Play | − B4 − hook from the paint path (≈ 0.3 s after O1); MIDI readiness moves to Play | medium–high: `api.score`, cursor and beat lookup refer to the previous Score until Play; playback-position restore and MIDI readiness must be re-specified (A9 condition 5) | **owner decision + ADR** (changes A8.7 behaviour) |
 | O5 | **A16 option 1**: partial Render Score / render window for the visible bars | removes most of B5 and the linear part of conversion from the first paint; the S3 spike measured window + no MIDI at 244 ms median (Chromium) without a partial Score | high: hit-testing, caret, scrolling and the cursor need the full layout later; alphaTab `startBar`/`barCount` still transfers the whole Score (spike §6) | **owner decision + ADR**; Phase 3 |
 | O6 | **A16 option 2**: conversion off the main thread | moves ≈ 0.35–0.5 s of conversion off the main thread; adds serialisation of a Score (unmeasured) | high: alphaTab's API takes a Score object on the main thread | **ADR** (worker infrastructure) |
 | O7 | derived data off the paint path, computed once per document version (and NoteEvents from the Playback build instead of a third generation) | keeps ≈ 0.5 s out of every edit once Phase 2/3 consumers exist | medium: A42 defines NoteEvents from the Render Score generation; reuse must keep the S5 parity tests green | owner decision when the consumers are designed |
@@ -791,3 +791,67 @@ unless enabled; music-model 467; web 40; ui 61); `pnpm depcruise` no violations 
 `pnpm test:e2e` 198 passed. No production behaviour changed (the slot is not used by the
 controller); MIDI and GP7 fixtures byte-identical; S5 parity, grace timing, final-pickup, pedal and
 O2 suites unchanged and green.
+
+## 15. O4 implemented: the lazy PlaybackController (branch `phase1/lazy-playback-midi`, not merged)
+
+Owner decision 2026-12-10: a Playback MIDI failure is recoverable and fails only the Play that needs
+it; the other ADR-0008 points keep the existing behaviour. ADR-0008 is **Accepted** and records the
+decisions. What changed (MUSIC_ENGINE.md §5 *Lazy Playback MIDI*):
+
+- **Load.** The `midiLoad` hook defers: it silences alphaTab's Render MIDI (`silenceMidiFile`: tempo
+  map, time signatures, metronome, End of Track; no channel event). `ready` = rendered, the player
+  has the time line, Play can be accepted. No Playback MIDI generation, no pedal on the load path.
+- **First Play.** `play()` returns true at once (`audio` `starting`), yields once, calls alphaTab's
+  public `loadMidiForScore()` (audited, §2.5) in which the hook builds the Playback MIDI and pedal,
+  waits for `midiLoaded`, restores the position and starts the player. Single flight and reuse
+  through `lazy-slot.ts`; every other MIDI load invalidates it.
+- **Failures.** Build failure → `audio` `failed`, `playback-failed`; player-load failure →
+  `player-failed` (`player.midi`); the document stays `ready`; the next Play retries.
+- **Clock end.** Still from `midiLoaded`; the silenced file ends at the same tick (all 45 S5
+  scenarios and every `score-end.test.ts` scenario) and the same ms up to summation order
+  (≤ 10⁻⁹ ms). The timeline is not the player's end for D1 (A10 deferred).
+- **Second Render MIDI.** `loadMidiForScore` regenerates alphaTab's Render MIDI at the first Play
+  (≈ 115 ms on 300 × 8): the measured cost of staying on alphaTab's own MIDI path.
+
+### 15.1 Measurements
+
+Node, the integrated controller (`S3_LAZY_CONTROLLER=1`, two sessions, `data/s3-edit-loop/lazy-controller-{1,2}.json`; single-note edits, median / p95, session 1 · 2). Eager baseline: the same harness on the merged code (O2 sessions `session-o2-{1,2}`), and the function-level O4 sessions (`lazy-ab-{1,2}`: 527 · 511 ms; same-day rerun `lazy-ab-3`: 514 ms, no drift).
+
+| 300 × 8 | Eager (O2 sessions) | Lazy (integrated) |
+|---|---:|---:|
+| `load()` (edit → resolved) | 645 / 713 · 633 / 688 | **370 / 409 · 360 / 403** |
+| First Play: `play()` returns | — | 0.01 · 0.01 |
+| First Play: work (yield done → player Playing) | — | **319 / 361 · 311 / 337** |
+| — alphaTab Render MIDI (`loadMidiForScore`) | — | 117 · 113 |
+| — Playback MIDI + pedal (hook) | (in the load) | 187 · 182 |
+| — player MIDI load (AlphaSynth) | (in the load) | 10.5 · 10.5 |
+| — answer → Playing (restore, start) | — | 0.9 · 0.9 |
+| Later Play (`play()` → Playing) | synchronous | 0.007 · 0.007 |
+| Heap retained by the Playback MIDI before Play | ≈ 10.1 MB (file) | 0 |
+| Heap added by the first Play (file + in-process sequencer) | — | 18.3 MB |
+
+| Load / first Play, median (s1 · s2) | Eager load (O2) | Lazy load | First Play work |
+|---|---:|---:|---:|
+| small 8 × 4 | 2.4 · 2.2 | 1.8 · 2.4 | 1.0 · 1.3 |
+| perf-50 | 98.5 · 95.3 | 49.9 · 49.6 | 50.5 · 50.7 |
+| rhythm-100 × 4 | — | 74.1 · 73.6 | 49.5 · 49.5 |
+| perf-400 | — (function-level eager 725) | 498 · 522 | 419 · 433 |
+| perf-600 | 1363 · 1356 | 760 · 741 | 623 · 597 |
+
+A load gets ≈ 43 % faster on 300 × 8 and 600 bars. The first Play after a load pays the deferred work plus alphaTab's own Render MIDI again (≈ 115 ms on 300 × 8), so load + first Play is ≈ 40–50 ms more than an eager load (689 · 671 vs 645 · 633 ms); repeated edits without Play pay only the lazy load. Browser: not measured beyond single Playwright runs (`studio-local-large-pedal.spec.ts` annotations); no first-painted-frame claim.
+
+### 15.2 Validation
+
+2026-12-10, this machine: `pnpm format:check` and `git diff --check` clean; `pnpm turbo run lint
+typecheck build` 28/28; `pnpm turbo run test --force` 14/14 tasks (music-engine 2 305 passed, 6
+benchmark tests skipped unless enabled; music-model 467; web 41; ui 61); `pnpm depcruise` no
+violations (397 modules); `pnpm test:e2e` 198 passed (Playwright Chromium, Firefox, WebKit; not
+Google Chrome, a Firefox release or Safari). The first e2e run failed the audio spec in all three
+browsers (the clock showed 0.52 ms after the first Play: the restore moved the player by alphaTab's
+tick round trip); fixed by restoring by time (ADR-0008 *Lifecycle*), with a unit test. MIDI and GP7
+fixtures byte-identical; S5 parity, grace timing, final-pickup, pedal and O2 suites green.
+
+Browser, one Playwright run each of `studio-local-large-pedal.spec.ts` (≈ 196 000 MIDI events, file
+chosen → ready / Play → clock playing / later Play): Chromium 5.1 s / 2.7 s / 0.24 s, Firefox
+5.4 s / 2.3 s / 0.24 s, WebKit 2.0 s / 2.5 s / 0.50 s. Single runs, no eager browser baseline, not
+A9: no first-painted-frame claim. Nothing was listened to.

@@ -11,7 +11,13 @@ import * as entry from '../index.js';
 import { importScore } from '../import/index.js';
 import type { PlayerPosition, PlayerStateChange } from '../playback/clock-driver.js';
 import { DOCUMENT_ID, fixtureBytes, sequentialIds } from '../test-support/fixtures.js';
-import { Emitter, EmitterOfT, quietSettings, renderMidi } from '../test-support/playback-midi.js';
+import {
+  Emitter,
+  EmitterOfT,
+  quietSettings,
+  renderMidi,
+  yieldSchedule,
+} from '../test-support/playback-midi.js';
 import {
   ALPHATAB_ASSET_VERSION,
   browserSettings,
@@ -47,6 +53,7 @@ function fakeApi() {
     playerPositionChanged: new EmitterOfT<PlayerPosition>(),
     isReadyForPlayback: true,
     tickPosition: 0,
+    timePosition: 0,
     playbackSpeed: 1,
     play: () => {
       calls.push('play');
@@ -59,6 +66,10 @@ function fakeApi() {
       rendered.push({ score, tracks });
       api.score = score;
       api.midiLoad.trigger(renderMidi(score, api.settings).file);
+    },
+    loadMidiForScore() {
+      calls.push('loadMidiForScore');
+      if (api.score) api.midiLoad.trigger(renderMidi(api.score, api.settings).file);
     },
     destroy() {
       calls.push('destroy');
@@ -88,6 +99,7 @@ function fakeApi() {
 
 function setup() {
   const fake = fakeApi();
+  const timers = yieldSchedule();
   const created: { container: HTMLElement; settings: alphaTab.json.SettingsJson }[] = [];
   const playback = createBrowserPlaybackWith(
     { container: CONTAINER, assetBaseUrl: ASSETS },
@@ -97,9 +109,16 @@ function setup() {
         return fake.api;
       },
       time: () => 0,
+      schedule: timers.schedule,
     },
   );
-  return { ...fake, created, playback };
+  /** The first Play's preparation (ADR-0008): alphaTab's MIDI load, the worker's answer. */
+  const prepare = async () => {
+    await timers.settle();
+    fake.deliver();
+    await timers.settle();
+  };
+  return { ...fake, created, playback, prepare };
 }
 
 function importFixture(file: string) {
@@ -271,18 +290,17 @@ describe('createBrowserPlayback (fake AlphaTabApi)', () => {
   });
 
   it('plays, pauses and stops through the controller', async () => {
-    const { playback, deliver, calls } = setup();
+    const { playback, deliver, calls, prepare } = setup();
     const load = playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
     deliver();
     await load;
     expect(playback.controller.play()).toBe(true);
+    await prepare(); // the first Play loads the Playback MIDI through alphaTab, then plays
     playback.controller.pause();
     playback.controller.stop();
-    expect(calls.filter((call) => ['play', 'pause', 'stop'].includes(call))).toEqual([
-      'play',
-      'pause',
-      'stop',
-    ]);
+    expect(
+      calls.filter((call) => ['loadMidiForScore', 'play', 'pause', 'stop'].includes(call)),
+    ).toEqual(['loadMidiForScore', 'play', 'pause', 'stop']);
   });
 
   it('dispose: the controller is disposed, its listeners detached and the API destroyed once', async () => {

@@ -46,6 +46,14 @@ describe('playbackProblem', () => {
     });
   });
 
+  it('the Playback MIDI could not be built at Play (ADR-0008): a danger Alert asking to press Play again', () => {
+    expect(playbackProblem(status('failed', 'playback-failed'))).toMatchObject({
+      variant: 'danger',
+      title: 'Playback could not start',
+      message: expect.stringContaining('Press Play to try again') as unknown,
+    });
+  });
+
   it('never shows the engine detail text', () => {
     for (const [state, code] of [
       ['stalled', 'audio-not-started'],

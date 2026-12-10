@@ -6,9 +6,14 @@
 // the Render Score keeps the time line (cursor and beat lookup). Changing the payload is not a
 // documented alphaTab feature (A8.1): the hook is tied to alphaTab 1.9.0.
 //
-// - Fail closed (A8.3): without a Playback Score for the rendered Score, or when its MIDI cannot
-//   be built on the Render time axis, the MIDI is emptied and a failure is recorded. The Render
-//   Score's MIDI never plays, and the hook never throws into alphaTab's MIDI load.
+// - Fail closed (A8.3): without a Playback Score for the rendered Score the MIDI is emptied; when
+//   its MIDI cannot be built on the Render time axis the MIDI is silenced (`silenceMidiFile`: the
+//   tempo map and the end stay, every channel event goes). Either way a failure is recorded, the
+//   Render Score's MIDI never plays, and the hook never throws into alphaTab's MIDI load.
+// - Deferred (ADR-0008, lazy Playback MIDI): while `deferred()` returns true the hook builds no
+//   Playback MIDI; it silences the file (the player keeps the time line, nothing sounds) and counts
+//   the load in `state.deferred`. The PlaybackController defers every MIDI load except the one it
+//   requests itself at the first Play.
 // - `applyChannelState()` re-applies the current Playback Score's transposition pitches and channel
 //   volumes on demand (alphaTab's `resetChannelStates` clears the pitches), and
 //   `afterChannelState` runs after each time the hook applies them itself (the PlaybackController
@@ -21,7 +26,7 @@
 //   (`playbackTracks`); an excluded track has none. alphaTab applies them per MIDI channel, so a
 //   change applies to every track sharing the channel.
 import type * as alphaTab from '@coderline/alphatab';
-import { generatePlaybackMidi, type PlaybackMidi } from './midi.js';
+import { generatePlaybackMidi, silenceMidiFile, type PlaybackMidi } from './midi.js';
 import { applyPedal, pedalIntervals } from './pedal.js';
 import type { PlaybackBuild } from './types.js';
 
@@ -40,6 +45,8 @@ export type HookTarget = {
 export type HookState = {
   midiLoads: number;
   rewritten: number;
+  /** Loads silenced because the Playback MIDI was deferred (ADR-0008). */
+  deferred: number;
   /** One entry per fail-closed load. */
   failures: string[];
 };
@@ -122,9 +129,13 @@ export type PlaybackHook = {
 export function attachPlaybackScore(
   api: HookTarget,
   playbackFor: (render: alphaTab.model.Score) => PlaybackBuild | undefined,
-  options: { afterChannelState?: () => void } = {},
+  options: {
+    afterChannelState?: () => void;
+    /** Asked once per MIDI load with a Playback build: true defers its Playback MIDI (ADR-0008). */
+    deferred?: () => boolean;
+  } = {},
 ): PlaybackHook {
-  const state: HookState = { midiLoads: 0, rewritten: 0, failures: [] };
+  const state: HookState = { midiLoads: 0, rewritten: 0, deferred: 0, failures: [] };
   let current: PlaybackBuild | undefined;
   let pitches: Map<number, number> | undefined;
   let attached = true;
@@ -145,9 +156,10 @@ export function attachPlaybackScore(
   };
   const offLoad = api.midiLoad.on((file) => {
     state.midiLoads++;
-    const failClosed = (reason: string) => {
+    const failClosed = (reason: string, silence: boolean) => {
       state.failures.push(reason);
-      file.tracks.splice(0, file.tracks.length);
+      // Silenced by the caller (the time line stays), or emptied.
+      if (!silence) file.tracks.splice(0, file.tracks.length);
       current = undefined;
       pitches = undefined;
     };
@@ -156,16 +168,31 @@ export function attachPlaybackScore(
     try {
       build = api.score ? playbackFor(api.score) : undefined;
       if (!build) {
-        failClosed('No Playback Score for the rendered Score; the MIDI is emptied');
+        failClosed('No Playback Score for the rendered Score; the MIDI is emptied', false);
+        return;
+      }
+      if (options.deferred?.()) {
+        silenceMidiFile(file);
+        state.deferred++;
+        current = undefined;
+        pitches = undefined;
         return;
       }
       result = rewriteMidiFile(file, build, api.settings);
     } catch (error) {
       // A throw here would abort alphaTab's MIDI load before `player.loadMidiFile`, and the player
-      // would keep the previous Score's MIDI.
-      failClosed(
-        `The Playback MIDI could not be built (${error instanceof Error ? error.message : 'unknown error'}); the MIDI is emptied`,
-      );
+      // would keep the previous Score's MIDI. The file may be partly rewritten: it is silenced, so
+      // the player keeps the Render time line and sounds nothing.
+      const reason = `The Playback MIDI could not be built (${error instanceof Error ? error.message : 'unknown error'})`;
+      let silenced = build !== undefined;
+      if (silenced) {
+        try {
+          silenceMidiFile(file);
+        } catch {
+          silenced = false;
+        }
+      }
+      failClosed(`${reason}; the MIDI is ${silenced ? 'silenced' : 'emptied'}`, silenced);
       return;
     }
     state.rewritten++;

@@ -129,6 +129,7 @@ describe('public API (K1)', () => {
       'audio-not-started',
       'audio-interrupted',
       'player-failed',
+      'playback-failed',
     ]);
   });
 

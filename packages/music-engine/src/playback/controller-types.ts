@@ -32,7 +32,12 @@ export interface ScoreRenderer {
   render(request: RenderRequest): void | Promise<void>;
 }
 
-/** The controller's load state; the transport state is the clock's (`clock.now().state`). */
+/**
+ * The controller's load state; the transport state is the clock's (`clock.now().state`).
+ * `ready` (ADR-0008): the document is rendered, the player has its time line (the silenced Render
+ * MIDI: seeking and the score end work) and Play can be accepted. It does not mean that the
+ * Playback MIDI is loaded: the first Play builds and loads it.
+ */
 export type PlaybackLoadStatus = 'empty' | 'loading' | 'ready' | 'failed' | 'disposed';
 
 export type PlaybackLoadFailure =
@@ -40,7 +45,11 @@ export type PlaybackLoadFailure =
   | 'invalid-document'
   /** The renderer threw or rejected. */
   | 'render-failed'
-  /** The Playback MIDI could not be built; the hook emptied the MIDI (fail closed). */
+  /**
+   * alphaTab loaded MIDI for a Score this load did not build; the hook emptied it (fail closed).
+   * Since ADR-0008 a load never builds the Playback MIDI, so a Playback MIDI that cannot be built
+   * fails the Play that needs it (`audio` `failed`, diagnostic `playback-failed`), never the load.
+   */
   | 'playback-failed'
   /**
    * The player could not be prepared: alphaTab reported that its SoundFont or the MIDI could not
@@ -75,7 +84,12 @@ export type PlaybackLoadResult =
  * - `stalled`: the transport plays but no audio was rendered within the start deadline
  *   (`audio-not-started`), or audio stopped being rendered (`audio-interrupted`). It returns to
  *   `running` by itself when audio arrives.
- * - `failed`: the player refused to start (`player-failed`).
+ * - `failed`: the Play could not start: the Playback MIDI could not be built (`playback-failed`),
+ *   the player could not load it (`player-failed`, feature `player.midi`) or refused to start
+ *   (`player-failed`, feature `player.play`). The document stays loaded; a later Play tries again.
+ *
+ * The first Play of a document (ADR-0008) is `starting` while its Playback MIDI is built and
+ * loaded; the start deadline runs from when the player is asked to play.
  */
 export type PlaybackAudioState = 'idle' | 'starting' | 'running' | 'stalled' | 'failed';
 
@@ -133,12 +147,23 @@ export interface PlaybackController {
    * Starts or resumes; false when not ready (loading, failed, empty) or the player refused. While
    * audio is starting or running a further Play does nothing and returns true (no second
    * attempt); while `stalled` it asks the player to start the audio again (a new attempt).
+   *
+   * The first Play of a loaded document (ADR-0008) returns true at once (accepted, `audio`
+   * `starting`) and prepares the Playback MIDI asynchronously: it builds it, loads it into the
+   * player, restores the position, then starts the player. Concurrent Plays share the
+   * preparation; Pause, Stop, a new document or `dispose` meanwhile cancel the start. A failure
+   * ends in `audio` `failed`; the next Play tries again. Later Plays reuse the prepared MIDI and
+   * behave as before (synchronous).
    */
   play(): boolean;
   /** alphaTab moves the position back to the start of the current beat on pause. */
   pause(): void;
   stop(): void;
-  /** Seeks to a tick of the Render Score's time line; false when not ready or invalid. */
+  /**
+   * Seeks to a tick of the Render Score's time line; false when not ready or invalid. Before the
+   * first Play it seeks the player's silenced MIDI (the cursor and the clock move as before);
+   * while the first Play loads the Playback MIDI it sets where the player continues.
+   */
   seek(tick: number): boolean;
   /** Throws a RangeError outside 0.25–2. */
   setSpeed(speed: number): void;

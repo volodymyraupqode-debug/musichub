@@ -352,6 +352,12 @@ export function offlineApi(): OfflineApi {
     set tickPosition(value: number) {
       synth.tickPosition = value;
     },
+    get timePosition(): number {
+      return synth.timePosition;
+    },
+    set timePosition(value: number) {
+      synth.timePosition = value;
+    },
     get playbackSpeed(): number {
       return synth.playbackSpeed;
     },
@@ -364,7 +370,12 @@ export function offlineApi(): OfflineApi {
     renderScore(score: alphaTab.model.Score): void {
       if (score === api.score) return;
       api.score = score;
-      const midi = renderMidi(score, api.settings);
+      api.loadMidiForScore();
+    },
+    // alphaTab 1.9.0 `loadMidiForScore`: Render MIDI → `midiLoad` → player load → Render pitches.
+    loadMidiForScore(): void {
+      if (!api.score) return;
+      const midi = renderMidi(api.score, api.settings);
       tickShifts.push(midi.tickShift);
       midiLoad.trigger(midi.file);
       synth.loadMidiFile(midi.file);
@@ -387,4 +398,33 @@ export function offlineApi(): OfflineApi {
     tickShifts,
     destroy: stepped.destroy,
   };
+}
+
+/**
+ * A deterministic `Schedule` for controller tests (ADR-0008): a 0 ms callback (the first Play's
+ * yield before it builds the Playback MIDI) waits until `settle()`, which runs it and lets the
+ * microtasks after it run (with the offline synthesizer the player answers synchronously, so the
+ * player is started when `settle()` returns). Longer callbacks (the audio-start checks) use real
+ * timers, as the default schedule does.
+ */
+export function yieldSchedule() {
+  const queued: { run: () => void; live: boolean }[] = [];
+  const schedule = (run: () => void, ms: number): (() => void) => {
+    if (ms !== 0) {
+      const handle = setTimeout(run, ms);
+      return () => clearTimeout(handle);
+    }
+    const entry = { run, live: true };
+    queued.push(entry);
+    return () => {
+      entry.live = false;
+    };
+  };
+  const settle = async () => {
+    for (let round = 0; round < 5; round++) {
+      for (let entry = queued.shift(); entry; entry = queued.shift()) if (entry.live) entry.run();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    }
+  };
+  return { schedule, settle, pending: () => queued.filter((entry) => entry.live).length };
 }
