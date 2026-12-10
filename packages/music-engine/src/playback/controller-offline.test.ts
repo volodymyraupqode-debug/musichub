@@ -252,7 +252,7 @@ describe('PlaybackController on AlphaSynth: lazy Playback MIDI (ADR-0008)', () =
     }
     expect(scenarios.length).toBeGreaterThanOrEqual(45);
     s.destroy();
-  });
+  }, 60_000); // ≈ 3 s locally (45 loads and first Plays on the offline synthesizer)
 
   it('plays a repeat to the end; Play again replays from the start without a new preparation', async () => {
     const s = session();
@@ -268,7 +268,7 @@ describe('PlaybackController on AlphaSynth: lazy Playback MIDI (ADR-0008)', () =
     expect(prepared).toBe(2); // the load and the first Play only
     expect(second).toBeCloseTo(first, 0);
     s.destroy();
-  });
+  }, 60_000); // ≈ 3.4 s locally (two full plays rendered by the offline synthesizer)
 
   it('a seek before the first Play: the synthesizer plays from there', async () => {
     const s = session();

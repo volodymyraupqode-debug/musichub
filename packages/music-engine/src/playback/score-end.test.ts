@@ -401,7 +401,7 @@ describe('before the first Play: the silenced MIDI ends where the Playback MIDI 
     // Recorded, not a tolerance: most scenarios agree to the last bit.
     expect(scenarios.length).toBeGreaterThanOrEqual(45);
     expect(exact).toBeGreaterThanOrEqual(scenarios.length - 3);
-  });
+  }, 60_000); // ≈ 4 s locally on 45 scenarios: past the 5 s default on a slower CI runner
 
   it('the timeline is not the player end when alphaTab plays another repeat order (A10 deferred, D1)', () => {
     // Why the clock keeps the player's end instead of the timeline's: for a D1 document alphaTab
