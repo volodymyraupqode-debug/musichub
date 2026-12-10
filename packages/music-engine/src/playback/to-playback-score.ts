@@ -9,10 +9,16 @@
 //
 // Not done here, by decision: no implicit repeat start (A10 deferred, A29; reported instead).
 import type * as alphaTab from '@coderline/alphatab';
-import { KEYBOARD_FAMILIES, validateDocument, type MhdDocument } from '@musichub/music-model';
+import { KEYBOARD_FAMILIES, type MhdDocument } from '@musichub/music-model';
 import type { Diagnostic } from '../diagnostics/diagnostic.js';
-import { toAlphaTab } from '../render/to-alphatab.js';
+import { renderScoreOf, toAlphaTab } from '../render/to-alphatab.js';
 import type { ToAlphaTabOptions } from '../render/types.js';
+import {
+  assertValidated,
+  copyIssues,
+  validateForConversion,
+  type ValidatedDocument,
+} from '../render/validated.js';
 import { allocateChannels } from './channels.js';
 import { repeatOrderWarnings } from './repeat-order.js';
 import type { PlaybackScore, ToPlaybackScoreResult } from './types.js';
@@ -24,9 +30,9 @@ export function toPlaybackScore(
   input: unknown,
   options: ToAlphaTabOptions = {},
 ): ToPlaybackScoreResult {
-  const validation = validateDocument(input);
-  const issues = validation.issues.map((issue) => ({ ...issue, path: [...issue.path] }));
-  if (!validation.valid || !validation.document) {
+  const checked = validateForConversion(input);
+  if (!checked.ok) {
+    const issues = copyIssues(checked.issues);
     const errors = issues.filter((issue) => issue.severity === 'error').length;
     return {
       ok: false,
@@ -43,7 +49,24 @@ export function toPlaybackScore(
       issues,
     };
   }
-  const doc = validation.document;
+  return playbackScoreOf(checked.validated, options);
+}
+
+/**
+ * The Playback Score of a document validated in this operation (`render/validated.ts`, S3 audit
+ * O2): the same result as `toPlaybackScore` on the original input. When every track has a playback
+ * channel, the track subset is the validated document itself, so it is built without validating it
+ * again. When the channel plan leaves tracks out, the subset is a different document (cross-track
+ * invariants may judge it differently), so it is validated as before (`toAlphaTab(subset)`).
+ * Always a second, fresh Score: the Render Score is never shared or changed (A5, A28 P1).
+ */
+export function playbackScoreOf(
+  validated: ValidatedDocument,
+  options: ToAlphaTabOptions = {},
+): ToPlaybackScoreResult {
+  assertValidated(validated);
+  const issues = copyIssues(validated.issues);
+  const doc = validated.document;
   const channels = allocateChannels(doc);
   const playable = channels.tracks.filter((entry) => entry.playback !== null);
   const subset: MhdDocument = {
@@ -54,7 +77,10 @@ export function toPlaybackScore(
       return track;
     }),
   };
-  const built = toAlphaTab(subset, options);
+  const everyTrack =
+    playable.length === doc.tracks.length &&
+    playable.every((entry, index) => entry.trackIndex === index);
+  const built = everyTrack ? renderScoreOf(validated, options) : toAlphaTab(subset, options);
   if (!built.ok) return { ok: false, diagnostics: built.diagnostics, issues };
 
   const score = built.score;
