@@ -25,3 +25,15 @@ export type MidiExportResult =
       issues: ValidationIssue[];
     }
   | { ok: false; diagnostics: Diagnostic[]; issues: ValidationIssue[] };
+
+/** The result of `exportAlphaTex` (MUSIC_ENGINE.md §4.6). `issues` are the `validateDocument` issues. */
+export type AlphaTexExportResult =
+  | {
+      ok: true;
+      /** The alphaTex text (alphaTab 1.9.0's language; UTF-8 when saved as `.atex`). */
+      text: string;
+      format: 'alphatex';
+      diagnostics: Diagnostic[];
+      issues: ValidationIssue[];
+    }
+  | { ok: false; diagnostics: Diagnostic[]; issues: ValidationIssue[] };

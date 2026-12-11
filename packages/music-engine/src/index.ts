@@ -16,6 +16,9 @@ export { exportGp7, type Gp7ExportResult } from './export/gp7.js';
 // MIDI export (MUSIC_ENGINE.md §4.5; ADR-0002 A50–A55): bytes of a Standard MIDI File and
 // diagnostics; no alphaTab or third-party type is exposed.
 export { exportMidi, type MidiExportResult } from './export/midi.js';
+// alphaTex export (MUSIC_ENGINE.md §4.6): the text of alphaTab 1.9.0's `AlphaTexExporter`, verified
+// by alphaTab's own reader before it is returned; diagnostics; no alphaTab type.
+export { exportAlphaTex, type AlphaTexExportResult } from './export/alphatex.js';
 // The PlaybackController contract (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). Types only: the
 // controller and its alphaTab renderer are created inside this package by the web integration.
 export type {

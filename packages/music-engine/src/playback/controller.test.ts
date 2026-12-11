@@ -757,6 +757,7 @@ describe('PlaybackController: boundaries', () => {
       'DIAGNOSTIC_CODES',
       'buildNoteEvents',
       'createBrowserPlayback',
+      'exportAlphaTex',
       'exportGp7',
       'exportMidi',
       'importScore',

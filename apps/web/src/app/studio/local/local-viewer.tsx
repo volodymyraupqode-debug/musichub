@@ -2,6 +2,7 @@
 
 import {
   createBrowserPlayback,
+  exportAlphaTex,
   exportGp7,
   type BrowserPlayback,
   type PlaybackAudioStatus,
@@ -13,7 +14,13 @@ import { Alert, Button } from '@musichub/ui';
 import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
-import { exportSummary, gpFileName, type ExportSummary } from '@/lib/gp-export';
+import {
+  FORMAT_NAME,
+  exportFileName,
+  exportSummary,
+  type ExportFormat,
+  type ExportSummary,
+} from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
 import {
   createLoadPaintProbe,
@@ -105,11 +112,12 @@ export function LocalViewer() {
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
-  /** The opened document (for the Guitar Pro download), set once it is ready. */
+  /** The opened document (for the Guitar Pro and alphaTex downloads), set once it is ready. */
   const openedDocument = useRef<MhdDocument | null>(null);
   const exportingRef = useRef(false);
   const downloadUrls = useRef(new Set<string>());
-  const [exporting, setExporting] = useState(false);
+  /** The format being written, or null (one export at a time). */
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
   /**
    * The load-to-first-painted-frame probe (S3 browser benchmark), only when the page enabled it
@@ -466,26 +474,30 @@ export function LocalViewer() {
   };
 
   /**
-   * Writes the opened document as a Guitar Pro file in this browser and downloads it (D7). One
-   * export at a time: the button is disabled and further clicks are ignored until it finishes.
-   * Nothing is uploaded or stored. The object URL is revoked 30 s after the click (WebKit reads the
-   * blob asynchronously after the click, later under load) or when the viewer unmounts.
+   * Writes the opened document (the canonical MHD, never the alphaTab Score) as a Guitar Pro file
+   * (D7) or an alphaTex file (MUSIC_ENGINE.md §4.6) in this browser and downloads it. One export at
+   * a time: both buttons are disabled and further clicks are ignored until it finishes. Nothing is
+   * uploaded or stored, and playback is not touched. The object URL is revoked 30 s after the click
+   * (WebKit reads the blob asynchronously after the click, later under load) or when the viewer
+   * unmounts.
    */
-  const download = async () => {
+  const download = async (format: ExportFormat) => {
     const doc = openedDocument.current;
     if (!doc || exportingRef.current) return;
     exportingRef.current = true;
-    setExporting(true);
+    setExporting(format);
     setExportResult(null);
     try {
       // Let the disabled state render before the synchronous export runs.
       await new Promise((resolve) => window.setTimeout(resolve, 0));
-      const name = gpFileName(doc.meta.title, fileName);
-      const result = exportGp7(doc);
+      const name = exportFileName(doc.meta.title, fileName, format);
+      const result = format === 'gp' ? exportGp7(doc) : exportAlphaTex(doc);
       if (result.ok) {
-        const url = URL.createObjectURL(
-          new Blob([result.bytes], { type: 'application/octet-stream' }),
-        );
+        const blob =
+          result.format === 'gp7'
+            ? new Blob([result.bytes], { type: 'application/octet-stream' })
+            : new Blob([result.text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
         downloadUrls.current.add(url);
         const link = document.createElement('a');
         link.href = url;
@@ -499,18 +511,18 @@ export function LocalViewer() {
           downloadUrls.current.delete(url);
         }, 30_000);
       }
-      setExportResult(exportSummary(result, name));
+      setExportResult(exportSummary(result, name, format));
     } catch {
-      // exportGp7 reports its failures in its result; this is a defect guard, so that an
+      // The exports report their failures in their result; this is a defect guard, so that an
       // unexpected exception is never silent.
       setExportResult({
         variant: 'danger',
-        title: 'The Guitar Pro file could not be written.',
+        title: `The ${FORMAT_NAME[format]} could not be written.`,
         reasons: ['An unexpected error occurred while writing the file.'],
       });
     } finally {
       exportingRef.current = false;
-      setExporting(false);
+      setExporting(null);
     }
   };
 
@@ -626,16 +638,28 @@ export function LocalViewer() {
             <div ref={container} data-testid="score" className="score-paper" data-theme="light" />
           </div>
           <div className="studio-export">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!ready || exporting}
-              aria-describedby={ready ? undefined : transportHintId}
-              onClick={() => void download()}
-              data-testid="export-gp"
-            >
-              Download Guitar Pro file
-            </Button>
+            <div className="studio-export-actions" role="group" aria-label="Download the score">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!ready || exporting !== null}
+                aria-describedby={ready ? undefined : transportHintId}
+                onClick={() => void download('gp')}
+                data-testid="export-gp"
+              >
+                Download Guitar Pro file
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!ready || exporting !== null}
+                aria-describedby={ready ? undefined : transportHintId}
+                onClick={() => void download('atex')}
+                data-testid="export-alphatex"
+              >
+                Download alphaTex file
+              </Button>
+            </div>
             {exportResult ? (
               <Alert
                 variant={exportResult.variant}

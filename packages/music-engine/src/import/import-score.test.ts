@@ -105,11 +105,12 @@ describe('importScore failures', () => {
 });
 
 describe('public API (K1)', () => {
-  it('exports importScore, exportGp7, exportMidi and the diagnostics types only, never fromAlphaTab', () => {
+  it('exports importScore, exportGp7, exportMidi, exportAlphaTex and the diagnostics types only, never fromAlphaTab', () => {
     expect(Object.keys(engine).sort()).toEqual([
       'DIAGNOSTIC_CODES',
       'buildNoteEvents',
       'createBrowserPlayback',
+      'exportAlphaTex',
       'exportGp7',
       'exportMidi',
       'importScore',
