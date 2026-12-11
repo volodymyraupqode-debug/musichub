@@ -90,6 +90,11 @@ body {
 
 .studio-position {
   margin: 0;
+  /* One line whatever the bar label says: a rewrap would change the height above the score, and
+     the browser's scroll anchoring would then move the page during playback. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .studio-position-value {
@@ -111,6 +116,221 @@ body {
 .studio-export-reasons {
   margin: 0;
   padding-inline-start: 20px;
+}
+
+/*
+ * Studio view mode (DESIGN_SYSTEM.md §6 *Studio view mode*): a track panel beside the main column
+ * (transport, position and loop, view, export, the score) on wide screens, one column on narrow
+ * ones. States are shown in words and with native checked/pressed states, never by colour alone;
+ * focus rings come from the shared focus token and are never clipped.
+ */
+.studio-local[data-dropping='true'] {
+  outline: 2px dashed var(--mh-color-accent-default);
+  outline-offset: 4px;
+}
+
+.studio-workspace {
+  display: grid;
+  /* DOM and visual order agree: the score column first, the side panels after it (Tab reaches
+     Play right after the file input). */
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 56rem) {
+  .studio-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.studio-side,
+.studio-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.studio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--mh-color-border-subtle);
+  border-radius: 8px;
+  background-color: var(--mh-color-bg-surface);
+}
+
+.studio-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.studio-panel-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.studio-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.studio-check,
+.studio-select,
+.studio-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-fieldset,
+.studio-loop {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--mh-color-border-subtle);
+  border-radius: 6px;
+}
+
+.studio-text-button,
+.studio-icon-button,
+.studio-toggle,
+.studio-track-name {
+  font: inherit;
+  color: var(--mh-color-text-default);
+  background-color: var(--mh-color-bg-raised);
+  border: 1px solid var(--mh-color-border-strong);
+  border-radius: 6px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.studio-icon-button {
+  min-width: 2rem;
+  padding: 2px 6px;
+}
+
+.studio-text-button:disabled,
+.studio-icon-button:disabled,
+.studio-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.studio-text-button:focus-visible,
+.studio-icon-button:focus-visible,
+.studio-toggle:focus-visible,
+.studio-track-name:focus-visible,
+.studio-local input:focus-visible,
+.studio-local select:focus-visible {
+  outline: 2px solid var(--mh-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Pressed toggles (mute, solo) and the selected track: a border and weight change, not colour. */
+.studio-toggle[aria-pressed='true'],
+.studio-track-name[aria-pressed='true'] {
+  border-width: 2px;
+  border-color: var(--mh-color-accent-default);
+  font-weight: 700;
+}
+
+.studio-track-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.studio-track {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--mh-color-border-subtle);
+  border-radius: 6px;
+  background-color: var(--mh-color-bg-canvas);
+}
+
+.studio-track[data-hidden='true'] .studio-track-name {
+  text-decoration: line-through;
+}
+
+.studio-track[data-selected='true'] {
+  border-color: var(--mh-color-accent-default);
+}
+
+.studio-track-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.studio-move {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.studio-seek {
+  position: relative;
+  padding-top: 18px;
+}
+
+.studio-seek input[type='range'] {
+  width: 100%;
+}
+
+.studio-marker {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0 4px;
+  border: 1px solid var(--mh-color-accent-default);
+  border-radius: 4px;
+  background-color: var(--mh-color-bg-raised);
+}
+
+/* On wide screens the transport stays visible while the page follows the playing system
+   (music-engine keeps its height free above the system: BrowserPlayback.setScrollOffset). On
+   narrow screens it wraps to several rows, so it scrolls with the page instead of covering the
+   score. */
+/* The horizontal layout is one long line: it scrolls inside the score pane (music-engine follows
+   the cursor there), never the page. */
+.studio-score-scroll[data-layout='horizontal'] {
+  overflow-x: auto;
+}
+
+@media (min-width: 56rem) {
+  .studio-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+}
+
+.studio-score-scroll {
+  max-width: 100%;
+  /* Room below the score: alphaTab's cursor-following scrolls the playing system to the top of
+     the window, which the page must be able to reach also for the last systems; otherwise the
+     system stays low and a Pause scrolls the page again (music-engine LoadStableScrollHandler). */
+  padding-bottom: 60vh;
+}
+
+.studio-empty {
+  padding: 12px;
 }
 
 /*

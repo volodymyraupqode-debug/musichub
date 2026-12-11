@@ -40,7 +40,7 @@ test('imports, renders and plays a local MusicXML file', async ({ page }) => {
   await expect(page.getByTestId('viewer-error')).toHaveCount(0);
 
   // Every track: listed from the document and drawn by alphaTab (track names in the SVG).
-  await expect(page.getByTestId('tracks').getByRole('listitem')).toHaveText(['Flute', 'Cello']);
+  await expect(page.getByTestId('tracks').getByTestId('track-name')).toHaveText(['Flute', 'Cello']);
   const score = page.getByTestId('score');
   await expect(score.locator('svg').first()).toBeVisible({ timeout: 30_000 });
   await expect(score.locator('svg text', { hasText: /^Flute$/ })).toHaveCount(1);

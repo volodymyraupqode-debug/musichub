@@ -62,15 +62,55 @@ export type RenderProgress = {
   readonly time: number;
 };
 
+/** alphaTab 1.9.0's two layout modes: systems wrapped to the width, or one horizontal line. */
+export type ScoreLayout = 'page' | 'horizontal';
+
+/**
+ * How the score is shown (Studio view mode; MUSIC_ENGINE.md §5 *Score view*). Display only: it
+ * never changes the document, the Render or Playback Score, the MIDI or the playback position.
+ */
+export type ScoreView = {
+  readonly layout: ScoreLayout;
+  /** alphaTab's `display.scale` (1 = 100 %). */
+  readonly scale: number;
+  /** MHD track ids of the loaded document in display order (empty before a load). */
+  readonly trackOrder: readonly string[];
+  /** MHD track ids that are not shown. At least one track is always shown. */
+  readonly hiddenTracks: readonly string[];
+};
+
+export const MIN_SCALE = 0.25;
+export const MAX_SCALE = 3;
+
 export type BrowserPlayback = {
   readonly controller: PlaybackController;
+  readonly view: ScoreView;
+  /** Re-renders the shown Score in `layout` (no reload, no MIDI). */
+  setLayout(layout: ScoreLayout): void;
+  /** Re-renders at `scale`; throws a RangeError outside 0.25–3 (`MIN_SCALE`–`MAX_SCALE`). */
+  setScale(scale: number): void;
+  /**
+   * Shows the loaded document's tracks in `order`, without `hidden` (MHD ids). Re-renders the same
+   * Render Score (no reload, no MIDI; playback and mute/solo are not affected). False, and nothing
+   * changes, when `order` is not exactly the loaded tracks or every track would be hidden. The
+   * view of a document is kept while the same document id is loaded again with the same tracks;
+   * another document starts with every track in document order.
+   */
+  setTrackView(order: readonly string[], hidden: readonly string[]): boolean;
+  /**
+   * Keeps `pixels` free at the top of the window when the page follows the playing system (e.g.
+   * under a sticky transport bar): alphaTab's `player.scrollOffsetY` becomes `-pixels`. Display
+   * only; throws a RangeError for a negative or non-finite value.
+   */
+  setScrollOffset(pixels: number): void;
   /** The latest render generation (0 before the first load reaches the renderer). */
   readonly renderGeneration: number;
   /** Calls `listener` with every render step (see `RenderStage`); returns its removal. */
   onRender(listener: (progress: RenderProgress) => void): Unsubscribe;
   /**
    * Whether every part of the current layout that is on screen shows its rendered result (false
-   * before a layout exists or while an on-screen part waits for its rendering). A DOM check for
+   * before a layout exists, when no part of it is on screen, or while an on-screen part waits for
+   * its rendering). A DOM check for
    * measurements; it reads geometry, so call it only when measuring.
    */
   viewportRendered(): boolean;

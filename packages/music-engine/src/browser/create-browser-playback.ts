@@ -10,6 +10,8 @@ export type {
   NotationColors,
   RenderProgress,
   RenderStage,
+  ScoreLayout,
+  ScoreView,
 } from './types.js';
 
 /**

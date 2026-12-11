@@ -39,7 +39,7 @@ test('imports, renders and plays a Guitar Pro 7 file with guitar, bass and drums
 }) => {
   const errors = collectErrors(page);
   await open(page, GP7('band'));
-  await expect(page.getByTestId('tracks').getByRole('listitem')).toHaveText([
+  await expect(page.getByTestId('tracks').getByTestId('track-name')).toHaveText([
     'Guitar',
     'Bass',
     'Drums',

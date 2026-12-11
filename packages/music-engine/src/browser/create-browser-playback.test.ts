@@ -28,6 +28,7 @@ import {
 import { EXPECTED_ALPHATAB_VERSION } from '../../scripts/copy-alphatab-assets.mjs';
 
 const CONTAINER = { nodeName: 'DIV' } as unknown as HTMLElement;
+const OTHER_ID = '0195f2a4-7c3e-7a10-9b2d-000000000002';
 const ASSETS = '/alphatab/1.9.0/';
 
 function fakeApi() {
@@ -58,6 +59,11 @@ function fakeApi() {
     isReadyForPlayback: true,
     tickPosition: 0,
     timePosition: 0,
+    masterVolume: 1,
+    metronomeVolume: 0,
+    countInVolume: 0,
+    isLooping: false,
+    playbackRange: null as alphaTab.synth.PlaybackRange | null,
     playbackSpeed: 1,
     play: () => {
       calls.push('play');
@@ -68,8 +74,18 @@ function fakeApi() {
     renderScore(score: alphaTab.model.Score, tracks?: number[]) {
       calls.push('render');
       rendered.push({ score, tracks });
+      // alphaTab 1.9.0 loads MIDI only for a new Score; the same Score is only rendered again.
+      if (score === api.score) return;
       api.score = score;
       api.midiLoad.trigger(renderMidi(score, api.settings).file);
+    },
+    updateSettings() {
+      calls.push(
+        `updateSettings ${String(api.settings.display.layoutMode)} ${api.settings.display.scale}`,
+      );
+    },
+    render() {
+      calls.push('render again');
     },
     loadMidiForScore() {
       calls.push('loadMidiForScore');
@@ -523,5 +539,128 @@ describe('render progress (S3 browser benchmark; observation only)', () => {
     expect(s.playback.viewportRendered()).toBe(true); // c is off screen (lazy loading)
     Object.assign(parts[1] ?? {}, { layoutResultId: 'b2' }); // a new layout of that part
     expect(s.playback.viewportRendered()).toBe(false);
+  });
+
+  it('viewportRendered: false when no part of the layout is on screen (nothing is presented)', () => {
+    const { container, parts } = surface();
+    const s = setup(container);
+    parts.push({ layoutResultId: 'a', renderedResultId: 'a', top: 900, height: 400 });
+    expect(s.playback.viewportRendered()).toBe(false);
+    Object.assign(parts[0] ?? {}, { top: 700 });
+    expect(s.playback.viewportRendered()).toBe(true);
+  });
+});
+
+describe('score view (Studio view mode; display only)', () => {
+  /** A loaded document with three tracks (MHD ids). */
+  async function three() {
+    const s = setup();
+    const doc = importFixture('mx09-multiple-parts.musicxml');
+    const load = s.playback.controller.load(doc);
+    s.api.renderStarted.trigger(false); // alphaTab starts the load's render
+    s.deliver();
+    await load;
+    return { s, doc, ids: doc.tracks.map((track) => track.id) };
+  }
+
+  it('a load shows every track in document order (alphaTab "all tracks")', async () => {
+    const { s, ids } = await three();
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(s.rendered.at(-1)?.tracks).toEqual([-1]);
+    expect(s.playback.view).toEqual({
+      layout: 'page',
+      scale: 1,
+      trackOrder: ids,
+      hiddenTracks: [],
+    });
+  });
+
+  it('hiding and reordering re-render the same Render Score: no reload, no MIDI', async () => {
+    const { s, ids } = await three();
+    const score = s.rendered.at(-1)?.score;
+    s.calls.length = 0;
+    const [first, second, ...rest] = ids;
+    if (!first || !second) throw new Error('two tracks expected');
+    expect(s.playback.setTrackView(ids, [first])).toBe(true);
+    expect(s.rendered.at(-1)).toEqual({ score, tracks: [1, ...rest.map((_, i) => i + 2)] });
+    expect(s.playback.setTrackView([second, first, ...rest], [])).toBe(true);
+    expect(s.rendered.at(-1)?.tracks).toEqual([1, 0, ...rest.map((_, i) => i + 2)]);
+    expect(s.playback.view).toMatchObject({
+      trackOrder: [second, first, ...rest],
+      hiddenTracks: [],
+    });
+    expect(s.calls.filter((c) => c === 'loadMidiForScore' || c === 'stop')).toEqual([]);
+    expect(s.playback.controller.status).toBe('ready');
+  });
+
+  it('refuses a view that is not exactly the loaded tracks or hides every track', async () => {
+    const { s, ids } = await three();
+    const before = s.rendered.length;
+    expect(s.playback.setTrackView(ids.slice(1), [])).toBe(false);
+    expect(s.playback.setTrackView([...ids, 'other'], [])).toBe(false);
+    expect(s.playback.setTrackView([ids[0] ?? '', ...ids.slice(0, -1)], [])).toBe(false);
+    expect(s.playback.setTrackView(ids, ['other'])).toBe(false);
+    expect(s.playback.setTrackView(ids, ids)).toBe(false);
+    expect(s.rendered.length).toBe(before);
+  });
+
+  it('the same document id loaded again keeps the view; another document starts afresh', async () => {
+    const { s, doc, ids } = await three();
+    const hidden = ids[0] ?? '';
+    s.playback.setTrackView(ids, [hidden]);
+    const again = s.playback.controller.load(structuredClone(doc));
+    s.deliver();
+    await again;
+    expect(s.playback.view.hiddenTracks).toEqual([hidden]);
+    expect(s.rendered.at(-1)?.tracks).not.toEqual([-1]);
+    const other = s.playback.controller.load({ ...structuredClone(doc), id: OTHER_ID });
+    s.deliver();
+    await other;
+    expect(s.playback.view.hiddenTracks).toEqual([]);
+    expect(s.rendered.at(-1)?.tracks).toEqual([-1]);
+  });
+
+  it('layout and zoom: settings applied, the shown Score rendered again; no MIDI; marked as not a load', async () => {
+    const { s } = await three();
+    const seen: string[] = [];
+    s.playback.onRender((p) => seen.push(`${p.stage}${p.selfStarted ? ' self' : ''}`));
+    s.calls.length = 0;
+    s.playback.setLayout('horizontal');
+    s.api.renderStarted.trigger(false);
+    s.playback.setScale(1.5);
+    s.playback.setLayout('horizontal'); // unchanged: nothing
+    expect(s.calls).toEqual([
+      'updateSettings 1 1',
+      'render again',
+      'updateSettings 1 1.5',
+      'render again',
+    ]);
+    expect(seen).toEqual(['started self']);
+    expect(s.playback.view).toMatchObject({ layout: 'horizontal', scale: 1.5 });
+    expect(() => s.playback.setScale(0.1)).toThrow(RangeError);
+    expect(() => s.playback.setScale(Number.NaN)).toThrow(RangeError);
+    expect(s.playback.renderGeneration).toBe(1);
+  });
+
+  it('the scroll offset keeps room under a sticky bar when the page follows the cursor', () => {
+    const s = setup();
+    s.calls.length = 0;
+    s.playback.setScrollOffset(96);
+    expect(s.api.settings.player.scrollOffsetY).toBe(-96);
+    s.playback.setScrollOffset(96); // unchanged: no settings update
+    expect(s.calls.filter((c) => c.startsWith('updateSettings'))).toHaveLength(1);
+    expect(() => s.playback.setScrollOffset(-1)).toThrow(RangeError);
+    expect(() => s.playback.setScrollOffset(Number.NaN)).toThrow(RangeError);
+  });
+
+  it('before a load the view only stores settings; after dispose nothing happens', () => {
+    const s = setup();
+    s.playback.setScale(0.75);
+    expect(s.calls).toEqual(['updateSettings 0 0.75']);
+    expect(s.playback.setTrackView([], [])).toBe(false);
+    s.playback.dispose();
+    s.calls.length = 0;
+    s.playback.setLayout('horizontal');
+    expect(s.calls).toEqual([]);
   });
 });

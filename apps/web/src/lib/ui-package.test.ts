@@ -57,7 +57,9 @@ describe('@musichub/ui in apps/web', () => {
     const specifiers = sources.flatMap((source) =>
       [...source.matchAll(/from '(@musichub\/ui[^']*)'/g)].map((match) => match[1]),
     );
-    expect(specifiers).toEqual(['@musichub/ui']);
+    // Every import site uses the package entry (more than one file may import it).
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(new Set(specifiers)).toEqual(new Set(['@musichub/ui']));
     for (const source of sources) expect(source).not.toMatch(/packages\/ui\/src/);
   });
 });

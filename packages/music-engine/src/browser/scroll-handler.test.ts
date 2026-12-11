@@ -189,8 +189,8 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
   });
 });
 
-describe('LoadStableScrollHandler: horizontal layout (not used by MusicHub)', () => {
-  it('behaves like the default continuous handler', () => {
+describe('LoadStableScrollHandler: horizontal layout (Studio view mode)', () => {
+  it('without a score scroller: behaves like the default continuous handler', () => {
     const settings = new alphaTab.Settings();
     settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
     const { handler, calls, play } = setup({ settings });
@@ -198,6 +198,36 @@ describe('LoadStableScrollHandler: horizontal layout (not used by MusicHub)', ()
     play();
     handler.onBeatCursorUpdating(beat(0, 150, 700));
     expect(calls.map(([axis]) => axis)).toEqual(['x', 'x']);
+  });
+
+  it("with the score's own scroller: scrolls it sideways, bar by bar, and never the page", () => {
+    const settings = new alphaTab.Settings();
+    settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
+    settings.player.scrollOffsetX = -20;
+    const calls: Call[] = [];
+    const lefts: number[] = [];
+    const api = {
+      settings,
+      playerState: Playing,
+      container: {} as alphaTab.platform.IContainer,
+      uiFacade: {
+        getScrollContainer: () => ({}) as alphaTab.platform.IContainer,
+        getOffset: () => ({ x: 0, y: 0, w: 0, h: 0 }) as unknown as alphaTab.rendering.Bounds,
+        scrollToY: (_e: unknown, v: number, sp: number) => calls.push(['y', v, sp]),
+        scrollToX: (_e: unknown, v: number, sp: number) => calls.push(['x', v, sp]),
+      },
+    } as unknown as ScrollApi;
+    const handler = new LoadStableScrollHandler(
+      api,
+      { getBoundingClientRect: () => ({ top: 0 }) },
+      { innerHeight: 720 },
+      () => ({ scrollTo: ({ left }) => lefts.push(left) }),
+    );
+    handler.onBeatCursorUpdating(beat(0, 150, 10));
+    handler.onBeatCursorUpdating(beat(0, 150, 10)); // the same bar: no scroll
+    handler.onBeatCursorUpdating(beat(0, 150, 900));
+    expect(lefts).toEqual([0, 880]); // never before the start
+    expect(calls).toEqual([]);
   });
 });
 

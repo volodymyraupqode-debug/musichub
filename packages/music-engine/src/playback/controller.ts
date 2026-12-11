@@ -60,9 +60,11 @@ import {
   type DriverEvent,
 } from './clock-driver.js';
 import type {
+  LoopResult,
   PlaybackAudioState,
   PlaybackAudioStatus,
   PlaybackController,
+  PlaybackLoop,
   PlaybackLoadResult,
   PlaybackLoadStatus,
   ScoreRenderer,
@@ -117,6 +119,12 @@ export type ControllerTarget = Omit<HookTarget, 'player'> &
     tickPosition: number;
     /** Player time in ms at the playback speed (MUSIC_ENGINE.md §2.5). */
     timePosition: number;
+    /** alphaTab's player options (MUSIC_ENGINE.md §2.5; Studio view mode). */
+    masterVolume: number;
+    metronomeVolume: number;
+    countInVolume: number;
+    isLooping: boolean;
+    playbackRange: alphaTab.synth.PlaybackRange | null;
     playbackSpeed: number;
     play(): boolean | undefined;
     pause(): void;
@@ -158,6 +166,8 @@ type Preparation = {
   generated: boolean;
   /** Where the player continues: the position before the load, or a seek or Stop made meanwhile. */
   restore: Restore;
+  /** That position in ticks (the clock's), to decide whether it lies inside an active loop. */
+  atTick: number;
   readonly resolve: (index: number) => void;
   readonly reject: (failure: PreparationFailure) => void;
   done: boolean;
@@ -184,6 +194,14 @@ export function createPlaybackController(options: {
   let lastDeferred = 0;
   let documentId: string | undefined;
   let speed = 1;
+  // Session options (Studio view mode): kept across documents; applied to alphaTab at once and after
+  // every MIDI load. The loop belongs to the loaded document and ends with it.
+  let masterVolume = 1;
+  let metronome = false;
+  let countIn = false;
+  let loop: PlaybackLoop | null = null;
+  /** The score's end in API ticks, from the player's latest `midiLoaded` (null before one). */
+  let scoreEndTick: number | null = null;
   const overrides = new Map<string, TrackMixOverride>();
   let mix: ResolvedMix | undefined;
 
@@ -308,11 +326,14 @@ export function createPlaybackController(options: {
   };
   const armStartDeadline = (attempt: number) => {
     clearAudioTimer();
+    // With count-in, alphaTab plays one bar of clicks before the score (and its first audio
+    // position): the deadline waits that long too (the longest bar at the slowest tempo).
+    const allowance = countIn && current ? countInAllowanceMs(current.doc) / speed : 0;
     cancelAudioTimer = schedule(() => {
       cancelAudioTimer = undefined;
       if (disposed || audio.attempt !== attempt || audio.state !== 'starting') return;
       setAudio('stalled', NOT_STARTED(), attempt);
-    }, AUDIO_START_TIMEOUT_MS);
+    }, AUDIO_START_TIMEOUT_MS + allowance);
   };
   /** Asks alphaTab to play for `attempt` (its Playback MIDI is loaded). */
   const startPlayer = (attempt: number): boolean => {
@@ -381,6 +402,32 @@ export function createPlaybackController(options: {
   const ready = () =>
     !disposed && !failed && current !== undefined && midiOk && settled() && api.isReadyForPlayback;
 
+  /** Master volume, metronome and count-in on alphaTab's player (kept by it across loads too). */
+  const applyOptions = () => {
+    if (disposed) return;
+    api.masterVolume = masterVolume;
+    api.metronomeVolume = metronome ? 1 : 0;
+    api.countInVolume = countIn ? 1 : 0;
+  };
+  /**
+   * The loop on alphaTab's player: a playback range (API ticks; alphaTab moves the player to its
+   * start) with looping on, or neither. A MIDI load replaces the player's range, so it is set again
+   * after the first Play's load.
+   */
+  const applyLoop = () => {
+    if (disposed) return;
+    if (loop?.enabled) {
+      const range = new alphaTab.synth.PlaybackRange();
+      range.startTick = loop.startTick;
+      range.endTick = loop.endTick;
+      api.playbackRange = range;
+      api.isLooping = true;
+    } else {
+      api.isLooping = false;
+      if (api.playbackRange) api.playbackRange = null;
+    }
+  };
+
   // --- First-Play preparation (ADR-0008) --------------------------------------------------------
   /** The player answered the preparation's MIDI load: restore the position, then settle. */
   const answer = (prep: Preparation, playerLoaded: boolean) => {
@@ -393,9 +440,15 @@ export function createPlaybackController(options: {
         settle(prep, new PreparationFailure('superseded', 'A later MIDI load replaced it'));
         return;
       }
-      pendingPosition = prep.restore;
-      if ('tick' in prep.restore) api.tickPosition = prep.restore.tick;
-      else api.timePosition = prep.restore.ms / speed;
+      // An active loop is set on the new MIDI (alphaTab moves the player to its start); the
+      // position before Play is restored only when it lies inside the loop.
+      const active = loop?.enabled ? loop : null;
+      if (active) applyLoop();
+      if (!active || (prep.atTick >= active.startTick && prep.atTick < active.endTick)) {
+        pendingPosition = prep.restore;
+        if ('tick' in prep.restore) api.tickPosition = prep.restore.tick;
+        else api.timePosition = prep.restore.ms / speed;
+      }
       if (!playerLoaded) {
         settle(
           prep,
@@ -443,6 +496,10 @@ export function createPlaybackController(options: {
             entry,
             generated: false,
             restore: pendingPosition ?? { ms: clock.now().ms },
+            atTick:
+              pendingPosition && 'tick' in pendingPosition
+                ? pendingPosition.tick
+                : clock.now().tick,
             resolve,
             reject,
             done: false,
@@ -583,6 +640,11 @@ export function createPlaybackController(options: {
         fail('playback-failed', 'alphaTab loaded MIDI for a Score this load did not build');
       return;
     }
+    // A loop belongs to its document load: another Score ends it.
+    if (entry !== current) {
+      loop = null;
+      applyLoop();
+    }
     // Owner decision 2: settings follow the MHD document id.
     if (entry.doc.id !== documentId) {
       overrides.clear();
@@ -595,10 +657,12 @@ export function createPlaybackController(options: {
     current = entry;
     recomputeMix();
   });
-  const offMidiLoaded = api.midiLoaded.on(() => {
+  const offMidiLoaded = api.midiLoaded.on((e) => {
     received++;
     if (!loadIsCurrent()) return;
+    if (Number.isFinite(e.endTick) && e.endTick >= 0) scoreEndTick = e.endTick;
     if (current && api.playbackSpeed !== speed) api.playbackSpeed = speed;
+    applyOptions();
     applyChannels();
     const prep = preparing;
     if (prep?.index === received) {
@@ -773,6 +837,62 @@ export function createPlaybackController(options: {
       api.tickPosition = tick;
       return true;
     },
+    get masterVolume() {
+      return masterVolume;
+    },
+    setMasterVolume(value) {
+      if (!Number.isFinite(value) || value < 0 || value > 1) {
+        throw new RangeError(`Master volume ${value} is outside 0–1`);
+      }
+      if (disposed) return;
+      masterVolume = value;
+      applyOptions();
+    },
+    get metronome() {
+      return metronome;
+    },
+    setMetronome(on) {
+      if (disposed) return;
+      metronome = on;
+      applyOptions();
+    },
+    get countIn() {
+      return countIn;
+    },
+    setCountIn(on) {
+      if (disposed) return;
+      countIn = on;
+      applyOptions();
+    },
+    get loop() {
+      return loop ? { ...loop } : null;
+    },
+    get scoreEndTick() {
+      return disposed || !current ? null : scoreEndTick;
+    },
+    setLoop(next): LoopResult {
+      if (disposed || !current || !settled()) return { ok: false, reason: 'not-ready' };
+      if (next === null) {
+        loop = null;
+        applyLoop();
+        return { ok: true };
+      }
+      const { startTick, endTick } = next;
+      const end = scoreEndTick ?? Number.POSITIVE_INFINITY;
+      if (
+        !Number.isInteger(startTick) ||
+        !Number.isInteger(endTick) ||
+        startTick < 0 ||
+        endTick <= startTick ||
+        endTick > end
+      ) {
+        return { ok: false, reason: 'invalid-range' };
+      }
+      loop = { startTick, endTick, enabled: next.enabled };
+      // While the first Play loads the Playback MIDI, the loop is set with it (see `answer`).
+      if (!preparing) applyLoop();
+      return { ok: true };
+    },
     setSpeed(value) {
       if (!Number.isFinite(value) || value < MIN_SPEED || value > MAX_SPEED) {
         throw new RangeError(`Playback speed ${value} is outside ${MIN_SPEED}–${MAX_SPEED}`);
@@ -834,4 +954,24 @@ export function createPlaybackController(options: {
       mix = undefined;
     },
   };
+}
+
+/**
+ * How long a count-in can last at speed 1: one bar of the longest time signature at the slowest
+ * tempo of `doc` (alphaTab's count-in is one bar of the current time signature at the current
+ * tempo), plus half a second.
+ */
+export function countInAllowanceMs(doc: MhdDocument): number {
+  let quarters = 4;
+  let longest = 0;
+  let slowest = Number.POSITIVE_INFINITY;
+  for (const bar of doc.masterBars) {
+    if (bar.timeSignature) {
+      quarters = (bar.timeSignature.numerator * 4) / bar.timeSignature.denominator;
+    }
+    longest = Math.max(longest, quarters);
+    for (const change of bar.tempoChanges ?? []) slowest = Math.min(slowest, change.bpm);
+  }
+  if (!Number.isFinite(slowest) || slowest <= 0) slowest = 120;
+  return (longest * 60_000) / slowest + 500;
 }

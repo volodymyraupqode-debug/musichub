@@ -52,6 +52,7 @@ function fakeApi() {
   const loads = { triggered: 0, answered: 0 };
   let speed = 1;
   let tick = 0;
+  let range: alphaTab.synth.PlaybackRange | null = null;
   const api = {
     score: null as alphaTab.model.Score | null,
     settings: quietSettings(),
@@ -95,6 +96,18 @@ function fakeApi() {
     set timePosition(value: number) {
       calls.push(`time ${value}`);
       tick = (value * 960) / 500;
+    },
+    masterVolume: 1,
+    metronomeVolume: 0,
+    countInVolume: 0,
+    isLooping: false,
+    get playbackRange() {
+      return range;
+    },
+    set playbackRange(value: alphaTab.synth.PlaybackRange | null) {
+      calls.push(value ? `range ${value.startTick}-${value.endTick}` : 'range none');
+      range = value;
+      if (value) tick = value.startTick; // alphaTab moves the player to the range start
     },
     get playbackSpeed() {
       return speed;
@@ -1349,5 +1362,127 @@ describe('PlaybackController: lazy Playback MIDI (ADR-0008)', () => {
     s.position(10_000, { currentTime: 0, currentTick: 0, isSeek: true }); // the restored position
     s.position(10_000, { currentTime: 0, currentTick: 0 }); // the first audio position
     expect(s.at(30_000)).toMatchObject({ ms: 3000, tick: 5760 });
+  });
+});
+
+describe('PlaybackController: session options and the A-B loop (Studio view mode)', () => {
+  it('master volume, metronome and count-in reach the player at once and again after every MIDI load', async () => {
+    const s = setup();
+    s.controller.setMasterVolume(0.4);
+    s.controller.setMetronome(true);
+    s.controller.setCountIn(true);
+    expect(s.api).toMatchObject({ masterVolume: 0.4, metronomeVolume: 1, countInVolume: 1 });
+    expect(() => s.controller.setMasterVolume(1.2)).toThrow(RangeError);
+    expect(() => s.controller.setMasterVolume(Number.NaN)).toThrow(RangeError);
+    s.api.masterVolume = 1; // e.g. a player created after the setting
+    await loaded(s, melodicTracksDocument(1));
+    expect(s.api).toMatchObject({ masterVolume: 0.4, metronomeVolume: 1, countInVolume: 1 });
+    // Session options survive another document; the speed follows the document id (A31).
+    await loaded(s, { ...melodicTracksDocument(2), id: OTHER_ID });
+    expect(s.controller).toMatchObject({ masterVolume: 0.4, metronome: true, countIn: true });
+    s.controller.setMetronome(false);
+    s.controller.setCountIn(false);
+    expect(s.api).toMatchObject({ metronomeVolume: 0, countInVolume: 0 });
+  });
+
+  it('a loop is validated against the loaded score and set on the player', async () => {
+    const s = setup();
+    expect(s.controller.setLoop({ startTick: 0, endTick: 960, enabled: true })).toEqual({
+      ok: false,
+      reason: 'not-ready',
+    });
+    await loaded(s, melodicTracksDocument(1)); // the player reports the end at tick 3840
+    expect(s.controller.scoreEndTick).toBe(3840);
+    for (const bad of [
+      { startTick: 960, endTick: 960 },
+      { startTick: 1920, endTick: 960 },
+      { startTick: -1, endTick: 960 },
+      { startTick: 0, endTick: 3841 },
+      { startTick: 0.5, endTick: 960 },
+    ]) {
+      expect(s.controller.setLoop({ ...bad, enabled: true }), JSON.stringify(bad)).toEqual({
+        ok: false,
+        reason: 'invalid-range',
+      });
+    }
+    expect(s.controller.loop).toBeNull();
+    s.calls.length = 0;
+    expect(s.controller.setLoop({ startTick: 960, endTick: 3840, enabled: true })).toEqual({
+      ok: true,
+    });
+    expect(s.calls).toEqual(['range 960-3840']);
+    expect(s.api.isLooping).toBe(true);
+    expect(s.api.tickPosition).toBe(960); // alphaTab moves the player to the loop start
+    // Disabled: the markers stay, the player plays the whole score.
+    s.controller.setLoop({ startTick: 960, endTick: 3840, enabled: false });
+    expect(s.controller.loop).toEqual({ startTick: 960, endTick: 3840, enabled: false });
+    expect(s.api).toMatchObject({ isLooping: false, playbackRange: null });
+    expect(s.controller.setLoop(null)).toEqual({ ok: true });
+    expect(s.controller.loop).toBeNull();
+  });
+
+  it('another document ends the loop; the player plays the whole new score', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.controller.setLoop({ startTick: 0, endTick: 1920, enabled: true });
+    await loaded(s, melodicTracksDocument(2)); // same id: still a new document load
+    expect(s.controller.loop).toBeNull();
+    expect(s.api).toMatchObject({ isLooping: false, playbackRange: null });
+  });
+
+  it('a loop set before the first Play is set again with the Playback MIDI; Play starts inside it', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.controller.setLoop({ startTick: 1920, endTick: 3840, enabled: true });
+    s.calls.length = 0;
+    s.controller.play();
+    await s.prepare();
+    const after = s.calls.slice(s.calls.indexOf('loadMidiForScore'));
+    // The position before Play (0) lies outside the loop: the player starts at the loop start.
+    expect(after.filter((c) => /^(range|seek|time) /.test(c) || c === 'play')).toEqual([
+      'range 1920-3840',
+      'play',
+    ]);
+  });
+
+  it('a position inside the loop is kept through the first Play', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.controller.setLoop({ startTick: 960, endTick: 3840, enabled: true });
+    expect(s.controller.seek(2880)).toBe(true);
+    s.calls.length = 0;
+    s.controller.play();
+    await s.prepare();
+    const after = s.calls.slice(s.calls.indexOf('loadMidiForScore'));
+    expect(after.filter((c) => /^(range|seek|time) /.test(c) || c === 'play')).toEqual([
+      'range 960-3840',
+      'seek 2880',
+      'play',
+    ]);
+  });
+
+  it('count-in: the audio-start deadline also waits for the count-in bar', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1)); // 4/4 at 120 bpm: a 2000 ms bar
+    await primed(s);
+    s.controller.setCountIn(true);
+    s.advance(10_000);
+    expect(s.controller.play()).toBe(true);
+    s.advance(10_000 + AUDIO_START_TIMEOUT_MS + 2_400);
+    expect(s.controller.audio.state).toBe('starting');
+    s.advance(10_000 + AUDIO_START_TIMEOUT_MS + 2_500);
+    expect(s.controller.audio).toMatchObject({ state: 'stalled' });
+  });
+
+  it('after dispose the options and the loop change nothing', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    s.controller.dispose();
+    s.controller.setMetronome(true);
+    expect(s.api.metronomeVolume).toBe(0);
+    expect(s.controller.setLoop({ startTick: 0, endTick: 960, enabled: true })).toMatchObject({
+      ok: false,
+    });
+    expect(s.controller.scoreEndTick).toBeNull();
   });
 });

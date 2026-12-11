@@ -358,6 +358,36 @@ export function offlineApi(): OfflineApi {
     set timePosition(value: number) {
       synth.timePosition = value;
     },
+    get masterVolume(): number {
+      return synth.masterVolume;
+    },
+    set masterVolume(value: number) {
+      synth.masterVolume = value;
+    },
+    get metronomeVolume(): number {
+      return synth.metronomeVolume;
+    },
+    set metronomeVolume(value: number) {
+      synth.metronomeVolume = value;
+    },
+    get countInVolume(): number {
+      return synth.countInVolume;
+    },
+    set countInVolume(value: number) {
+      synth.countInVolume = value;
+    },
+    get isLooping(): boolean {
+      return synth.isLooping;
+    },
+    set isLooping(value: boolean) {
+      synth.isLooping = value;
+    },
+    get playbackRange(): alphaTab.synth.PlaybackRange | null {
+      return synth.playbackRange;
+    },
+    set playbackRange(value: alphaTab.synth.PlaybackRange | null) {
+      synth.playbackRange = value;
+    },
     get playbackSpeed(): number {
       return synth.playbackSpeed;
     },
