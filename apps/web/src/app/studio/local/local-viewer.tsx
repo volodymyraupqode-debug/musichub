@@ -321,12 +321,12 @@ export function LocalViewer() {
       // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
       setStudio({ doc, navigation: null });
       const diagnostics = instance.controller.diagnostics;
-      window.setTimeout(() => {
+      whenIdle(() => {
         if (id !== request.current) return;
         const navigation = navigationOf(doc, diagnostics);
         navigationRef.current = navigation;
         setStudio((current) => (current?.doc === doc ? { doc, navigation } : current));
-      }, 0);
+      });
       const view = instance.view;
       setTrackViewState({
         order: view.trackOrder,
@@ -737,6 +737,18 @@ export function LocalViewer() {
       </div>
     </section>
   );
+}
+
+/**
+ * Runs `task` when the page is idle (after the ready state and the score are presented), within a
+ * second at the latest; a short timer where the browser has no `requestIdleCallback`.
+ */
+function whenIdle(task: () => void): void {
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(() => task(), { timeout: 1000 });
+  } else {
+    window.setTimeout(task, 150);
+  }
 }
 
 /** The controller's effective mix of every track of `doc`. */
