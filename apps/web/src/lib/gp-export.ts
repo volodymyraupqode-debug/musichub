@@ -1,7 +1,7 @@
-// The Guitar Pro download of `/studio/local` (owner decision D7; ADR-0002 A44–A48): a safe file
-// name and the user-facing summary of an export result. The export itself is
-// `@musichub/music-engine`'s `exportGp7`; nothing here touches alphaTab. Plain English for now (no
-// i18n framework yet, DESIGN_SYSTEM.md §8).
+// The downloads of `/studio/local`: Guitar Pro (owner decision D7; ADR-0002 A44–A48) and alphaTex
+// (MUSIC_ENGINE.md §4.6). A safe file name and the user-facing summary of an export result. The
+// exports themselves are `@musichub/music-engine`'s `exportGp7` and `exportAlphaTex`; nothing here
+// touches alphaTab. Plain English for now (no i18n framework yet, DESIGN_SYSTEM.md §8).
 import type { Diagnostic } from '@musichub/music-engine';
 
 /** Characters not allowed in file names on common systems, and control characters. */
@@ -9,11 +9,24 @@ import type { Diagnostic } from '@musichub/music-engine';
 const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
 const MAX_STEM = 100;
 
+/** The download formats, by file extension. */
+export type ExportFormat = 'gp' | 'atex';
+
+export const FORMAT_NAME: Readonly<Record<ExportFormat, string>> = {
+  gp: 'Guitar Pro file',
+  atex: 'alphaTex file',
+};
+
 /**
  * A file name for the download: the document title (or the opened file's name without its
- * extension), unsafe characters replaced, whitespace collapsed, at most 100 characters, `.gp` added.
+ * extension), unsafe characters replaced, whitespace collapsed, at most 100 characters, the
+ * format's extension (`.gp`, `.atex`) added.
  */
-export function gpFileName(title: string | undefined, openedFile: string | null): string {
+export function exportFileName(
+  title: string | undefined,
+  openedFile: string | null,
+  format: ExportFormat,
+): string {
   const fallback = (openedFile ?? '').replace(/\.[^.]*$/, '');
   const clean = (value: string) =>
     value
@@ -23,7 +36,12 @@ export function gpFileName(title: string | undefined, openedFile: string | null)
       .slice(0, MAX_STEM)
       .trim();
   const stem = clean(title ?? '') || clean(fallback) || 'score';
-  return `${stem}.gp`;
+  return `${stem}.${format}`;
+}
+
+/** The Guitar Pro file name (`exportFileName` with `.gp`). */
+export function gpFileName(title: string | undefined, openedFile: string | null): string {
+  return exportFileName(title, openedFile, 'gp');
 }
 
 export type ExportSummary = {
@@ -43,19 +61,20 @@ function distinct(diagnostics: readonly Diagnostic[]): string[] {
 }
 
 /**
- * What the user reads after an export. Information diagnostics (e.g. a track colour, which Guitar
- * Pro does not take from MusicHub) are not losses of the music and are not listed.
+ * What the user reads after an export. Information diagnostics (e.g. a track colour, which neither
+ * format takes from MusicHub) are not losses of the music and are not listed.
  */
 export function exportSummary(
   result: { ok: boolean; diagnostics: readonly Diagnostic[] },
   fileName: string,
+  format: ExportFormat = 'gp',
 ): ExportSummary {
   const warnings = result.diagnostics.filter((d) => d.severity === 'warning');
   if (!result.ok) {
     const errors = result.diagnostics.filter((d) => d.severity === 'error');
     return {
       variant: 'danger',
-      title: 'The Guitar Pro file could not be written.',
+      title: `The ${FORMAT_NAME[format]} could not be written.`,
       reasons: distinct([...errors, ...warnings]),
     };
   }

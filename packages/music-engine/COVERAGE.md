@@ -7,7 +7,7 @@ Two directions, each with its own evidence:
 
 The MIDI export (MHD → Standard MIDI File; MUSIC_ENGINE.md §4.5, ADR-0002 A50–A55, approved 2026-12-09) has its own section, *MIDI export matrix*, after the GP7 sections.
 
-Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c and later); the GP7 export's feature status is in MUSIC_ENGINE.md §4.4 (ADR-0002 A48), since it writes the Render Score and adds only the losses listed there. Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
+Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c and later); the GP7 export's feature status is in MUSIC_ENGINE.md §4.4 (ADR-0002 A48), since it writes the Render Score and adds only the losses listed there. The alphaTex export's feature status, refusals and reported losses are in MUSIC_ENGINE.md §4.6 for the same reason; its verification compares alphaTab's reading of the text with the Render Score field by field (`src/export/alphatex-verify.ts`). Each section states what the code does and what its tests show; it makes no claim beyond that evidence.
 
 ## Evidence and its limits
 
@@ -263,7 +263,7 @@ Internal `toAlphaTab(doc, { settings? })` in `src/render/` (K1: not exported fro
 | One drum kit through every path (`src/integration/percussion-paths.test.ts`) | plain GM 40 and 40 + rimshot both stay GM 40 in the Render Score, the Playback Score MIDI, the NoteEvents, the GP7 file and its re-import; 38 + rimshot keeps articulation 91; the 40 + rimshot loss is reported once (aspect `all`) and passed to the export (rimshot on GM 40 is an open owner decision, ADR-0002 A6) | `percussion-paths.test.ts` |
 | Public declarations emitted in memory from `tsconfig.build.json` | no declaration reachable from `index.d.ts` mentions `@coderline/alphatab` (negative control: internal ones do) | `public-declarations.test.ts` |
 
-**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); alphaTex export of the Render Score; conversion time on large documents. GP7 export: MUSIC_ENGINE.md §4.4 (ADR-0002 A44–A48); the source reading recorded here (alphaTab 1.9.0's GP7 writer drops every ending of a bar with ending 32) is confirmed by `src/export/gp7.test.ts`, and the export fails for such a bar. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
+**Not verified:** rendering in a browser or in alphaTab's render worker, fonts and visual output (the headless render is Node evidence only); how alphaTab draws cross-voice and cross-staff slurs (they are set and render without an error, but the drawing is not inspected); alphaTex export of the Render Score (now MUSIC_ENGINE.md §4.6, verified by alphaTab's own reader only); conversion time on large documents. GP7 export: MUSIC_ENGINE.md §4.4 (ADR-0002 A44–A48); the source reading recorded here (alphaTab 1.9.0's GP7 writer drops every ending of a bar with ending 32) is confirmed by `src/export/gp7.test.ts`, and the export fails for such a bar. The round trip uses the production importer, which is independently tested; it is **not** the A1 Strategy B oracle, which is its own test-only PR (A27; *Strategy B oracle* below).
 
 ### Status legend
 

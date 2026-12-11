@@ -109,6 +109,12 @@ body {
   gap: 8px;
 }
 
+.studio-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .studio-export-result {
   align-self: stretch;
 }

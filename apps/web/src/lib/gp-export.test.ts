@@ -1,6 +1,6 @@
 import type { Diagnostic } from '@musichub/music-engine';
 import { describe, expect, it } from 'vitest';
-import { exportSummary, gpFileName } from './gp-export';
+import { exportFileName, exportSummary, gpFileName } from './gp-export';
 
 const diagnostic = (severity: Diagnostic['severity'], detail: string): Diagnostic => ({
   code: 'unsupported',
@@ -74,6 +74,44 @@ describe('exportSummary', () => {
       variant: 'danger',
       title: 'The Guitar Pro file could not be written.',
       reasons: ['No track', 'Track "Flute" is left out'],
+    });
+  });
+});
+
+describe('alphaTex download', () => {
+  it('names the file with the .atex extension, by the same rules', () => {
+    expect(exportFileName('Guitar and piano', 'x.gp', 'atex')).toBe('Guitar and piano.atex');
+    expect(exportFileName('AC/DC', null, 'atex')).toBe('AC-DC.atex');
+    expect(exportFileName(undefined, 'song.musicxml', 'atex')).toBe('song.atex');
+    expect(exportFileName(undefined, null, 'atex')).toBe('score.atex');
+    expect(exportFileName('x'.repeat(300), null, 'atex')).toBe(`${'x'.repeat(100)}.atex`);
+  });
+
+  it('names the alphaTex format in a failure', () => {
+    expect(
+      exportSummary(
+        { ok: false, diagnostics: [diagnostic('error', 'Bar 2 has ending 9')] },
+        'a.atex',
+        'atex',
+      ),
+    ).toEqual({
+      variant: 'danger',
+      title: 'The alphaTex file could not be written.',
+      reasons: ['Bar 2 has ending 9'],
+    });
+  });
+
+  it('lists the warnings of a written alphaTex file', () => {
+    expect(
+      exportSummary(
+        { ok: true, diagnostics: [diagnostic('warning', 'spelling')] },
+        'a.atex',
+        'atex',
+      ),
+    ).toEqual({
+      variant: 'warning',
+      title: 'Downloaded a.atex with 1 warning: some content is not in the file.',
+      reasons: ['spelling'],
     });
   });
 });

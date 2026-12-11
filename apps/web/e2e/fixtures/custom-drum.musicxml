@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written for MusicHub's tests (alphaTex export e2e): one drum bar with GM key 27 (High Q), which
+     has no built-in alphaTab kit piece, so the alphaTex export refuses it (MUSIC_ENGINE.md §4.6). -->
+<score-partwise version="4.0">
+<work>
+<work-title>Custom drum</work-title>
+</work>
+<part-list>
+<score-part id="P1">
+<part-name>Drums</part-name>
+<score-instrument id="P1-I1">
+<instrument-name>High Q</instrument-name>
+</score-instrument>
+<score-instrument id="P1-I2">
+<instrument-name>Snare</instrument-name>
+</score-instrument>
+<midi-instrument id="P1-I1">
+<midi-channel>10</midi-channel>
+<midi-unpitched>28</midi-unpitched>
+</midi-instrument>
+<midi-instrument id="P1-I2">
+<midi-channel>10</midi-channel>
+<midi-unpitched>39</midi-unpitched>
+</midi-instrument>
+</score-part>
+</part-list>
+<part id="P1">
+<measure number="1">
+<attributes>
+<divisions>1</divisions>
+<key>
+<fifths>0</fifths>
+</key>
+<time>
+<beats>4</beats>
+<beat-type>4</beat-type>
+</time>
+<clef>
+<sign>percussion</sign>
+</clef>
+</attributes>
+<note>
+<unpitched>
+<display-step>E</display-step>
+<display-octave>4</display-octave>
+</unpitched>
+<duration>1</duration>
+<instrument id="P1-I1"/>
+<voice>1</voice>
+<type>quarter</type>
+</note>
+<note>
+<unpitched>
+<display-step>E</display-step>
+<display-octave>4</display-octave>
+</unpitched>
+<duration>1</duration>
+<instrument id="P1-I2"/>
+<voice>1</voice>
+<type>quarter</type>
+</note>
+<note>
+<unpitched>
+<display-step>E</display-step>
+<display-octave>4</display-octave>
+</unpitched>
+<duration>1</duration>
+<instrument id="P1-I2"/>
+<voice>1</voice>
+<type>quarter</type>
+</note>
+<note>
+<unpitched>
+<display-step>E</display-step>
+<display-octave>4</display-octave>
+</unpitched>
+<duration>1</duration>
+<instrument id="P1-I2"/>
+<voice>1</voice>
+<type>quarter</type>
+</note>
+</measure>
+</part>
+</score-partwise>

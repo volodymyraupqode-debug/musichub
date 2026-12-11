@@ -164,3 +164,16 @@ Not done in this update: selecting the loop by dragging over the notation (alpha
 API highlight) — the loop is set by bar, which the timeline makes exact; no listening check of
 any of it. Phase 1 remains **not ready**: alphaTex and MHD export, templates, the D1 decision and
 the external checks (§5) are unchanged.
+
+## 8. Update: alphaTex export (2026-12-11, branch `phase1/alphatex-export`, not merged)
+
+The §2 row "exports: **MHD**, **alphaTex**" is now split:
+
+| Deliverable (§2) | Status now | Evidence |
+|---|---|---|
+| alphaTex export | implemented | `exportAlphaTex` (MUSIC_ENGINE.md §4.6): MHD → Render Score → alphaTab 1.9.0's `AlphaTexExporter`; alphaTab's own `AlphaTexImporter` reads every text back and a field-by-field comparison with the Render Score refuses any difference. Refused: endings above 8, a natural harmonic at another fret than the note's, drum keys without a built-in kit piece. Reported: left-hand finger 0, spelling, slurs between voices or staves. Node: `alphatex.test.ts`, `alphatex-round-trip.test.ts` (every Render Score input and the export synthetic documents); browser: `/studio/local` *Download alphaTex file*, `studio-local-alphatex.spec.ts` (Playwright Chromium, Firefox, WebKit) |
+| MHD export | **missing** | unchanged; depends on MHD v1 final (A24) |
+
+Not verified: any alphaTex reader other than alphaTab 1.9.0 itself; Safari, Google Chrome or a
+Firefox release. Phase 1 remains **not ready**: MHD export, templates, the D1 decision and the
+external checks (§5) are unchanged.
