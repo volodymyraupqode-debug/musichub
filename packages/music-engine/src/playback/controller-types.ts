@@ -126,6 +126,20 @@ export type TrackMixResult =
   | { status: 'unknown'; affectedTrackIds: [] };
 
 /**
+ * An A-B loop (Studio view mode): the player plays from `startTick` to `endTick` (Render Score API
+ * ticks, the axis of `seek`) and, while `enabled`, starts again at `startTick`. It belongs to the
+ * loaded document: another load ends it. Nothing of it reaches the document or an export.
+ */
+export type PlaybackLoop = { startTick: number; endTick: number; enabled: boolean };
+
+export type LoopResult =
+  | { ok: true }
+  /** Nothing is loaded, a load is pending, or the controller is disposed. */
+  | { ok: false; reason: 'not-ready' }
+  /** Not integers, start not before end, before 0 or past the score's end (`scoreEndTick`). */
+  | { ok: false; reason: 'invalid-range' };
+
+/**
  * Plays MHD documents through alphaTab (MUSIC_ENGINE.md §5). Settings follow the MHD document
  * id: reloading the same id keeps the session mix overrides and the speed, another id resets
  * them (owner decision 2, ADR-0002 A31).
@@ -172,6 +186,30 @@ export interface PlaybackController {
   /** Removes the session overrides of a track and its channel sharers. */
   clearTrackMix(trackId: string): TrackMixResult;
   trackMix(trackId: string): TrackMixState | undefined;
+  /** The player's master volume, 0–1 (a session setting, kept across documents). */
+  readonly masterVolume: number;
+  /** Throws a RangeError outside 0–1. */
+  setMasterVolume(volume: number): void;
+  /** alphaTab's metronome clicks during playback (a session setting). */
+  readonly metronome: boolean;
+  setMetronome(on: boolean): void;
+  /**
+   * One bar of count-in clicks before playback starts (alphaTab's count-in: the current time
+   * signature at the current tempo; a session setting). The position does not change; the
+   * audio-start deadline waits for the count-in.
+   */
+  readonly countIn: boolean;
+  setCountIn(on: boolean): void;
+  /** The current loop of the loaded document, or null. */
+  readonly loop: PlaybackLoop | null;
+  /**
+   * Sets, changes, disables (`enabled: false`) or clears (`null`) the loop. Enabling or moving an
+   * active loop moves the player to its start (alphaTab's behaviour); a disabled loop keeps its
+   * markers and plays the whole score.
+   */
+  setLoop(loop: PlaybackLoop | null): LoopResult;
+  /** The end of the loaded score in API ticks as the player reports it; null before. */
+  readonly scoreEndTick: number | null;
   /** Releases every listener; idempotent. Does not destroy the alphaTab API it was given. */
   dispose(): void;
 }

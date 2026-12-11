@@ -67,7 +67,7 @@ test('a pedalled piano score with about 196 000 MIDI events loads and plays', as
   const loadMs = Date.now() - opened;
   await expect(page.getByTestId('viewer-error')).toHaveCount(0);
   await expect(status).toHaveAttribute('data-state', 'ready');
-  await expect(page.getByTestId('tracks').getByRole('listitem')).toHaveText(['Piano']);
+  await expect(page.getByTestId('tracks').getByTestId('track-name')).toHaveText(['Piano']);
 
   // The first Play: the Playback MIDI (about 196 000 events, pedal) is built and loaded, then plays.
   const play = page.getByRole('button', { name: 'Play', exact: true });

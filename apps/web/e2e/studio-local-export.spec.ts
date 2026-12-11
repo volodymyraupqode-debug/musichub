@@ -49,7 +49,7 @@ test('the download button is disabled until a score is ready, with the visible r
   await page.goto('/studio/local');
   await expect(button(page)).toBeDisabled();
   await expect(button(page)).toHaveAccessibleDescription(
-    'Playback controls and the download are available when a score is ready.',
+    'Playback, position, view and track controls and the download are available when a score is ready.',
   );
   await page.getByLabel('Score file').setInputFiles(GUITAR_AND_PIANO);
   await expect(button(page)).toBeEnabled({ timeout: 30_000 });
@@ -137,7 +137,8 @@ test('keyboard: Enter on the focused button downloads; overlapping clicks start 
     await page.keyboard.press('Shift');
     await button(page).focus();
   } else {
-    await page.getByRole('button', { name: 'Stop', exact: true }).focus();
+    // The download follows the score; the control before it is the last of the position panel.
+    await page.getByRole('combobox', { name: 'Go to bar' }).focus();
     await page.keyboard.press('Tab');
   }
   await expect(button(page)).toBeFocused();

@@ -12,12 +12,16 @@
 // stops the player, terminates the workers and removes the elements alphaTab added.
 import * as alphaTab from '@coderline/alphatab';
 import type { PlaybackController } from '../playback/controller-types.js';
-import type {
-  BrowserPlayback,
-  BrowserPlaybackOptions,
-  NotationColors,
-  RenderProgress,
-  RenderStage,
+import {
+  MAX_SCALE,
+  MIN_SCALE,
+  type BrowserPlayback,
+  type BrowserPlaybackOptions,
+  type NotationColors,
+  type RenderProgress,
+  type RenderStage,
+  type ScoreLayout,
+  type ScoreView,
 } from './types.js';
 import {
   createPlaybackController,
@@ -25,7 +29,8 @@ import {
   type Schedule,
 } from '../playback/controller.js';
 import type { TimeSource } from '../playback/clock.js';
-import { allTracksRenderer, type RenderTarget } from '../playback/renderer.js';
+import { renderScoreOf, type RenderTarget } from '../playback/renderer.js';
+import type { RenderRequest } from '../playback/controller-types.js';
 import { LoadStableScrollHandler } from './scroll-handler.js';
 
 /** The alphaTab version whose assets `assetBaseUrl` must serve (`/alphatab/<version>/`, O4). */
@@ -42,7 +47,15 @@ export type RenderEventsTarget = {
 };
 
 /** The part of `AlphaTabApi` this module uses. */
-export type BrowserApi = ControllerTarget & RenderTarget & RenderEventsTarget & { destroy(): void };
+export type BrowserApi = ControllerTarget &
+  RenderTarget &
+  RenderEventsTarget & {
+    /** Applies changed `settings` (same player mode: no player or MIDI change, verified in 1.9.0). */
+    updateSettings(): void;
+    /** Renders the shown Score again with its current tracks (no MIDI). */
+    render(): void;
+    destroy(): void;
+  };
 
 /**
  * A placeholder alphaTab 1.9.0 puts in its `.at-surface` element for each laid-out part of the
@@ -70,17 +83,20 @@ export function viewportRendered(container: HTMLElement, viewport: Viewport): bo
   const parts = placeholders(container).filter((part) => part.layoutResultId !== undefined);
   if (parts.length === 0) return false;
   const { width, height } = viewport();
-  return parts.every((part) => {
+  const onScreen = parts.filter((part) => {
     const box = part.getBoundingClientRect();
-    const onScreen =
+    return (
       box.width > 0 &&
       box.height > 0 &&
       box.bottom > 0 &&
       box.right > 0 &&
       box.top < height &&
-      box.left < width;
-    return !onScreen || part.renderedResultId === part.layoutResultId;
+      box.left < width
+    );
   });
+  // No part on screen: nothing of the score is presented, so the viewport is not "rendered".
+  if (onScreen.length === 0) return false;
+  return onScreen.every((part) => part.renderedResultId === part.layoutResultId);
 }
 
 /** Whether a partial render result is the drawing of a part of the current layout. */
@@ -176,12 +192,35 @@ export function createBrowserPlaybackWith(
       }
     }
   };
-  const base = allTracksRenderer(api);
+  // The score view (display only). The renderer shows the Render Score of each load with the
+  // track view of its document: kept for the same document id and tracks, reset otherwise.
+  let disposed = false;
+  let shown: { request: RenderRequest; ids: string[] } | undefined;
+  let layout: ScoreLayout = 'page';
+  let scale = 1;
+  let trackOrder: string[] = [];
+  let hiddenTracks: string[] = [];
+  let viewDocument: string | undefined;
+  let pendingView = false;
+  const indexesOf = (): number[] => {
+    const ids = shown?.ids ?? [];
+    const hidden = new Set(hiddenTracks);
+    const inOrder = trackOrder.every((id, index) => ids[index] === id);
+    // alphaTab's "all tracks" when nothing is hidden or reordered (the Phase 1 renderer's call).
+    if (hidden.size === 0 && inOrder) return [-1];
+    return trackOrder.filter((id) => !hidden.has(id)).map((id) => ids.indexOf(id));
+  };
+  const renderShown = () => {
+    if (!shown || disposed) return;
+    pendingView = true;
+    api.renderScore(renderScoreOf(shown.request.score), indexesOf());
+  };
   let pendingRequest = false;
   const offRenderEvents = [
     api.renderStarted.on((resize) => {
-      selfStarted = !pendingRequest && resize;
+      selfStarted = !pendingRequest && (resize || pendingView);
       pendingRequest = false;
+      pendingView = false;
       emit('started');
     }),
     api.renderFinished.on(() => emit('layout-finished')),
@@ -202,7 +241,18 @@ export function createBrowserPlaybackWith(
           pendingRequest = true;
           selfStarted = false;
           emit('requested');
-          return base.render(request);
+          const ids = request.document.tracks.map((track) => track.id);
+          const sameTracks =
+            request.documentId === viewDocument &&
+            ids.length === trackOrder.length &&
+            ids.every((id) => trackOrder.includes(id));
+          if (!sameTracks) {
+            trackOrder = ids;
+            hiddenTracks = [];
+          }
+          viewDocument = request.documentId;
+          shown = { request, ids };
+          api.renderScore(renderScoreOf(request.score), indexesOf());
         },
       },
       time: dependencies.time,
@@ -213,9 +263,58 @@ export function createBrowserPlaybackWith(
     api.destroy();
     throw error;
   }
-  let disposed = false;
   return {
     controller,
+    get view(): ScoreView {
+      return { layout, scale, trackOrder: [...trackOrder], hiddenTracks: [...hiddenTracks] };
+    },
+    setLayout(next) {
+      if (next !== 'page' && next !== 'horizontal')
+        throw new RangeError(`Unknown layout ${String(next)}`);
+      if (disposed || next === layout) return;
+      layout = next;
+      api.settings.display.layoutMode =
+        next === 'page' ? alphaTab.LayoutMode.Page : alphaTab.LayoutMode.Horizontal;
+      api.updateSettings();
+      if (shown) {
+        pendingView = true;
+        api.render();
+      }
+    },
+    setScale(next) {
+      if (!Number.isFinite(next) || next < MIN_SCALE || next > MAX_SCALE) {
+        throw new RangeError(`Scale ${next} is outside ${MIN_SCALE}–${MAX_SCALE}`);
+      }
+      if (disposed || next === scale) return;
+      scale = next;
+      api.settings.display.scale = next;
+      api.updateSettings();
+      if (shown) {
+        pendingView = true;
+        api.render();
+      }
+    },
+    setScrollOffset(pixels) {
+      if (!Number.isFinite(pixels) || pixels < 0) {
+        throw new RangeError(`Scroll offset ${pixels} must be a non-negative number of pixels`);
+      }
+      if (disposed || api.settings.player.scrollOffsetY === -pixels) return;
+      api.settings.player.scrollOffsetY = -pixels;
+      api.updateSettings();
+    },
+    setTrackView(order, hidden) {
+      if (disposed || !shown) return false;
+      const ids = shown.ids;
+      const unique = new Set(order);
+      if (order.length !== ids.length || unique.size !== ids.length) return false;
+      if (!order.every((id) => ids.includes(id))) return false;
+      if (!hidden.every((id) => ids.includes(id))) return false;
+      if (order.every((id) => hidden.includes(id))) return false;
+      trackOrder = [...order];
+      hiddenTracks = [...new Set(hidden)];
+      renderShown();
+      return true;
+    },
     get renderGeneration() {
       return generation;
     },
@@ -251,6 +350,17 @@ export function createAlphaTabApi(
   const api = new alphaTab.AlphaTabApi(container, settings);
   // Loading a score no longer scrolls the page; cursor-following during playback is unchanged
   // (scroll-handler.ts).
-  api.customScrollHandler = new LoadStableScrollHandler(api, container, window);
+  api.customScrollHandler = new LoadStableScrollHandler(api, container, window, () =>
+    horizontalScrollerOf(container),
+  );
   return api;
+}
+
+/** The nearest ancestor of `element` that scrolls horizontally (`overflow-x` auto or scroll). */
+function horizontalScrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowX;
+    if (overflow === 'auto' || overflow === 'scroll') return node;
+  }
+  return null;
 }

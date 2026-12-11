@@ -291,3 +291,71 @@ describe('PlaybackController on AlphaSynth: lazy Playback MIDI (ADR-0008)', () =
     s.destroy();
   });
 });
+
+describe('PlaybackController on AlphaSynth: loop, count-in and metronome (Studio view mode)', () => {
+  const twoBars = () =>
+    pedalDocument([
+      {
+        bars: [
+          [60, 62, 64, 65],
+          [67, 67, 67, 67],
+        ],
+      },
+    ]); // two 4/4 bars at 120 bpm: 4000 ms, 7680 ticks
+
+  it('an enabled loop keeps playing its range; disabled, the score plays to its end', async () => {
+    const s = session();
+    await s.controller.load(twoBars());
+    expect(s.controller.setLoop({ startTick: 3840, endTick: 7680, enabled: true })).toEqual({
+      ok: true,
+    });
+    const ticks: number[] = [];
+    // Positions while playing (seek events of the first Play's MIDI load are not playback).
+    s.synth.positionChanged.on((e) => {
+      if (!e.isSeek) ticks.push(e.currentTick);
+    });
+    expect(await s.play()).toBe(true);
+    const played = s.playThrough(7000);
+    expect(played).toBeGreaterThanOrEqual(7000); // never reached the end: it loops
+    expect(ticks.length).toBeGreaterThan(0);
+    expect(Math.min(...ticks)).toBeGreaterThanOrEqual(3840 - 5);
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(7680);
+    s.controller.pause();
+    s.controller.setLoop({ startTick: 3840, endTick: 7680, enabled: false });
+    s.controller.stop();
+    expect(await s.play()).toBe(true);
+    expect(s.playThrough(20_000)).toBeLessThan(5000); // the whole score, then the end
+    s.destroy();
+  }, 60_000);
+
+  it('count-in: one bar of clicks before the score; the score then starts where it was', async () => {
+    const s = session();
+    await s.controller.load(twoBars());
+    s.controller.setCountIn(true);
+    let firstMainPosition = Number.NaN;
+    s.synth.positionChanged.on((e) => {
+      if (!e.isSeek && Number.isNaN(firstMainPosition)) firstMainPosition = s.now();
+    });
+    expect(await s.play()).toBe(true);
+    const played = s.playThrough(20_000);
+    expect(firstMainPosition).toBeGreaterThanOrEqual(1900); // one 2000 ms bar of count-in
+    expect(played).toBeGreaterThan(5900); // count-in + the 4000 ms score
+    s.destroy();
+  }, 60_000);
+
+  it('the metronome adds clicks to the audio; switched off, it adds none', async () => {
+    const energyWith = async (on: boolean) => {
+      const s = session();
+      await s.controller.load(twoBars());
+      s.controller.setMetronome(on);
+      await s.play();
+      s.playThrough();
+      const result = energy(s.rendered(), 0, 100);
+      s.destroy();
+      return result;
+    };
+    const off = await energyWith(false);
+    const on = await energyWith(true);
+    expect(on).toBeGreaterThan(off);
+  }, 60_000);
+});

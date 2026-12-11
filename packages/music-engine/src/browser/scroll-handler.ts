@@ -20,8 +20,10 @@
 // shown there too, whatever the order of the two calls after a load. (A "fully visible" rule was not
 // enough: the first system of a score near the bottom of the window is borderline, and the
 // render can finish before the page's own layout above the score has settled.) Manual scrolling is never touched. With
-// `ScrollMode.Off` it does nothing; in a horizontal layout (not used by MusicHub) it behaves like
-// the default continuous handler. It assumes alphaTab's default scroll element, the document.
+// `ScrollMode.Off` it does nothing. In the horizontal layout (Studio view mode) it follows the
+// cursor bar by bar like the default continuous handler, inside the score's own horizontal
+// scroller when the page has one (`horizontalScroller`), otherwise in alphaTab's scroll element.
+// Vertically it assumes alphaTab's default scroll element, the document.
 import * as alphaTab from '@coderline/alphatab';
 
 /** The part of `AlphaTabApi` the handler uses. */
@@ -38,6 +40,11 @@ export type ScrollApi = {
 /** The visible area of the document's scroll element: the window. */
 export type Viewport = { readonly innerHeight: number };
 
+/** An element that scrolls the score sideways (the Studio's score pane in the horizontal layout). */
+export type HorizontalScroller = {
+  scrollTo(options: { left: number; behavior: 'smooth' }): void;
+};
+
 type BeatBounds = alphaTab.rendering.BeatBounds;
 
 export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
@@ -48,6 +55,8 @@ export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
     /** The score container element (its position on the screen). */
     private readonly element: { getBoundingClientRect(): { top: number } },
     private readonly viewport: Viewport,
+    /** The score's horizontal scroller, looked up when needed; null: alphaTab's scroll element. */
+    private readonly horizontalScroller: () => HorizontalScroller | null = () => null,
   ) {}
 
   [Symbol.dispose](): void {}
@@ -112,11 +121,10 @@ export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
     const player = this.api.settings.player;
     const scroll = ui.getScrollContainer();
     if (this.horizontal) {
-      ui.scrollToX(
-        scroll,
-        beat.barBounds.masterBarBounds.realBounds.x + player.scrollOffsetX,
-        player.scrollSpeed,
-      );
+      const left = beat.barBounds.masterBarBounds.realBounds.x + player.scrollOffsetX;
+      const own = this.horizontalScroller();
+      if (own) own.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+      else ui.scrollToX(scroll, left, player.scrollSpeed);
       return;
     }
     const offset = ui.getOffset(scroll, this.api.container);

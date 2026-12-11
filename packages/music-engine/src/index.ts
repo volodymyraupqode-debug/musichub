@@ -19,9 +19,11 @@ export { exportMidi, type MidiExportResult } from './export/midi.js';
 // The PlaybackController contract (MUSIC_ENGINE.md §5; ADR-0002 A30–A32). Types only: the
 // controller and its alphaTab renderer are created inside this package by the web integration.
 export type {
+  LoopResult,
   PlaybackAudioState,
   PlaybackAudioStatus,
   PlaybackController,
+  PlaybackLoop,
   PlaybackLoadFailure,
   PlaybackLoadResult,
   PlaybackLoadStatus,
@@ -44,4 +46,6 @@ export {
   type NotationColors,
   type RenderProgress,
   type RenderStage,
+  type ScoreLayout,
+  type ScoreView,
 } from './browser/create-browser-playback.js';

@@ -5,11 +5,13 @@ import {
   exportGp7,
   type BrowserPlayback,
   type PlaybackAudioStatus,
+  type ScoreLayout,
+  type TrackMixState,
 } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
 import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import { exportSummary, gpFileName, type ExportSummary } from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
@@ -19,6 +21,18 @@ import {
   type LoadPaintRun,
 } from '@/lib/perf/load-paint';
 import { browserClock, installPerfBridge, perfEnabled } from '@/lib/perf/perf-bridge';
+import { barAt, navigationOf, tickAtMs, type Navigation } from '@/lib/studio/navigation';
+import {
+  EMPTY_LOOP,
+  loopRange,
+  moveTrack,
+  resetOrder,
+  selectTrack,
+  showAll,
+  toggleHidden,
+  type LoopDraft,
+  type TrackView,
+} from '@/lib/studio/view-state';
 import { loadFailureMessage, PLAYBACK_UNAVAILABLE, playbackProblem } from '@/lib/playback-problem';
 import {
   formatPosition,
@@ -26,6 +40,10 @@ import {
   type SettledPlayback,
   type ViewerStatus,
 } from '@/lib/studio-status';
+import { StudioLoop, StudioTimeline } from './studio-timeline';
+import { StudioTracks, type TrackRow } from './studio-tracks';
+import { StudioTransport } from './studio-transport';
+import { StudioViewControls } from './studio-view-controls';
 
 /**
  * Notation colours for alphaTab, from the design tokens (owner decisions Q1–Q4, T4). The notation
@@ -60,6 +78,20 @@ export function LocalViewer() {
 
   const container = useRef<HTMLDivElement>(null);
   const clockState = useRef<HTMLSpanElement>(null);
+  const clockBar = useRef<HTMLSpanElement>(null);
+  const seekInput = useRef<HTMLInputElement>(null);
+  /** The sticky transport bar and its height (kept free when the page follows the cursor). */
+  const stickyBar = useRef<HTMLDivElement>(null);
+  const stickyHeight = useRef(0);
+  /** The seek slider is being moved: the clock reader leaves it alone. */
+  const scrubbing = useRef(false);
+  /** The navigation of the ready document (read by the clock reader). */
+  const navigationRef = useRef<Navigation | null>(null);
+  /**
+   * The active loop's end tick: the clock extrapolates between audio positions, so at the loop's
+   * end it can read past B until the player's jump back arrives; the bar shown stays inside.
+   */
+  const loopEndRef = useRef<number | null>(null);
   const playback = useRef<BrowserPlayback | null>(null);
   const request = useRef(0);
   /** The last playback state seen by the timer, and whether a score is ready (read by the timer). */
@@ -95,6 +127,29 @@ export function LocalViewer() {
   const showDocumentRef = useRef<(doc: MhdDocument, name: string) => LoadPaintRun | null>(
     () => null,
   );
+  // Studio view mode (ownership: MUSIC_ENGINE.md §5 *Studio view mode*).
+  // - Document state (reset for every file): the ready document, its navigation, the track view
+  //   (mirrors music-engine's `view`), the loop draft (mirrors the controller's loop).
+  // - Session preferences (kept across files): layout and zoom (music-engine), master volume,
+  //   metronome and count-in (controller). Speed follows the document id (controller, A31).
+  // - Playback and mix state stay in the controller; React re-reads them after a change.
+  const [studio, setStudio] = useState<{
+    doc: MhdDocument;
+    navigation: Navigation | null;
+  } | null>(null);
+  const [trackView, setTrackViewState] = useState<TrackView | null>(null);
+  const [trackNotice, setTrackNotice] = useState<string | null>(null);
+  /** The controller's effective mix per track (re-read after every change; never per tick). */
+  const [mixes, setMixes] = useState<Record<string, TrackMixState | undefined>>({});
+  const [layout, setLayoutState] = useState<ScoreLayout>('page');
+  const [scale, setScaleState] = useState(1);
+  const [speed, setSpeedState] = useState(1);
+  const [masterVolume, setMasterVolumeState] = useState(1);
+  const [metronome, setMetronomeState] = useState(false);
+  const [countIn, setCountInState] = useState(false);
+  const [loop, setLoopDraft] = useState<LoopDraft>(EMPTY_LOOP);
+  const [loopMessage, setLoopMessage] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
 
   useEffect(() => {
     readyRef.current = status === 'ready';
@@ -106,6 +161,20 @@ export function LocalViewer() {
     perfReady.current.uiReady();
     perfReady.current = null;
   }, [status, readyRequest]);
+
+  // The transport stays at the top of the window while the page follows the score; the cursor
+  // following keeps that much room so the playing system is not hidden under it.
+  useEffect(() => {
+    const bar = stickyBar.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const sticky = getComputedStyle(bar).position === 'sticky';
+      stickyHeight.current = sticky ? Math.ceil(bar.getBoundingClientRect().height) + 8 : 0;
+      playback.current?.setScrollOffset(stickyHeight.current);
+    });
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!perfEnabled()) return;
@@ -130,6 +199,17 @@ export function LocalViewer() {
       output.dataset.state = state;
       output.dataset.tick = String(reading?.tick ?? 0);
       output.dataset.ms = String(reading?.ms ?? 0);
+      output.dataset.speed = String(reading?.speed ?? 1);
+      const nav = navigationRef.current;
+      if (nav?.available && reading) {
+        const seek = seekInput.current;
+        if (seek && !scrubbing.current) seek.value = String(Math.round(reading.ms));
+        const bar = clockBar.current;
+        const loopEnd = loopEndRef.current;
+        const tick = loopEnd === null ? reading.tick : Math.min(reading.tick, loopEnd - 1);
+        const label = barAt(nav.bars, tick)?.label ?? '';
+        if (bar && bar.textContent !== label) bar.textContent = label;
+      }
       // React state only on a settled change (not per tick); `waiting` is transient.
       if (state !== lastPlayback.current && state !== 'waiting') {
         lastPlayback.current = state;
@@ -159,11 +239,20 @@ export function LocalViewer() {
     setError(null);
     setMessages([]);
     setTracks([]);
+    // The previous document's studio state ends with it.
+    navigationRef.current = null;
+    setStudio(null);
+    setTrackViewState(null);
+    setTrackNotice(null);
+    setMixes({});
+    setLoopDraft(EMPTY_LOOP);
+    setLoopMessage(null);
+    loopEndRef.current = null;
     return id;
   };
 
-  const open = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
+  /** Opens a local file: through the file input or dropped on the studio. */
+  const open = async (file: File | undefined) => {
     if (!file) return;
     const id = beginRequest(file.name, 'importing');
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -210,6 +299,7 @@ export function LocalViewer() {
       }
       playback.current = instance;
       instance.controller.onAudioChange(setAudio);
+      instance.setScrollOffset(stickyHeight.current);
       run?.mark('playback-created');
       if (perf.current) {
         const created = instance;
@@ -227,6 +317,24 @@ export function LocalViewer() {
       setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
       lastPlayback.current = instance.controller.clock.now().state;
       openedDocument.current = doc;
+      // Navigation (the timeline) is built right after the ready state is shown, not before it:
+      // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
+      setStudio({ doc, navigation: null });
+      const diagnostics = instance.controller.diagnostics;
+      window.setTimeout(() => {
+        if (id !== request.current) return;
+        const navigation = navigationOf(doc, diagnostics);
+        navigationRef.current = navigation;
+        setStudio((current) => (current?.doc === doc ? { doc, navigation } : current));
+      }, 0);
+      const view = instance.view;
+      setTrackViewState({
+        order: view.trackOrder,
+        hidden: view.hiddenTracks,
+        selected: view.trackOrder[0] ?? null,
+      });
+      setSpeedState(instance.controller.speed);
+      setMixes(mixOf(instance, doc));
       perfReady.current = run;
       setReadyRequest(id);
       setStatus('ready');
@@ -248,6 +356,114 @@ export function LocalViewer() {
   const controller = () => playback.current?.controller;
   const ready = status === 'ready';
   const problem = ready && audio ? playbackProblem(audio) : null;
+  const navigation = studio?.navigation ?? null;
+  const bars = navigation?.available ? navigation.bars : [];
+
+  // ── Track view (display only: music-engine `setTrackView`) ──────────────────────────────────
+  const applyTrackView = (next: TrackView) => {
+    const instance = playback.current;
+    if (!instance || !trackView) return;
+    if (next.order !== trackView.order || next.hidden !== trackView.hidden) {
+      if (!instance.setTrackView(next.order, next.hidden)) return;
+    }
+    setTrackViewState(next);
+  };
+  const onToggleHidden = (id: string) => {
+    if (!trackView) return;
+    const change = toggleHidden(trackView, id);
+    setTrackNotice(change.refused ?? null);
+    if (!change.refused) applyTrackView(change.view);
+  };
+  // ── Mixer (controller: the track's playback channels, P3/P4) ─────────────────────────────────
+  const mixChange = (id: string, change: { mute?: boolean; solo?: boolean; volume?: number }) => {
+    const instance = playback.current;
+    if (!instance || !studio) return;
+    instance.controller.setTrackMix(id, change);
+    setMixes(mixOf(instance, studio.doc));
+  };
+  const rows: TrackRow[] =
+    studio && trackView
+      ? trackView.order.flatMap((id) => {
+          const track = studio.doc.tracks.find((t) => t.id === id);
+          if (!track) return [];
+          const mix = mixes[id];
+          const name = (other: string) =>
+            studio.doc.tracks.find((t) => t.id === other)?.name ?? other;
+          return [
+            {
+              id,
+              name: track.name,
+              instrument: track.instrument.percussion
+                ? 'Percussion'
+                : `${capitalise(track.instrument.family)}, program ${track.instrument.midiProgram + 1}`,
+              mix,
+              sharesWith: (mix?.channelSharers ?? []).filter((t) => t !== id).map(name),
+            },
+          ];
+        })
+      : [];
+  // ── Navigation (the timeline's bars; the controller seeks) ──────────────────────────────────
+  const seekToMs = (ms: number) => {
+    scrubbing.current = false;
+    if (navigation?.available) controller()?.seek(tickAtMs(navigation.timeline, ms));
+  };
+  // ── A-B loop (controller `setLoop`; the markers are played-bar indices) ─────────────────────
+  const updateLoop = (draft: LoopDraft) => {
+    setLoopDraft(draft);
+    const c = controller();
+    if (!c) return;
+    loopEndRef.current = null;
+    if (draft.start === null && draft.end === null) {
+      c.setLoop(null);
+      setLoopMessage(null);
+      return;
+    }
+    const range = loopRange(bars, draft);
+    if (!range.ok) {
+      // An incomplete or invalid range never keeps an earlier loop playing.
+      c.setLoop(null);
+      setLoopMessage(range.message);
+      if (draft.enabled) setLoopDraft({ ...draft, enabled: false });
+      return;
+    }
+    const result = c.setLoop({
+      startTick: range.startTick,
+      endTick: range.endTick,
+      enabled: draft.enabled,
+    });
+    loopEndRef.current = result.ok && draft.enabled ? range.endTick : null;
+    if (!result.ok) {
+      setLoopMessage(
+        result.reason === 'invalid-range'
+          ? 'This range is outside the score.'
+          : 'The loop is available when the score is ready.',
+      );
+      if (draft.enabled) setLoopDraft({ ...draft, enabled: false });
+      return;
+    }
+    setLoopMessage(
+      draft.enabled
+        ? `Looping from ${bars[draft.start ?? 0]?.label} to the end of ${bars[draft.end ?? 0]?.label}.`
+        : 'Loop points set. Turn the loop on to repeat them.',
+    );
+  };
+  const currentBarIndex = () => {
+    const tick = controller()?.clock.now().tick ?? 0;
+    return barAt(bars, tick)?.index ?? null;
+  };
+  // ── Opening a file by dropping it on the studio ─────────────────────────────────────────────
+  const onDragOver = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropping(true);
+  };
+  const onDrop = (event: DragEvent) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    setDropping(false);
+    void open(event.dataTransfer.files[0]);
+  };
 
   /**
    * Writes the opened document as a Guitar Pro file in this browser and downloads it (D7). One
@@ -299,21 +515,27 @@ export function LocalViewer() {
   };
 
   return (
-    <section className="studio-local">
+    <section
+      className="studio-local"
+      data-dropping={dropping ? 'true' : 'false'}
+      onDragOver={onDragOver}
+      onDragLeave={() => setDropping(false)}
+      onDrop={onDrop}
+    >
       <div className="studio-field">
         <label htmlFor={fileId} className="studio-label">
           Score file
         </label>
         <p id={hintId} className="studio-hint">
-          Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. The file is opened
-          in this browser and is not uploaded.
+          Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or
+          drop it anywhere on this page. The file is opened in this browser and is not uploaded.
         </p>
         <input
           id={fileId}
           type="file"
           data-testid="file-input"
           aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-          onChange={(e) => void open(e)}
+          onChange={(e) => void open(e.currentTarget.files?.[0])}
         />
       </div>
       <p data-testid="viewer-status" data-state={status} role="status" className="studio-status">
@@ -342,107 +564,189 @@ export function LocalViewer() {
           {problem.message}
         </Alert>
       ) : null}
-      <div className="studio-transport">
-        {/* The shared Button (@musichub/ui): Play is the primary action, Pause and Stop are
-            secondary. Native buttons in a labelled group: Tab reaches each enabled one, Enter and
-            Space activate it; disabled buttons are skipped and the hint says why. */}
-        <div
-          role="group"
-          aria-label="Playback controls"
-          aria-describedby={ready ? undefined : transportHintId}
-          className="studio-transport-controls"
-        >
-          <Button size="sm" disabled={!ready} onClick={() => controller()?.play()}>
-            Play
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!ready}
-            onClick={() => controller()?.pause()}
-          >
-            Pause
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!ready}
-            onClick={() => controller()?.stop()}
-          >
-            Stop
-          </Button>
-        </div>
-        <p className="studio-position">
-          <span id={positionLabelId}>Playback position</span>{' '}
-          {/* role="timer": a live region that is off by default, so the 4 Hz updates are not
-              announced; the state changes are announced once by the status line above. */}
-          <span
-            ref={clockState}
-            role="timer"
-            aria-labelledby={positionLabelId}
-            data-testid="clock-state"
-            data-state="stopped"
-            className="studio-position-value"
-          >
-            0:00
-          </span>
-        </p>
-      </div>
-      <div className="studio-export">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!ready || exporting}
-          aria-describedby={ready ? undefined : transportHintId}
-          onClick={() => void download()}
-          data-testid="export-gp"
-        >
-          Download Guitar Pro file
-        </Button>
-        {exportResult ? (
-          <Alert
-            variant={exportResult.variant}
-            title={exportResult.title}
-            data-testid="export-result"
-            className="studio-export-result"
-          >
-            {exportResult.reasons.length > 0 ? (
-              <ul className="studio-export-reasons">
-                {exportResult.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
+      <div className="studio-workspace">
+        <div className="studio-main">
+          <div ref={stickyBar} className="studio-sticky">
+            <StudioTransport
+              ready={ready}
+              hintId={transportHintId}
+              speed={speed}
+              masterVolume={masterVolume}
+              metronome={metronome}
+              countIn={countIn}
+              onPlay={() => controller()?.play()}
+              onPause={() => controller()?.pause()}
+              onStop={() => controller()?.stop()}
+              onSpeed={(value) => {
+                controller()?.setSpeed(value);
+                setSpeedState(value);
+              }}
+              onMasterVolume={(value) => {
+                controller()?.setMasterVolume(value);
+                setMasterVolumeState(value);
+              }}
+              onMetronome={(on) => {
+                controller()?.setMetronome(on);
+                setMetronomeState(on);
+              }}
+              onCountIn={(on) => {
+                controller()?.setCountIn(on);
+                setCountInState(on);
+              }}
+            />
+          </div>
+          {ready ? null : (
+            <p id={transportHintId} className="studio-hint" data-testid="transport-hint">
+              Playback, position, view and track controls and the download are available when a
+              score is ready.
+            </p>
+          )}
+          <StudioTimeline
+            ready={ready}
+            navigation={navigation}
+            clockRef={clockState}
+            barRef={clockBar}
+            seekRef={seekInput}
+            positionLabelId={positionLabelId}
+            loop={loop}
+            onSeekPreview={() => {
+              scrubbing.current = true;
+            }}
+            onSeekCommit={seekToMs}
+            onGoToBar={(index) => {
+              const bar = bars[index];
+              if (bar) controller()?.seek(bar.startTick);
+            }}
+            onStart={() => controller()?.seek(0)}
+          />
+          {/* The notation paper is light in both app themes (T4): the token stylesheet's light
+              values apply inside it, so the cursor and selection use the light accent on the
+              paper. The scroller lets the horizontal layout scroll sideways. */}
+          <div className="studio-score-scroll" data-layout={layout}>
+            <div ref={container} data-testid="score" className="score-paper" data-theme="light" />
+          </div>
+          <div className="studio-export">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!ready || exporting}
+              aria-describedby={ready ? undefined : transportHintId}
+              onClick={() => void download()}
+              data-testid="export-gp"
+            >
+              Download Guitar Pro file
+            </Button>
+            {exportResult ? (
+              <Alert
+                variant={exportResult.variant}
+                title={exportResult.title}
+                data-testid="export-result"
+                className="studio-export-result"
+              >
+                {exportResult.reasons.length > 0 ? (
+                  <ul className="studio-export-reasons">
+                    {exportResult.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  'The file is in your downloads. It was written in this browser and not uploaded.'
+                )}
+              </Alert>
+            ) : null}
+          </div>
+          {messages.length > 0 ? (
+            <details data-testid="diagnostics">
+              <summary>Import notes ({messages.length})</summary>
+              <ul>
+                {messages.map((line, index) => (
+                  <li key={index}>{line}</li>
                 ))}
               </ul>
-            ) : (
-              'The file is in your downloads. It was written in this browser and not uploaded.'
-            )}
-          </Alert>
-        ) : null}
+            </details>
+          ) : null}
+        </div>
+        <div className="studio-side">
+          {studio && trackView ? (
+            <StudioTracks
+              rows={rows}
+              hidden={trackView.hidden}
+              selected={trackView.selected}
+              disabled={!ready}
+              notice={trackNotice}
+              onSelect={(id) => setTrackViewState(selectTrack(trackView, id))}
+              onToggleHidden={onToggleHidden}
+              onShowAll={() => {
+                setTrackNotice(null);
+                applyTrackView(showAll(trackView));
+              }}
+              onMove={(id, target) => applyTrackView(moveTrack(trackView, id, target))}
+              onResetOrder={() =>
+                applyTrackView(
+                  resetOrder(
+                    trackView,
+                    studio.doc.tracks.map((t) => t.id),
+                  ),
+                )
+              }
+              onMute={(id, mute) => mixChange(id, { mute })}
+              onSolo={(id, solo) => mixChange(id, { solo })}
+              onVolume={(id, volume) => mixChange(id, { volume })}
+            />
+          ) : tracks.length > 0 ? (
+            <ol data-testid="tracks" aria-label="Tracks" className="studio-track-list">
+              {tracks.map((name, index) => (
+                <li key={index} className="studio-track">
+                  <span data-testid="track-name">{name}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="studio-hint studio-empty">The tracks of the open score appear here.</p>
+          )}
+          <StudioViewControls
+            disabled={!ready}
+            layout={layout}
+            scale={scale}
+            onLayout={(next) => {
+              playback.current?.setLayout(next);
+              setLayoutState(next);
+            }}
+            onScale={(next) => {
+              playback.current?.setScale(next);
+              setScaleState(next);
+            }}
+            onFit={() => {
+              playback.current?.setLayout('page');
+              playback.current?.setScale(1);
+              setLayoutState('page');
+              setScaleState(1);
+            }}
+          />
+          <StudioLoop
+            ready={ready}
+            navigation={navigation}
+            loop={loop}
+            loopMessage={loopMessage}
+            onLoopPoint={(point, index) => updateLoop({ ...loop, [point]: index })}
+            onLoopHere={(point) => updateLoop({ ...loop, [point]: currentBarIndex() })}
+            onLoopEnabled={(enabled) => updateLoop({ ...loop, enabled })}
+            onLoopClear={() => updateLoop(EMPTY_LOOP)}
+          />
+        </div>
       </div>
-      {ready ? null : (
-        <p id={transportHintId} className="studio-hint" data-testid="transport-hint">
-          Playback controls and the download are available when a score is ready.
-        </p>
-      )}
-      {tracks.length > 0 ? (
-        <ol data-testid="tracks" aria-label="Tracks">
-          {tracks.map((name, index) => (
-            <li key={index}>{name}</li>
-          ))}
-        </ol>
-      ) : null}
-      {messages.length > 0 ? (
-        <details data-testid="diagnostics">
-          <summary>Import notes ({messages.length})</summary>
-          <ul>
-            {messages.map((line, index) => (
-              <li key={index}>{line}</li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      {/* The notation paper is light in both app themes (T4): the token stylesheet's light values
-          apply inside it, so the cursor and selection use the light accent on the paper. */}
-      <div ref={container} data-testid="score" className="score-paper" data-theme="light" />
     </section>
   );
+}
+
+/** The controller's effective mix of every track of `doc`. */
+function mixOf(
+  instance: BrowserPlayback,
+  doc: MhdDocument,
+): Record<string, TrackMixState | undefined> {
+  return Object.fromEntries(doc.tracks.map((t) => [t.id, instance.controller.trackMix(t.id)]));
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

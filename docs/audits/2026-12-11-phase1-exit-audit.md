@@ -142,3 +142,25 @@ browser and CI suites.
 move (a scope decision, not made here), decides A10/D1, and arranges the external checks above.
 Phase 2 (Piano Visualizer, MIDI input, practice) and Phase 3 (editor-core, RenderScheduler, A9) should
 not start on the assumption that Phase 1 is closed.
+
+## 7. Update: Studio view mode (2026-12-11, branch `phase1/studio-view-mode`, not merged)
+
+The owner kept the view-mode deliverables in Phase 1. Implemented (MUSIC_ENGINE.md §5 *Studio view
+mode*; DESIGN_SYSTEM.md §6), with the evidence named there:
+
+| Deliverable (§2) | Status now | Evidence |
+|---|---|---|
+| open a local file (drag & drop) | implemented | file input and drop anywhere on the studio; `studio-view-mode.spec.ts` (drop) |
+| multi-track view, track visibility | implemented | `BrowserPlayback.setTrackView` (display only, no reload, no MIDI); `create-browser-playback.test.ts`, `studio-state.test.ts`, e2e (hide, refuse last, show all; score drawn without the track) |
+| track order (display) | implemented | the same API; Move up/down and drag and drop; e2e (order in panel and score) |
+| layout mode, zoom | implemented | `setLayout` (Page, Horizontal: alphaTab 1.9.0 has these two), `setScale`; horizontal scrolls in the score pane; e2e |
+| transport | implemented | Play, Pause, Stop, Back to start; position, duration, current bar, seek, Go to bar (music-model timeline); e2e |
+| speed | implemented | controller `setSpeed`; e2e (clock speed 0.5) |
+| mixer | implemented | controller `setTrackMix` per MHD track on its playback channels (sharers reported); master volume `setMasterVolume`; e2e (state through the first Play); offline-synth tests of mute/solo/volume (existing) |
+| A-B loop (Selection API) | implemented, **not** through alphaTab's Selection API | controller `setLoop` on alphaTab's `playbackRange` + `isLooping` with markers chosen by bar (selects, "at current bar"); validated; offline-synth test that the loop repeats; e2e (stays in bars 2–3) |
+| metronome, count-in | implemented | controller `setMetronome`, `setCountIn` (alphaTab's own); offline-synth tests (clicks add energy; one bar before the score); e2e |
+
+Not done in this update: selecting the loop by dragging over the notation (alphaTab's Selection
+API highlight) — the loop is set by bar, which the timeline makes exact; no listening check of
+any of it. Phase 1 remains **not ready**: alphaTex and MHD export, templates, the D1 decision and
+the external checks (§5) are unchanged.
