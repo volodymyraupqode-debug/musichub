@@ -299,7 +299,7 @@ test('errors and loading: a file that cannot be imported disables the studio wit
 }) => {
   await page.goto('/studio/local');
   await expect(page.getByTestId('viewer-status')).toHaveText(
-    'No score open. Choose a score file to start.',
+    'No score open. Choose a score file or start a new composition.',
   );
   await expect(button(page, 'Play')).toBeDisabled();
   await expect(page.getByTestId('seek')).toBeDisabled();
@@ -365,8 +365,8 @@ for (const theme of ['light', 'dark'] as const) {
     ).toHaveAttribute('aria-pressed', 'true');
 
     if (browserName !== 'webkit') {
-      // Tab order: the transport follows the file input (WebKit does not Tab to buttons by default).
-      await page.getByTestId('file-input').focus();
+      // Tab order: the transport follows "New composition…", which follows the file input (WebKit does not Tab to buttons by default).
+      await page.getByTestId('new-composition').focus();
       await page.keyboard.press('Tab');
       await expect(button(page, 'Play')).toBeFocused();
     }

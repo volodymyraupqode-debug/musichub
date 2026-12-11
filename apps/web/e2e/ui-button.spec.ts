@@ -149,7 +149,7 @@ test('keyboard: the controls take visible focus and Enter and Space drive the tr
     Locator,
   ];
 
-  await focusWithKeyboard(page, browserName, page.getByTestId('file-input'), play);
+  await focusWithKeyboard(page, browserName, page.getByTestId('new-composition'), play);
   await expect(play).toHaveCSS('outline-style', 'solid');
   await expect(play).toHaveCSS('outline-width', '2px');
   await expect(play).toHaveCSS('outline-color', rgb(colors.light['focus.ring']));
@@ -198,7 +198,7 @@ for (const theme of THEMES) {
     }
     // The focus ring of a keyboard-focused control.
     const play = control(page, 'Play');
-    await focusWithKeyboard(page, browserName, page.getByTestId('file-input'), play);
+    await focusWithKeyboard(page, browserName, page.getByTestId('new-composition'), play);
     await expect(play).toHaveCSS('outline-color', rgb(t['focus.ring']));
     const ring = contrast(channels(t['focus.ring']), canvas);
     expect(ring, `${theme} focus ring`).toBeGreaterThanOrEqual(3);

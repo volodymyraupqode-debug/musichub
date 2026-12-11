@@ -175,6 +175,10 @@ Canonical MHD v1 fixtures live in `fixtures/v1/` (details: `fixtures/v1/README.m
 
 Each fixture has a `<name>.expected.json` sidecar with its validation result and structural counts (no playback data). `src/fixtures.test.ts` imports both as JSON modules, requires zero validation issues, compares the counts and runs negative mutations on in-memory copies. Run them with `pnpm --filter @musichub/music-model test`.
 
+## Templates
+
+`COMPOSITION_TEMPLATES` (16 deeply frozen templates in 5 categories, `TEMPLATE_CATEGORIES`), `getTemplate(id)` and `createDocumentFromTemplate(id, options)` give a new, validated document for "New composition": the template's tracks, instruments, staves and tunings, the bar-0 time signature, key and tempo, and every bar filled with rests; no notes. Options: title, tempo, time signature, key signature, bar count, and injectable `documentId` and `generateId`. The result is `{ ok: true, document, template, issues }` or `{ ok: false, error }` (`unknown-template`, `invalid-option` with the option, `invalid-document`); it never throws for bad options. Nothing is shared between documents or with the catalog. Catalog, defaults and limits: MUSIC_ENGINE.md §3.4a. Tests: `src/templates/templates.test.ts`.
+
 ## Versioning
 
 `schemaVersion` is an integer. Every change to the schema structure increments it, including a new optional field or enum value: the schemas are strict, so older clients would otherwise reject new documents with a schema error instead of the update prompt (MUSIC_ENGINE.md §3.4). Until the first public release of MHD v1, while no saved documents exist, v1 may still change without a bump. Each version bump adds a migration (`migrations/vN_to_vN+1`, not implemented in v1). Golden fixtures per version live in `fixtures/v<N>/`.

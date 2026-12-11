@@ -131,3 +131,24 @@ export {
   type Timeline,
   type TimelineResult,
 } from './timeline/timeline.js';
+export {
+  COMPOSITION_TEMPLATES,
+  TEMPLATE_CATEGORIES,
+  getTemplate,
+  type CompositionTemplate,
+  type TemplateCategory,
+  type TemplateStaff,
+  type TemplateTrack,
+} from './templates/catalog.js';
+export {
+  DEFAULT_COMPOSITION_TITLE,
+  TEMPLATE_MAX_BARS,
+  TEMPLATE_MAX_TEMPO,
+  TEMPLATE_MIN_BARS,
+  TEMPLATE_MIN_TEMPO,
+  createDocumentFromTemplate,
+  type TemplateError,
+  type TemplateErrorCode,
+  type TemplateOptions,
+  type TemplateResult,
+} from './templates/create.js';

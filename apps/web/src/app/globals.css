@@ -51,6 +51,150 @@ body {
   max-width: 100%;
 }
 
+/*
+ * The score file input and "New composition…" on one row (DESIGN_SYSTEM.md §6 *New composition*),
+ * so the header is no taller than with the file input alone; it wraps on narrow screens.
+ */
+.studio-start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+/*
+ * The "New composition" dialog: a native modal <dialog> (focus stays inside, Escape closes it).
+ * It fits the viewport with a 16 px margin and scrolls inside itself; template cards wrap into as
+ * many columns as fit. The selected card is marked by its radio button and a 2 px accent border.
+ */
+.template-dialog {
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 16px;
+  color: var(--mh-color-text-default);
+  background-color: var(--mh-color-bg-surface);
+  border: 1px solid var(--mh-color-border-strong);
+  border-radius: 8px;
+}
+
+.template-dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.45);
+}
+
+.template-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.template-dialog-title,
+.template-group-title {
+  margin: 0;
+}
+
+.template-dialog-title {
+  font-size: 1.25rem;
+}
+
+.template-group-title {
+  font-size: 1rem;
+  margin-block: 8px;
+}
+
+.template-choices,
+.template-options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
+}
+
+.template-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+  align-content: start;
+  padding: 10px;
+  border: 1px solid var(--mh-color-border-subtle);
+  border-radius: 6px;
+  background-color: var(--mh-color-bg-canvas);
+  cursor: pointer;
+}
+
+.template-card:has(input:checked) {
+  border-width: 2px;
+  border-color: var(--mh-color-accent-default);
+  padding: 9px;
+}
+
+.template-card input {
+  margin-top: 4px;
+  grid-row: span 2;
+}
+
+.template-card-details,
+.template-card-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.template-card-name {
+  font-weight: 700;
+}
+
+.template-card-track {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.template-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.template-options legend {
+  margin-bottom: 4px;
+}
+
+.template-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.template-option input[type='text'] {
+  width: min(320px, 100%);
+}
+
+.template-option input[type='number'] {
+  width: 7rem;
+}
+
+.template-dialog input:focus-visible,
+.template-dialog select:focus-visible {
+  outline: 2px solid var(--mh-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .studio-field {
   display: flex;
   flex-direction: column;

@@ -11,7 +11,12 @@ import {
 } from '@musichub/music-engine';
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
-import type { MhdDocument, PlaybackClockState } from '@musichub/music-model';
+import {
+  createDocumentFromTemplate,
+  type MhdDocument,
+  type PlaybackClockState,
+  type TemplateOptions,
+} from '@musichub/music-model';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ALPHATAB_ASSET_BASE_URL } from '@/lib/alphatab-assets';
 import {
@@ -22,6 +27,7 @@ import {
   type ExportSummary,
 } from '@/lib/gp-export';
 import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+import { NewComposition, type CreateError } from './new-composition';
 import {
   createLoadPaintProbe,
   type LoadPaintProbe,
@@ -277,6 +283,24 @@ export function LocalViewer() {
       return;
     }
     await show(imported.document, id, run);
+  };
+
+  /**
+   * Creates a new composition from a template (music-model's `createDocumentFromTemplate`, which
+   * validates it) and opens it like a file: the same load path, nothing saved or uploaded. Returns
+   * the error for the dialog, or null when the document is opening.
+   */
+  const createComposition = (templateId: string, options: TemplateOptions): CreateError | null => {
+    const created = createDocumentFromTemplate(templateId, options);
+    if (!created.ok) {
+      return created.error.option
+        ? { message: created.error.message, option: created.error.option }
+        : { message: created.error.message };
+    }
+    const doc = created.document;
+    const id = beginRequest(doc.meta.title, 'loading');
+    void show(doc, id, null);
+    return null;
   };
 
   /**
@@ -542,14 +566,18 @@ export function LocalViewer() {
           Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or
           drop it anywhere on this page. The file is opened in this browser and is not uploaded.
         </p>
-        <input
-          id={fileId}
-          type="file"
-          data-testid="file-input"
-          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-          onChange={(e) => void open(e.currentTarget.files?.[0])}
-        />
+        <div className="studio-start-row">
+          <input
+            id={fileId}
+            type="file"
+            data-testid="file-input"
+            aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+            onChange={(e) => void open(e.currentTarget.files?.[0])}
+          />
+          <NewComposition onCreate={createComposition} />
+        </div>
       </div>
+
       <p data-testid="viewer-status" data-state={status} role="status" className="studio-status">
         {statusMessage({
           status,

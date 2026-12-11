@@ -169,7 +169,7 @@ test('loading and success are one status line; the position is a timer that is n
   await openPage(page);
   const line = page.getByTestId('viewer-status');
   await expect(line).toHaveAttribute('role', 'status');
-  await expect(line).toHaveText('No score open. Choose a score file to start.');
+  await expect(line).toHaveText('No score open. Choose a score file or start a new composition.');
 
   // Record every text the status line shows while the file opens.
   await line.evaluate((element) => {
@@ -271,7 +271,8 @@ test('keyboard: Tab moves from the file input through Play, Pause and Stop, whic
     Locator,
     Locator,
   ];
-  await focusWithKeyboard(page, browserName, fileInput(page), play);
+  // The file input is followed by "New composition…", then the transport.
+  await focusWithKeyboard(page, browserName, page.getByTestId('new-composition'), play);
   await page.keyboard.press('Enter');
   await expect(line).toHaveText(`Playing ${LONG_FILE}.`);
   await focusWithKeyboard(page, browserName, play, pause);
