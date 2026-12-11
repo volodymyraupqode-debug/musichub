@@ -1019,3 +1019,33 @@ Playwright Chromium, Firefox and WebKit, plus 2 of the S1 spike. New tests: `loa
 dispose, bounded records, missing boundaries), music-engine render progress (5),
 `s3-load-fixtures.test.ts` (7), `load-paint-harness.spec.ts` (3 per browser). PlaybackController,
 lazy MIDI, MIDI/GP7 export, S5, pedal and score suites unchanged and green.
+
+### 16.6 Studio view mode (2026-12-11, branch `phase1/studio-view-mode`, not merged)
+
+The same benchmark on the Studio layout (`session-studio-*.json`, commit `0e608b6`; Chromium
+2026-12-11 01:16 UTC, WebKit and Firefox 09:52–09:57 UTC). The probe and its semantics are
+unchanged; `viewportRendered()` is now false when no part of the score is on screen (a vacuous
+"rendered" was possible before; the benchmark's score is always on screen at 1280 × 720).
+
+**A regression found and fixed before the recorded session.** An intermediate Studio build (not
+committed) rendered three `<select>` lists with one option per played bar (≈ 1 800 options on 600
+bars) and built the timeline synchronously before the ready state: the ready state's UI commit
+rose from ≈ 0 to 84–536 ms on large scores and load-to-viewport grew by 10–75 %. The bar pickers
+became number inputs and the navigation is built when the page is idle; the UI commit is now 2–7 ms
+in every browser.
+
+| Load → viewport presented, median / p95 (ms) | Chromium: baseline s1 · s2 → Studio | WebKit | Firefox |
+|---|---|---|---|
+| small | 44/60 · 44/58 → 43/60 | 67/75 · 68/77 → 77/101 | 61/68 · 60/62 → 60/61 |
+| typical | 110/126 · 108/124 → 108/128 | 114/149 · 126/143 → 149/241 | 229/323 · 223/326 → 243/359 |
+| large (300 × 8) | 524/578 · 443/476 → 473/510 | 470/499 · 476/503 → 518/770 | 1234/5725 · 1219/5702 → 1358/10340 |
+| stress-400 | 660/729 · 573/613 → 617/645 | 596/627 · 618/640 → 583/610 | 1577/1999 · 1475/12002 → 1757/2519 |
+| stress-600 | 911/2509 · 844/890 → 910/975 | 919/1054 · 872/941 → 1114/1322 | 2173/7211 · 2210/6911 → 3289/4681 |
+
+Load → ready presented, large: Chromium 316 · 281 → 333, WebKit 312 · 315 → 341, Firefox 682 ·
+646 → 730. Reading: the Studio's own main-thread cost (UI commit) is a few milliseconds; Chromium's
+clean run is inside the baseline's session-to-session range for the score and ≈ 5–15 % later for
+the ready state. The WebKit and Firefox runs came right after the machine woke from sleep (a first
+Firefox run was suspended by the sleep and is not recorded) and also moved in stages the UI does not
+touch (Firefox stress-600 conversion 643 → 971 ms), so their differences are not attributed to the
+Studio. One session per browser: no claim of a regression or an improvement beyond that.

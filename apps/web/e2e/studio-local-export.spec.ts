@@ -137,8 +137,11 @@ test('keyboard: Enter on the focused button downloads; overlapping clicks start 
     await page.keyboard.press('Shift');
     await button(page).focus();
   } else {
-    // The download follows the score; the control before it is the last of the position panel.
-    await page.getByRole('combobox', { name: 'Go to bar' }).focus();
+    // The download follows the score; the control before it is the position panel's Go button
+    // (enabled once the bar navigation is built).
+    const go = page.getByTestId('go-to-bar-go');
+    await expect(go).toBeEnabled();
+    await go.focus();
     await page.keyboard.press('Tab');
   }
   await expect(button(page)).toBeFocused();
