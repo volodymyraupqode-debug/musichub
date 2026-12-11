@@ -45,8 +45,9 @@ const BLANK = COMPOSITION_TEMPLATES[0] as CompositionTemplate;
 const ARRANGEMENTS = TEMPLATE_CATEGORIES.filter((category) => category.id !== 'blank');
 
 /**
- * "New composition" (MUSIC_ENGINE.md §3.4a; DESIGN_SYSTEM.md §6 *New composition*): a button, on
- * the row of the score file input (so the header keeps its height), that opens a modal dialog with the blank composition, the arrangement templates grouped by category
+ * "New composition" (MUSIC_ENGINE.md §3.4a; DESIGN_SYSTEM.md §6 *New composition*): a compact button
+ * on the "Score file" label line, which has room at every width, so the header is no taller than
+ * without it and the score keeps its place on the screen. It opens a modal dialog with the blank composition, the arrangement templates grouped by category
  * (one radio group: arrow keys move between them) and the document defaults the person may
  * change. Create builds the document with music-model's `createDocumentFromTemplate` (through
  * `onCreate`) and the Studio opens it as it opens a file. Nothing is saved or uploaded.
@@ -128,21 +129,18 @@ export function NewComposition({ onCreate }: Props) {
 
   return (
     <>
-      <span className="studio-hint" aria-hidden="true">
-        or
-      </span>
-      <Button
+      <button
         ref={opener}
-        variant="secondary"
-        size="sm"
+        type="button"
+        className="studio-text-button studio-new-composition"
         aria-describedby={id('hint')}
         aria-haspopup="dialog"
         onClick={open}
         data-testid="new-composition"
       >
         New composition…
-      </Button>
-      <span id={id('hint')} className="studio-hint">
+      </button>
+      <span id={id('hint')} className="studio-visually-hidden">
         Start from a blank score or an arrangement template. It opens here and is not saved.
       </span>
       <dialog

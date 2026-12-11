@@ -165,13 +165,15 @@ test('keyboard: open with Enter, choose with the arrow keys, create with Enter i
 }) => {
   const errors = collectErrors(page);
   await page.goto('/studio/local');
+  // The viewer is client-only: its controls exist once it reports the idle state.
+  await expect(status(page)).toHaveAttribute('data-state', 'idle');
   if (browserName === 'webkit') {
     // Playwright WebKit does not move focus to buttons with Tab (WebKit's default tab behaviour).
     await page.keyboard.press('Shift');
     await opener(page).focus();
   } else {
-    await page.getByTestId('file-input').focus();
-    await page.keyboard.press('Tab');
+    // The first tab stop of the page's studio: the button on the file field's label line.
+    await page.locator('body').press('Tab');
   }
   await expect(opener(page)).toBeFocused();
   await expect(opener(page)).toHaveCSS('outline-style', 'solid');

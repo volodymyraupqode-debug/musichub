@@ -52,14 +52,36 @@ body {
 }
 
 /*
- * The score file input and "New composition…" on one row (DESIGN_SYSTEM.md §6 *New composition*),
- * so the header is no taller than with the file input alone; it wraps on narrow screens.
+ * The "Score file" label line also holds "New composition…" (DESIGN_SYSTEM.md §6 *New composition*):
+ * the label is short, so the line has room at every width and the compact button fits inside its
+ * height. The header is no taller than without it, so the score keeps its place on the screen.
  */
-.studio-start-row {
+.studio-field-head {
+  align-self: stretch;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.studio-text-button.studio-new-composition {
+  font-size: 0.875rem;
+  line-height: 1.15;
+  padding: 0 8px;
+}
+
+/* Text for assistive technology only (the standard clip pattern). */
+.studio-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /*

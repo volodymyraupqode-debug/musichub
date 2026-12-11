@@ -559,23 +559,23 @@ export function LocalViewer() {
       onDrop={onDrop}
     >
       <div className="studio-field">
-        <label htmlFor={fileId} className="studio-label">
-          Score file
-        </label>
+        <div className="studio-field-head">
+          <label htmlFor={fileId} className="studio-label">
+            Score file
+          </label>
+          <NewComposition onCreate={createComposition} />
+        </div>
         <p id={hintId} className="studio-hint">
           Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or
           drop it anywhere on this page. The file is opened in this browser and is not uploaded.
         </p>
-        <div className="studio-start-row">
-          <input
-            id={fileId}
-            type="file"
-            data-testid="file-input"
-            aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-            onChange={(e) => void open(e.currentTarget.files?.[0])}
-          />
-          <NewComposition onCreate={createComposition} />
-        </div>
+        <input
+          id={fileId}
+          type="file"
+          data-testid="file-input"
+          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+          onChange={(e) => void open(e.currentTarget.files?.[0])}
+        />
       </div>
 
       <p data-testid="viewer-status" data-state={status} role="status" className="studio-status">
