@@ -582,8 +582,8 @@ WP2 is merged (PR #74). The third work package integrates the writer and reader 
   ("This file is not a MusicHub document.") and never imported. Every id, extension and authored
   velocity is kept; the document takes the ordinary Studio load path.
 - **Refusals:** the reader's messages in the existing danger Alert (a newer schema version names both
-  versions; above 50 MB names the limit and is refused before the file is read). A refused MusicHub
-  file never replaces an open score ("The open score was not changed.").
+  versions; above 50 MB names the limit and is refused before the file is read). A file of any
+  format that cannot be opened never replaces an open score ("The open score was not changed.").
 - **Download MusicHub file:** the open document, canonical, its ids kept (M11), `<title>.mhd.json`;
   byte-identical to the committed canonical golden for a fixture (Playwright).
 - **Save as copy:** `copyDocumentWithNewId` (new in `music-model`) → a new UUIDv7 document id, element
@@ -604,8 +604,10 @@ Deviations and limits, recorded:
   the open document at click time.
 - **No `accept` filter** was added: DESIGN_SYSTEM.md §6 keeps the file input unfiltered (content
   decides), so every extension is already offered.
-- **Foreign import failures** still end an open score (unchanged, covered by existing tests); only
-  refused MusicHub files keep it. Making both behave the same is an owner decision.
+- **Failed opens keep the open score for every format** (owner decision 2026-12-13): a broken Guitar
+  Pro, MusicXML or other file no longer ends an open score (before, an importer refusal did); the
+  test asserting the old behaviour now asserts the new one. A failure of the player's load after a
+  successful import still ends it (one alphaTab instance).
 - Duplicate JSON member names still follow `JSON.parse` (last wins), kept for the final format review.
 - Remaining before the MHD export deliverable is complete: the owner's MHD v1 stability declaration
   (A24), CI on the branch, and checks in Google Chrome, Firefox release and Safari (Playwright's

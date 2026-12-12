@@ -271,11 +271,13 @@ test('a MusicHub file that cannot be opened leaves the open score open, playable
   }
   // Still the same document in every download.
   expect(JSON.parse(await downloadText(await click(page, exportButton(page)))).id).toBe(BAND_ID);
-  // A foreign file the importer refuses still ends the open score, as before this change.
+  // A foreign file the importer refuses keeps the open score too.
   await openBuffer(page, 'broken.gp', 'not a score', 'application/octet-stream');
-  await expect(page.getByTestId('viewer-error')).toHaveText('The file could not be imported.');
-  await expect(status(page)).toHaveAttribute('data-state', 'failed');
-  await expect(studio(page)).not.toHaveAttribute('data-document-id');
+  await expect(page.getByTestId('viewer-error')).toHaveText(
+    `The file could not be imported. ${KEPT}`,
+  );
+  await expect(status(page)).toHaveAttribute('data-state', 'ready');
+  await expect(studio(page)).toHaveAttribute('data-document-id', BAND_ID);
   expect(errors()).toEqual([]);
 });
 

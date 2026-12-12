@@ -295,12 +295,11 @@ export function LocalViewer() {
    * Opens a local file, through the file input or dropped on the studio. Content decides which
    * reader (`openLocalFile`: a MusicHub file keeps its ids, any other score is imported with a new
    * document id); the name and media type do not. The file is read and decoded completely before
-   * anything is replaced: while a score is ready, a MusicHub file the reader refuses (malformed,
-   * not UTF-8, a newer schema version, invalid, not MHD, above 50 MB) leaves it open, playable and
-   * downloadable, and only the danger Alert reports the file; so does a file the browser cannot
-   * read. A foreign file the importer refuses
-   * ends the open score as before (the failed state with the import notes). Without a ready score
-   * every failure shows as before.
+   * anything is replaced: while a score is ready, any file that cannot be read, imported or
+   * validated (a MusicHub file the reader refuses, a Guitar Pro, MusicXML, Capella or alphaTex file
+   * the importer refuses, a file the browser cannot read) leaves it open, playable and
+   * downloadable with its session state, and only the danger Alert reports the file. Without a
+   * ready score every failure shows the failed state, as before.
    */
   const open = async (file: File | undefined) => {
     if (!file) return;
@@ -313,7 +312,6 @@ export function LocalViewer() {
     }
     let opened: OpenedFile | null = null;
     let bytes: Uint8Array | null = null;
-    let readFailed = false;
     try {
       if (file.size > MHD_MAX_FILE_BYTES) {
         const prefix = await file.slice(0, SIZE_CHECK_PREFIX_BYTES).arrayBuffer();
@@ -321,7 +319,6 @@ export function LocalViewer() {
       }
       if (!opened) bytes = new Uint8Array(await file.arrayBuffer());
     } catch {
-      readFailed = true;
       opened = { ok: false, kind: 'import', error: FILE_UNREADABLE, messages: [] };
     }
     if (token !== fileRequest.current || id !== request.current) return; // superseded or unmounted
@@ -332,13 +329,12 @@ export function LocalViewer() {
     if (!opened) return;
     if (!opened.ok) {
       run?.loadResolved(false, 'import-failed');
-      if (keep && (opened.kind === 'mhd' || readFailed)) {
-        // A refused MusicHub file (or one the browser could not read) never replaces the open score.
+      if (keep) {
+        // A file that cannot be read, imported or validated never replaces the open score: the
+        // score, its transport, track view, mixer, loop and notes stay as they are.
         setError(`${opened.error} ${SCORE_KEPT}`);
         return;
       }
-      // A foreign file the importer refuses ends the open score, as it always has.
-      if (keep) beginRequest(file.name, 'failed');
       setMessages(opened.messages);
       setStatus('failed');
       setError(opened.error);
