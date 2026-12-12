@@ -538,3 +538,35 @@ Findings closed by WP1: F1 (spelling) by M4. The gaps of §4 for M3, M6, M8 and 
 validator rules above. The JSON Schema is unchanged: every new rule is a cross-field check of
 `validateDocument`, and the JSON Schema documents only structure. No `schemaVersion` bump, per A24
 (pre-stability).
+
+## 11. WP2: canonical writer and reader (2026-12-12, branch `phase1/mhd-canonical-writer-reader`, not merged)
+
+WP1 (format hardening) is merged (PR #73). WP2 is implemented in `packages/music-model/src/file/`
+(MUSIC_ENGINE.md §3.4b): `serializeDocument`, `parseDocument`, the file constants and the content
+routing pre-check `isMhdContentCandidate`. MHD v1 is **not** declared stable, and nothing is saved.
+
+| # | Status after WP2 |
+|---|---|
+| M1 | **reader implemented**: recognition by content (`isMhdContentCandidate`, then `format: "musichub"` in `parseDocument`); name and media type unused; `MHD_FILE_EXTENSION`, `MHD_FILE_EXTENSIONS`, `MHD_MEDIA_TYPE`. Download: WP3 |
+| M2 | **implemented**: `serializeDocument` (validated document only; schema key order; extension keys sorted by UTF-16 code units at every depth; compact; one final newline; no BOM) |
+| M10 | **reader implemented**: every id kept; "save as copy" comes with saving (not in Phase 1 scope yet) |
+| M11 | planned WP3 |
+| M13 | **implemented**: 50 000 000 bytes, refused by the writer and by the reader before decoding |
+| M16 | `parseDocument` calls `migrate()` and adds no migration logic |
+
+Deviations from the WP2 row of §6, recorded:
+
+- **Fixtures not rewritten.** The Prettier-formatted fixtures stay the authored sources (their README
+  and every test reading them are unchanged). Their canonical files are committed next to them in
+  `fixtures/v1/canonical/` and checked byte for byte; the content is identical.
+- **No stability declaration.** The owner has not declared MHD v1 stable, and this work package does
+  not record a declaration (A24).
+- **No property-testing library.** None is approved; 120 seeded generated documents (fixtures and
+  templates with random extension data, velocities and Unicode text, and random key insertion order)
+  stand in for property tests.
+
+Implementation choices within the contract, for the owner's review (ADR-0002 A56): UTF-16 code-unit
+key order; `JSON.stringify` string and number forms (−0 written as `0`); 50 MB read as 50 × 10⁶ bytes;
+a leading BOM ignored on reading; duplicate member names follow `JSON.parse` (the last wins, not
+rejected); JSON-object content routed to the reader. Remaining: WP3 (Studio download and open,
+browser tests), the stability declaration, server-side byte limits (API.md gives none).
