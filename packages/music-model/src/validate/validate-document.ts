@@ -4,6 +4,7 @@ import {
   KEYBOARD_FAMILIES,
   MhdDocumentSchema,
   type Beat,
+  type Duration,
   type MasterBar,
   type MhdDocument,
   type Note,
@@ -88,6 +89,8 @@ class Collector {
 }
 
 function checkDocument(doc: MhdDocument, issues: Collector): void {
+  checkText(doc, issues);
+  checkExtensions(doc, issues);
   checkUniqueIds(doc, issues);
   checkMasterBars(doc.masterBars, issues);
   const timeSignatures = effectiveTimeSignatures(doc.masterBars);
@@ -96,6 +99,78 @@ function checkDocument(doc: MhdDocument, issues: Collector): void {
   });
   checkFermataOnsets(doc, timeSignatures, issues);
   checkSlurs(doc, issues);
+}
+
+// ── Invariant 20: text and extensions ───────────────────────────────────────
+
+/** A lone UTF-16 surrogate: a high one not followed by a low one, or a low one not preceded by a high one. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/**
+ * Every string of the document, extension keys and values included, is well-formed Unicode (no
+ * lone surrogate; owner decision M3): such text cannot be encoded as UTF-8, and JSON readers such as
+ * PHP's `json_decode` reject its escaped form. `meta.title` and every track name contain a
+ * non-whitespace character. No Unicode normalisation is applied or required.
+ */
+function checkText(doc: MhdDocument, issues: Collector): void {
+  const visit = (value: unknown, path: IssuePath): void => {
+    if (typeof value === 'string') {
+      if (LONE_SURROGATE.test(value)) {
+        issues.error(
+          ISSUE_CODES.textNotWellFormed,
+          path,
+          'Text contains a lone UTF-16 surrogate (not well-formed Unicode)',
+        );
+      }
+      return;
+    }
+    if (value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, [...path, index]));
+      return;
+    }
+    for (const [key, item] of Object.entries(value)) {
+      if (LONE_SURROGATE.test(key)) {
+        issues.error(
+          ISSUE_CODES.textNotWellFormed,
+          [...path, key],
+          'Key contains a lone UTF-16 surrogate (not well-formed Unicode)',
+        );
+      }
+      visit(item, [...path, key]);
+    }
+  };
+  visit(doc, []);
+  const blank = (text: string) => !/\S/.test(text);
+  if (blank(doc.meta.title)) {
+    issues.error(
+      ISSUE_CODES.textBlank,
+      ['meta', 'title'],
+      'The title needs at least one character that is not whitespace',
+    );
+  }
+  doc.tracks.forEach((track, index) => {
+    if (blank(track.name)) {
+      issues.error(
+        ISSUE_CODES.textBlank,
+        ['tracks', index, 'name'],
+        'A track name needs at least one character that is not whitespace',
+      );
+    }
+  });
+}
+
+/** The `musichub.` namespace is reserved for MusicHub (owner decision M12); v1 defines no key in it. */
+function checkExtensions(doc: MhdDocument, issues: Collector): void {
+  for (const key of Object.keys(doc.extensions ?? {})) {
+    if (key.startsWith('musichub.')) {
+      issues.error(
+        ISSUE_CODES.extensionNamespaceReserved,
+        ['extensions', key],
+        'Extension keys starting with "musichub." are reserved for MusicHub; use your own vendor prefix',
+      );
+    }
+  }
 }
 
 // ── Invariant 16: slurs ──────────────────────────────────────────────────────
@@ -292,6 +367,7 @@ function checkMasterBars(masterBars: readonly MasterBar[], issues: Collector): v
     }
   });
   checkRepeats(masterBars, issues);
+  checkEndingOpensRepeat(masterBars, issues);
   checkAlternateEndings(masterBars, issues);
   checkRepeatPasses(masterBars, issues);
   checkDirections(masterBars, issues);
@@ -374,6 +450,24 @@ function checkRepeats(masterBars: readonly MasterBar[], issues: Collector): void
       openStart = index;
     }
     if (bar.repeatEnd) openStart = undefined;
+  });
+}
+
+/**
+ * Invariant 9 (owner decision M8): a bar with alternate endings that opens the next repeat and does
+ * not close a repeat itself (`|2. C |: …`) has no defined playback order (the timeline would have
+ * to guess whether its endings belong to the next repeat), so it is invalid. A one-bar repeat with
+ * its own endings (`|:1. A :|`) closes its repeat and stays valid.
+ */
+function checkEndingOpensRepeat(masterBars: readonly MasterBar[], issues: Collector): void {
+  masterBars.forEach((bar, index) => {
+    if (bar.alternateEndings !== undefined && bar.repeatStart === true && !bar.repeatEnd) {
+      issues.error(
+        ISSUE_CODES.alternateEndingOpensRepeat,
+        ['masterBars', index, 'repeatStart'],
+        'A bar with alternate endings cannot open the next repeat; start the next repeat in the following bar',
+      );
+    }
   });
 }
 
@@ -628,6 +722,7 @@ function checkTrack(
         'Hands are allowed only on keyboard tracks',
       );
     }
+    checkStaffKind(track, staff, staffPath, issues);
     if (staff.stringed && staff.stringed.capo > staff.stringed.fretCount) {
       issues.error(
         ISSUE_CODES.capoOutOfRange,
@@ -638,6 +733,36 @@ function checkTrack(
     checkPedals(staff, staffPath, keyboard, issues);
     checkBars(doc, track, staff, staffPath, timeSignatures, keyboard, issues);
   });
+}
+
+/**
+ * Invariant 13 (owner decision M6): a percussion staff has no strings and no transposition (its
+ * notes are General MIDI keys); tablature is shown only on a stringed staff or a percussion staff
+ * (drum tab). A staff with every display option off is valid.
+ */
+function checkStaffKind(track: Track, staff: Staff, staffPath: IssuePath, issues: Collector): void {
+  const percussion = track.instrument.percussion;
+  if (percussion && staff.stringed) {
+    issues.error(
+      ISSUE_CODES.percussionStaffStringed,
+      [...staffPath, 'stringed'],
+      'A percussion staff has no strings; its notes are General MIDI keys',
+    );
+  }
+  if (percussion && staff.transpositionPitch !== undefined) {
+    issues.error(
+      ISSUE_CODES.percussionStaffTransposed,
+      [...staffPath, 'transpositionPitch'],
+      'A percussion staff has no transposition; its notes are General MIDI keys',
+    );
+  }
+  if (staff.display.tab && !staff.stringed && !percussion) {
+    issues.error(
+      ISSUE_CODES.tabWithoutStrings,
+      [...staffPath, 'display', 'tab'],
+      'Tablature needs a stringed staff (or a percussion staff, shown as drum tab)',
+    );
+  }
 }
 
 function checkPedals(
@@ -773,6 +898,14 @@ function checkBeat(
       'A beat that is not a rest needs at least one note; use rest: true for silence',
     );
   }
+  checkTuplet(beat.duration, [...beatPath, 'duration', 'tuplet'], issues);
+  if (beat.effects?.brush?.duration) {
+    checkTuplet(
+      beat.effects.brush.duration,
+      [...beatPath, 'effects', 'brush', 'duration', 'tuplet'],
+      issues,
+    );
+  }
   const brushDuration = beat.effects?.brush?.duration;
   if (brushDuration && compare(durationTicks(brushDuration), durationTicks(beat.duration)) > 0) {
     issues.error(
@@ -792,6 +925,8 @@ function checkBeat(
       );
     }
     checkPitchAuthority(track, staff, note, notePath, issues);
+    checkSoundingPitch(staff, note, notePath, issues);
+    checkSpelling(staff, note, notePath, issues);
     if (note.string !== undefined && staff.stringed) {
       if (usedStrings.has(note.string)) {
         issues.error(
@@ -887,6 +1022,75 @@ function checkPitchAuthority(
       ISSUE_CODES.fretOutOfRange,
       [...notePath, 'fret'],
       `Fret must be between 0 and ${stringed.fretCount}`,
+    );
+  }
+}
+
+/** Invariant 19 (owner decision M15): `actual === normal` is no tuplet, so it is not a second spelling of one. */
+function checkTuplet(duration: Duration, path: IssuePath, issues: Collector): void {
+  const tuplet = duration.tuplet;
+  if (tuplet && tuplet.actual === tuplet.normal) {
+    issues.error(
+      ISSUE_CODES.tupletDegenerate,
+      path,
+      `A ${tuplet.actual}:${tuplet.normal} tuplet changes nothing; leave the tuplet out`,
+    );
+  }
+}
+
+/**
+ * Invariant 17 (owner decision M6): the pitch a fretted note sounds (open string + capo + fret) and
+ * the pitch of its trill (open string + capo + trill fret) are MIDI keys 0–127. A stored `pitch` is
+ * limited by the schema. The sounding pitch of a harmonic is not checked: it depends on the
+ * harmonic's node, for which MHD defines no table.
+ */
+function checkSoundingPitch(
+  staff: Staff,
+  note: Note,
+  notePath: IssuePath,
+  issues: Collector,
+): void {
+  if (!staff.stringed || note.string === undefined) return;
+  const open = staff.stringed.tuning[note.string - 1];
+  if (open === undefined) return; // string-out-of-range reports it
+  const base = open + staff.stringed.capo;
+  if (note.fret !== undefined && base + note.fret > 127) {
+    issues.error(
+      ISSUE_CODES.soundingPitchOutOfRange,
+      [...notePath, 'fret'],
+      `String ${note.string} at fret ${note.fret} sounds MIDI ${base + note.fret}, above 127`,
+    );
+  }
+  const trill = note.effects?.trill;
+  if (trill && base + trill.fret > 127) {
+    issues.error(
+      ISSUE_CODES.soundingPitchOutOfRange,
+      [...notePath, 'effects', 'trill', 'fret'],
+      `The trill on string ${note.string} at fret ${trill.fret} sounds MIDI ${base + trill.fret}, above 127`,
+    );
+  }
+}
+
+const STEP_PITCH_CLASS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as const;
+
+/**
+ * Invariant 18 (owner decision M4): `spelling` spells the note's pitch: its pitch class
+ * (step + alter) equals the pitch class of the stored `pitch` (also the General MIDI key of a
+ * percussion note) or, on a stringed staff, of the pitch derived from string, fret, tuning and
+ * capo. A note without a determinable pitch is reported by the pitch-authority rules instead.
+ */
+function checkSpelling(staff: Staff, note: Note, notePath: IssuePath, issues: Collector): void {
+  if (!note.spelling) return;
+  const pitch = soundingPitch(staff, note);
+  if (pitch === undefined) return;
+  const spelled = STEP_PITCH_CLASS[note.spelling.step] + note.spelling.alter;
+  if ((((spelled - pitch) % 12) + 12) % 12 !== 0) {
+    const alter = note.spelling.alter;
+    const accidental = alter === 0 ? '' : alter > 0 ? '♯'.repeat(alter) : '♭'.repeat(-alter);
+    issues.error(
+      ISSUE_CODES.spellingPitchMismatch,
+      [...notePath, 'spelling'],
+      `Spelling ${note.spelling.step}${accidental} does not spell MIDI pitch ${pitch}`,
     );
   }
 }

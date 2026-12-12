@@ -189,3 +189,18 @@ declared stable, A24); the GP7 export writes no track for the blank, piano and s
 templates (A45); the alphaTex export refuses the string quartet while it has no notes (alphaTab
 1.9.0's alphaTex reader gives an empty violin, viola or cello staff a default tuning). Phase 1
 remains **not ready**: MHD export, the D1 decision and the external checks (§5) are unchanged.
+
+## 10. Update: MHD v1 finalization audit (2026-12-12, branch `phase1/mhd-v1-finalization-audit`, not merged)
+
+The MHD export deliverable now has a separate audit, `docs/audits/2026-12-12-mhd-v1-finalization-audit.md`:
+confirmed guarantees, the owner decisions M1–M16 needed before the stability declaration (A24),
+and a three-PR implementation plan. Nothing is implemented or declared by it; the MHD export row of
+§2 stays **missing**, and Phase 1 remains **not ready**.
+
+## 11. Update: MHD v1 format hardening (2026-12-12, branch `phase1/mhd-v1-format-hardening`, not merged)
+
+The owner approved the MHD v1 decisions M1–M16 (with modifications to M5, M6 and M9; ADR-0002
+Amendment 22). The first work package — the format rules in `validateDocument` and the recorded file
+contract — is implemented. The MHD export row of §2 stays **missing** (writer, reader and Studio
+export are the next two work packages), MHD v1 is not declared stable, and Phase 1 remains **not
+ready**.

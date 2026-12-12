@@ -18,6 +18,10 @@ MhdDocument  format 'musichub', schemaVersion 1, id (UUIDv7), meta, masterBars[1
 - `rest: true` ⇔ `notes` is empty. A beat that is not a rest has at least one note.
 - Optional flags (`repeatStart`, `isAnacrusis`, `tiedFromPrevious`, note and beat effect flags) are `true` or absent; `false` is rejected so every state has one spelling. Required booleans (`rest`, `percussion`, `mute`, `solo`, `display.*`) keep `true`/`false`.
 - Keyboard tracks are `piano` and `synth` (`KEYBOARD_FAMILIES`): only they may use `hand` and the sustain pedal, with one or two staves.
+- **Stateful values (owner decision M5):** `MasterBar.timeSignature`, `keySignature` and `tripletFeel`, and `Bar.clef` (per staff), stay in effect from their bar until a later bar changes them; absent means "unchanged". On bar 0, an absent `tripletFeel` means `none` and an absent clef means the instrument's default clef (MUSIC_ENGINE.md §4.1b adapter rule). Repeating the current time or key signature is an error (invariant 8); repeating the current triplet feel or clef is **allowed**. `Bar.ottava` is per bar and never carried.
+- **String numbering (M7):** string *n* is the *n*-th tablature line from the top, i.e. `stringed.tuning[n − 1]`. The tuning is listed in that order and need not be ordered by pitch (re-entrant tunings such as ukulele A4 E4 C4 G4 are valid).
+- **`Note.velocity` (M9):** authored velocity 1–127, stored and preserved exactly by validation, migration and (planned) serialization. Absent means "from the dynamic". Current playback (alphaTab 1.9.0) does not apply it: the Render Score, NoteEvents and the MIDI export report it as `playback-ignored`.
+- **Array order (M14):** every array keeps the order it was written in. Order has musical meaning only where the specification says so: master bars, tracks, staves, bars, voices (voice 0 is the primary voice) and beats are in order; notes of a beat and slurs of a track have no musical order.
 
 ### Tenuto, slurs, transposition and dynamics (ADR-0002 A20–A23)
 
@@ -89,7 +93,7 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 ## Timeline: `buildTimeline()`
 
-`buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played score ticks (`played[].startTick`, the first played bar at 0) are separate; milliseconds count from the audio-time origin at score tick `-leadInTicks` (alphaTab's MIDI lead-in for a before-beat grace at the very start), so `tickToMs(t, 0)` is the lead-in's length and `durationMs` includes it. A grace's playback length comes from the size of its grace group (one 120 ticks, two 60 each, three or more 30 each), as in alphaTab 1.9.0, never from its written value (MUSIC_ENGINE.md §3.5 *Grace notes*). The score ends at the end of its last played bar; a tempo change at or after it (a position past the real length of a pickup played last) is not in the tempo map (§3.5 *End of the score*). A valid document whose order is not decided yet (an ending bar that opens the next repeat) gives `timeline-unsupported`. `endingGroups` is the invariant 9 grouping the validator uses.
+`buildTimeline(doc)` (`src/timeline/`, MUSIC_ENGINE.md §3.5, ADR-0002 A33–A41) derives the MHD playback order (`playbackOrder`), written bar ticks, played bars, the tempo map and `durationMs`, never stored. Written coordinates (`written.barStartTicks`) and played score ticks (`played[].startTick`, the first played bar at 0) are separate; milliseconds count from the audio-time origin at score tick `-leadInTicks` (alphaTab's MIDI lead-in for a before-beat grace at the very start), so `tickToMs(t, 0)` is the lead-in's length and `durationMs` includes it. A grace's playback length comes from the size of its grace group (one 120 ticks, two 60 each, three or more 30 each), as in alphaTab 1.9.0, never from its written value (MUSIC_ENGINE.md §3.5 *Grace notes*). The score ends at the end of its last played bar; a tempo change at or after it (a position past the real length of a pickup played last) is not in the tempo map (§3.5 *End of the score*). An ending bar that opens the next repeat has no defined order; since owner decision M8 it is invalid (`alternate-ending-opens-repeat`), so a valid document always has a timeline. The timeline keeps its own check (`timeline-unsupported`) as a guard. `endingGroups` is the invariant 9 grouping the validator uses.
 
 ## NoteEvent contract
 
@@ -102,7 +106,7 @@ Stored: structure, notes, rhythmic values, mixer, metadata, `extensions`. Never 
 
 ## Extensions
 
-`extensions` is the only open part of a document: keys `vendor.name` (e.g. `alphatab.unmapped`), JSON values. Every other object is strict: an unknown key is an error, nothing is stripped. Clients preserve extensions verbatim; parsing keeps own `"__proto__"` keys at any depth as ordinary data keys and returns an independent copy (ADR-0002 A25).
+`extensions` is the only open part of a document: keys `vendor.name` (e.g. `alphatab.unmapped`), JSON values. Every other object is strict: an unknown key is an error, nothing is stripped. Clients preserve extensions verbatim; parsing keeps own `"__proto__"` keys at any depth as ordinary data keys and returns an independent copy (ADR-0002 A25). The `musichub.` namespace is reserved for MusicHub (owner decision M12); v1 defines no key in it, so any `musichub.*` key is an error (`extension-namespace-reserved`). Strings inside extensions must be well-formed Unicode like every other string (invariant 20).
 
 ## Validation
 
@@ -127,15 +131,19 @@ const { valid, issues, document } = validateDocument(json);
 | 6 | A tie needs the same pitch in the previous beat of the same voice (also across the bar line) | `tie-without-origin` |
 | 7 | Repeats are not nested; a repeat end without a start is allowed; jump targets exist (`dalSegno*` → segno, `*AlCoda` → to coda + coda, `toCoda` → coda, `*AlFine` → fine) | `repeat-start-nested`, `direction-target-missing` |
 | 8 | Bar 0 defines time signature, key signature and tempo at `[0, 1]`; repeating the current time or key signature later is an error (tempo is not checked); pickup only on bar 0 | `first-bar-*-missing`, `redundant-time-signature`, `redundant-key-signature`, `anacrusis-not-first-bar` |
-| 9 | Alternate endings belong to the repeat closed in their group; a bar that opens the next repeat ends the group; numbers are unique in the group and ≤ its count | `alternate-ending-*` |
+| 9 | Alternate endings belong to the repeat closed in their group; a bar that opens the next repeat ends the group; numbers are unique in the group and ≤ its count. A bar with alternate endings that opens the next repeat without closing one (`\|2. C \|: …`) is invalid: its playback order is undefined (owner decision M8) | `alternate-ending-*`, `alternate-ending-opens-repeat` |
 | 10 | Hands and sustain pedal only on keyboard tracks (`piano`, `synth`); a keyboard track has 1–2 staves | `keyboard-only-hand`, `keyboard-only-pedal`, `keyboard-staff-count` |
 | 11 | Tempo, pedal and fermata positions strictly increase; pedal alternates down/up (a pedal may stay down to the end) | `positions-not-increasing`, `pedal-sequence-invalid` |
 | 12 | Ties on stringed staves keep string and fret | `tie-string-fret-mismatch` |
-| 13 | Percussion notes have no string or fret; `drumTechnique` only on percussion tracks, with a GM key allowed for it | `percussion-note-with-string`, `drum-technique-*` |
+| 13 | Percussion notes have no string or fret; `drumTechnique` only on percussion tracks, with a GM key allowed for it. A percussion staff has no `stringed` and no `transpositionPitch`; `display.tab` needs a stringed or percussion staff (drum tab). A staff with every display option off is valid (M6) | `percussion-note-with-string`, `drum-technique-*`, `percussion-staff-stringed`, `percussion-staff-transposed`, `tab-without-strings` |
 | 14 | Every pass before the last of a repeat reaches a played repeat end of its ending group: for each pass 1…count − 1, at least one repeat-end bar of the group has no alternate endings or lists that pass (several repeat ends per group allowed; ADR-0002 A11, A19). Checks pass coverage only, not the playback order | `repeat-pass-without-repeat-end` |
 | 15 | At most one `segno` and one `coda` direction per document (`segnoSegno` and `doubleCoda` are not counted; ADR-0002 A14) | `navigation-marker-duplicate` |
 | 16 | Slurs: both endpoints are notes of the slur's track; `to` is strictly after `from` in score order (bar, onset, grace before main beat, grace runs by position; a trailing grace beat at the voice end); no two slurs with the same endpoints (ADR-0002 A21) | `slur-endpoint-missing`, `slur-endpoint-other-track`, `slur-order-invalid`, `slur-duplicate` |
-| — | A `drums` track has `percussion: true`; a brush is not longer than its beat | `drums-not-percussion`, `brush-longer-than-beat` |
+| 17 | The pitch a fretted note sounds (open string + capo + fret), and its trill's pitch (open string + capo + trill fret), are MIDI 0–127 (M6). Harmonics are not checked: MHD defines no node table | `sounding-pitch-out-of-range` |
+| 18 | `spelling` spells the note's pitch: its pitch class (step + alter) equals that of `pitch` (also a percussion GM key) or of the pitch derived from string, fret, tuning and capo (M4) | `spelling-pitch-mismatch` |
+| 19 | A tuplet with `actual === normal` is not a tuplet and is invalid, also in a brush duration (M15). Grace rests are valid | `tuplet-degenerate` |
+| 20 | Every string, extension keys and values included, is well-formed Unicode (no lone UTF-16 surrogate); `meta.title` and every track name contain a non-whitespace character. No Unicode normalisation (M3) | `text-not-well-formed`, `text-blank` |
+| — | A `drums` track has `percussion: true`; a brush is not longer than its beat; no `musichub.*` extension key (M12) | `drums-not-percussion`, `brush-longer-than-beat`, `extension-namespace-reserved` |
 | — | Warning: no non-grace beat (rests count) of any voice, staff or track starts at a fermata position | `fermata-not-on-beat` |
 | — | Warning: an ottava on a percussion staff or a staff without standard notation is not shown | `ottava-not-displayed` |
 
@@ -156,7 +164,8 @@ MHD sanity limits, independent of any engine (engine limits are handled by the a
 | Bend / whammy | offset 0–60, value ±24 quarter tones |
 | Transposition | ±48 semitones |
 | MIDI | program 0–127, bank 0–16383, pitch 0–127, velocity 1–127 |
-| Text | title 1–200; other meta fields 1–200; notes 1–10 000 |
+| Text | title 1–200; other meta fields 1–200; notes 1–10 000 (UTF-16 code units, as JavaScript counts them) |
+| Serialized document | at most 50 MB uncompressed JSON (owner decision M13; the API limit, API.md). Enforced by the planned writer and reader, not by `validateDocument`; no limit on beats or notes |
 
 ## JSON Schema
 

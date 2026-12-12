@@ -918,12 +918,14 @@ describe('invariant 14: every pass before the last reaches a repeat end of its e
   });
 
   it('checks adjacent ending groups independently', () => {
-    // |: A |1. B :|(2×) |2. C |: … |1. D :|(3×) |2.3. E |: the second group misses pass 2.
+    // |: A |1. B :|(2×) |2. C |:1. D :|(3×) |2.3. E |: D is a one-bar repeat with its own first
+    // ending, so the groups are adjacent; the second group misses pass 2. (An ending bar that
+    // opens the next repeat, `|2. C |: …`, is invalid since owner decision M8; see below.)
     const doc = masterBars(minimalDocument(), [
       { repeatStart: true },
       { alternateEndings: [1], repeatEnd: { count: 2 } },
-      { alternateEndings: [2], repeatStart: true },
-      { alternateEndings: [1], repeatEnd: { count: 3 } },
+      { alternateEndings: [2] },
+      { repeatStart: true, alternateEndings: [1], repeatEnd: { count: 3 } },
       { alternateEndings: [2, 3] },
     ]);
     expect(codesOf(doc)).toEqual([ISSUE_CODES.repeatPassWithoutRepeatEnd]);
@@ -1026,8 +1028,16 @@ describe('regression: adjacent alternate-ending groups (audit finding 2)', () =>
       { alternateEndings: eEndings },
     ]);
 
-  it('accepts the bar that ends group 1 and opens the next repeat', () => {
-    expectClean(adjacent([1, 2], [3]));
+  it('rejects the bar that ends group 1 and opens the next repeat (owner decision M8)', () => {
+    // Its playback order is not defined (the timeline refused it); since M8 it is invalid.
+    expect(issuesOf(adjacent([1, 2], [3])).map((issue) => issue.code)).toEqual([
+      ISSUE_CODES.alternateEndingOpensRepeat,
+    ]);
+    expectIssue(adjacent([1, 2], [3]), ISSUE_CODES.alternateEndingOpensRepeat, [
+      'masterBars',
+      2,
+      'repeatStart',
+    ]);
   });
 
   it('accepts a one-bar repeat section with its own first ending after another group', () => {

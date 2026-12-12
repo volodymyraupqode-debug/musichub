@@ -10,6 +10,10 @@ export const ISSUE_CODES = {
   voiceIncomplete: 'voice-incomplete',
   // Invariant 4 and the single pitch authority of a note
   stringOutOfRange: 'string-out-of-range',
+  /** A fretted (or trill) pitch outside MIDI 0–127 (invariant 17). */
+  soundingPitchOutOfRange: 'sounding-pitch-out-of-range',
+  /** A spelling whose pitch class differs from the note's pitch (invariant 18). */
+  spellingPitchMismatch: 'spelling-pitch-mismatch',
   fretOutOfRange: 'fret-out-of-range',
   duplicateStringInBeat: 'duplicate-string-in-beat',
   capoOutOfRange: 'capo-out-of-range',
@@ -36,9 +40,15 @@ export const ISSUE_CODES = {
   alternateEndingExceedsCount: 'alternate-ending-exceeds-count',
   alternateEndingDuplicate: 'alternate-ending-duplicate',
   alternateEndingCountMismatch: 'alternate-ending-count-mismatch',
+  /** An ending bar that also opens the next repeat: no defined playback order (invariant 9). */
+  alternateEndingOpensRepeat: 'alternate-ending-opens-repeat',
   // Invariant 14
   repeatPassWithoutRepeatEnd: 'repeat-pass-without-repeat-end',
-  /** Not a validation rule: the timeline cannot order this valid structure yet (ADR-0002 A37). */
+  /**
+   * Not a validation rule: the timeline cannot order the structure. Since owner decision M8 the
+   * only such structure is invalid (`alternate-ending-opens-repeat`), so a valid document never
+   * gets it; the timeline keeps the check as a guard (ADR-0002 A37).
+   */
   timelineUnsupported: 'timeline-unsupported',
   // Invariant 10
   keyboardOnlyHand: 'keyboard-only-hand',
@@ -60,6 +70,21 @@ export const ISSUE_CODES = {
   slurDuplicate: 'slur-duplicate',
   // Instrument and effect rules
   drumsNotPercussion: 'drums-not-percussion',
+  /** A percussion staff has `stringed` (invariant 13). */
+  percussionStaffStringed: 'percussion-staff-stringed',
+  /** A percussion staff has `transpositionPitch` (invariant 13). */
+  percussionStaffTransposed: 'percussion-staff-transposed',
+  /** `display.tab` on a staff that is neither stringed nor percussion (invariant 13). */
+  tabWithoutStrings: 'tab-without-strings',
+  /** A tuplet whose `actual` equals `normal` (no tuplet; invariant 19). */
+  tupletDegenerate: 'tuplet-degenerate',
+  // Text and extensions (invariant 20)
+  /** A string with a lone UTF-16 surrogate (not well-formed Unicode). */
+  textNotWellFormed: 'text-not-well-formed',
+  /** `meta.title` or a track name without a non-whitespace character. */
+  textBlank: 'text-blank',
+  /** An extension key in the reserved `musichub.` namespace (owner decision M12). */
+  extensionNamespaceReserved: 'extension-namespace-reserved',
   drumTechniquePitchMismatch: 'drum-technique-pitch-mismatch',
   drumTechniqueNotPercussion: 'drum-technique-not-percussion',
   brushLongerThanBeat: 'brush-longer-than-beat',

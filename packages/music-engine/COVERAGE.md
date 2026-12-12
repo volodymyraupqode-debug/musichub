@@ -237,7 +237,7 @@ Oracle: the MIDI the player loads (alphaTab 1.9.0 `MidiFileGenerator`, the `midi
 | Boundaries (lead-in, final pickup with tempo and pedal after its end, under-full last bar, pedal, bar 0 tempo with a lead-in) | 6 | equal | P5 (pedal note-offs only in the Playback MIDI) |
 | Percussion (kit, half-open, rim shots, choke, edge) | 2 | equal | A12 (42 + half-open sounds as 46) |
 | Render Score inputs (MHD, synthetic, MusicXML) | 29 | equal where the orders agree | A12, P5 |
-| Outside the denominator | D2 (rejected, A11); an ending bar that opens the next repeat (refused, open decision) | asserted | — |
+| Outside the denominator | D2 (rejected, A11); an ending bar that opens the next repeat (invalid since owner decision M8, A56) | asserted | — |
 
 Detection: the harness fails on the timeline before the grace fix (9 checks) and on the code before the end-of-score fix (the final-pickup checks). Not established: A10 (deferred, A29); browser or audible evidence; Guitar Pro imports.
 
@@ -491,7 +491,7 @@ The timeline is `music-model`'s (`buildTimeline`); this section records what alp
 | Before-beat grace at the very start (tick shift) | `leadInTicks` = alphaTab's tick shift; score ticks unshifted (grace before tick 0); 0 ms at score tick `-leadInTicks`; bar 0's own tempo changes `leadInTicks` earlier | same tick shift, same tick lookup bar starts, same MIDI end time (regular first bar, pickup with the grace counted twice, tempo change inside bar 0) | none |
 | Grace lengths from the group size (MUSIC_ENGINE.md §3.5 *Grace notes*; fixed 2026-12-09) | one grace 120 ticks, two 60 each, three or more 30 each, whatever the written value | same tick shift for the Render and Playback MIDI on 19 grace scenarios (groups of 1 to 10, mixed before-beat and on-beat runs, dotted and triplet written values, trailing graces in a pickup) and all 29 Render Score inputs; same end time; NoteEvents at the Playback MIDI's note-ons (`grace-timing.test.ts`) | none (before the fix: one 16th grace gave a 60-tick lead-in, alphaTab 120) |
 | Tempo change or pedal marking after the real end of a pickup that is the last bar played (fixed 2026-12-09; MUSIC_ENGINE.md §3.5 *End of the score*) | ends at the bars' end (500 ms for a one-quarter pickup with a change at 1/2 of a 4/4 bar); no tempo point at or after `totalTicks`; such pedal markings ignored | the player's MIDI (hook path, alphaTab's offline synthesizer) ends at the same tick and ms; no tempo event at or after it; the MIDI export ends there too (`score-end.test.ts`, ten documents) | none (before the fix: the player and the export ended at the tempo event, 1000 ms) |
-| Ending bar that opens the next repeat | refused (`timeline-unsupported`) | the second repeat is not repeated | none (open owner decision) |
+| Ending bar that opens the next repeat | invalid MHD since M8 (`alternate-ending-opens-repeat`); no Render or Playback Score | (observed before M8) the second repeat is not repeated | none: resolved by owner decision M8 (A56) |
 
 **Not verified:** note events, the S5 parity criterion, any browser, and audio.
 

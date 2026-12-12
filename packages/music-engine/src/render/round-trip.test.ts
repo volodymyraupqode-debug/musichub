@@ -19,7 +19,7 @@ import { toAlphaTab } from './to-alphatab.js';
  * diagnostics. Listed explicitly so that a new loss fails the test until it is reviewed.
  */
 const EXPECTED_LOSSES: Readonly<Record<string, readonly string[]>> = {
-  'synthetic-transposing': ['note.spelling', 'staff.stringed.fretCount', 'track.color'],
+  'synthetic-transposing': ['staff.stringed.fretCount', 'track.color'],
   'synthetic-dynamics': ['track.color'],
   'synthetic-ottava': ['staff.stringed.fretCount', 'track.color'],
   'synthetic-percussion': ['note.drumTechnique', 'note.pitch', 'track.color'],

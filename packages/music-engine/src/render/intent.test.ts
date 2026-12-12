@@ -84,16 +84,15 @@ describe('transposing staves: written keys and spellings (A22)', () => {
       MODE.ForceDoubleFlat,
       MODE.Default,
     ]);
-    // In G major: F → G, B♭ → C; a spelling that does not match its pitch is not used.
+    // In G major: F → G, B♭ → C; unspelled notes are left to alphaTab. (A spelling that does not
+    // spell its pitch is invalid MHD since owner decision M4, so every spelling here is used.)
     expect(notesOf(clarinet?.bars[1]).map((note) => note.accidentalMode as number)).toEqual([
       MODE.ForceNatural,
       MODE.ForceNatural,
       MODE.Default,
       MODE.Default,
     ]);
-    expect(diagnostics.filter((d) => d.feature === 'note.spelling')).toMatchObject([
-      { code: 'unsupported', severity: 'warning', location: { track: 0, bar: 1, beat: 2 } },
-    ]);
+    expect(diagnostics.filter((d) => d.feature === 'note.spelling')).toEqual([]);
   });
 
   it('plays and displays the sounding pitch: written = sounding − transposition', () => {

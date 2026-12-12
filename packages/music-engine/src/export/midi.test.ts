@@ -705,7 +705,7 @@ describe('exportMidi: result, failures and determinism', () => {
     expect(exportMidi(null).ok).toBe(false);
   });
 
-  it('a structure the timeline cannot order fails with unsupported', () => {
+  it('the repeat structure the timeline cannot order is invalid (owner decision M8): no file', () => {
     const b = createBuilder('UO');
     const masterBars = [
       b.firstBar({ repeatStart: true }),
@@ -719,6 +719,7 @@ describe('exportMidi: result, failures and determinism', () => {
     ]);
     const result = exportMidi(doc);
     expect(result.ok).toBe(false);
-    expect(result.diagnostics[0]).toMatchObject({ code: 'unsupported', severity: 'error' });
+    expect(result.diagnostics[0]).toMatchObject({ code: 'invalid-document', severity: 'error' });
+    expect(result.issues.map((issue) => issue.code)).toContain('alternate-ending-opens-repeat');
   });
 });

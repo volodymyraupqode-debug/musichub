@@ -213,14 +213,17 @@ describe('navigation ([CONV] 1–3, invariant 15)', () => {
 describe('structures without a decided order', () => {
   it('an ending bar that opens the next repeat is refused, not guessed', () => {
     const spec: BarSpec[] = [{ s: true }, { a: [1], e: 2 }, { a: [2], s: true }, { e: 2 }, {}];
+    // The playback order keeps its own guard …
     expect(playbackOrder(masterBars(spec))).toMatchObject({
       ok: false,
       reason: 'unsupported-structure',
       masterBar: 2,
     });
+    // … and since owner decision M8 validation rejects the document before the timeline runs.
     const result = buildTimeline(documentOf(spec));
-    expect(result).toMatchObject({ ok: false, reason: 'unsupported-structure' });
-    expect(!result.ok && result.issues[0]?.code).toBe('timeline-unsupported');
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-document' });
+    const errors = !result.ok ? result.issues.filter((issue) => issue.severity === 'error') : [];
+    expect(errors.map((issue) => issue.code)).toEqual(['alternate-ending-opens-repeat']);
   });
 
   it('an invalid document is refused with its issues', () => {

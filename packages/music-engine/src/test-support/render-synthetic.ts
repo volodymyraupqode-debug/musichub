@@ -30,8 +30,7 @@ export function transposingDocument(): MhdDocument {
             [
               b.beat([b.note({ pitch: 65, spelling: { step: 'F', alter: 0 } })]),
               b.beat([b.note({ pitch: 70, spelling: { step: 'B', alter: -1 } })]),
-              // A spelling that does not match the pitch: alphaTab's default spelling is used.
-              b.beat([b.note({ pitch: 60, spelling: { step: 'D', alter: 0 } })]),
+              b.beat([b.note({ pitch: 60 })]),
               b.pitched(67),
             ],
           ]),
