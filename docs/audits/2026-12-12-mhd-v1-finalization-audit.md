@@ -570,3 +570,43 @@ key order; `JSON.stringify` string and number forms (−0 written as `0`); 50 MB
 a leading BOM ignored on reading; duplicate member names follow `JSON.parse` (the last wins, not
 rejected); JSON-object content routed to the reader. Remaining: WP3 (Studio download and open,
 browser tests), the stability declaration, server-side byte limits (API.md gives none).
+
+## 12. WP3: Studio integration (2026-12-13, branch `phase1/studio-mhd-integration`, not merged)
+
+WP2 is merged (PR #74). The third work package integrates the writer and reader into `/studio/local`
+(MUSIC_ENGINE.md §3.4b *Studio*; DESIGN_SYSTEM.md §6):
+
+- **Open:** the existing file input and drop zone; content decides (`isMhdContentCandidate` →
+  `parseDocument`, else `importScore` exactly as before). `.mhd.json`, `.mhd` and `.json` open when
+  their content is MHD; a misleading name or media type changes nothing; arbitrary JSON is refused
+  ("This file is not a MusicHub document.") and never imported. Every id, extension and authored
+  velocity is kept; the document takes the ordinary Studio load path.
+- **Refusals:** the reader's messages in the existing danger Alert (a newer schema version names both
+  versions; above 50 MB names the limit and is refused before the file is read). A refused MusicHub
+  file never replaces an open score ("The open score was not changed.").
+- **Download MusicHub file:** the open document, canonical, its ids kept (M11), `<title>.mhd.json`;
+  byte-identical to the committed canonical golden for a fixture (Playwright).
+- **Save as copy:** `copyDocumentWithNewId` (new in `music-model`) → a new UUIDv7 document id, element
+  ids, extensions and values kept; downloaded as `<title> (copy).mhd.json`; the open document keeps
+  its id and state.
+- **Session state** (track view, mixer, speed, loop, layout, zoom, position) is not written.
+
+| # | Status after WP3 |
+|---|---|
+| M1 | **implemented**: reader recognition (WP2) and Studio open by content and `.mhd.json` download (`application/json`) |
+| M10 | **implemented**: ids kept on open; "save as copy" (`copyDocumentWithNewId`, Studio download) gives a new document id |
+| M11 | **implemented**: the Studio download writes the open document unchanged; session state not written |
+| M13 | **implemented**: writer and reader (WP2); Studio refuses an oversized MusicHub file before reading it |
+
+Deviations and limits, recorded:
+
+- **No editing exists** (Phase 3), so "export reflects edits" cannot be tested; the download reads
+  the open document at click time.
+- **No `accept` filter** was added: DESIGN_SYSTEM.md §6 keeps the file input unfiltered (content
+  decides), so every extension is already offered.
+- **Foreign import failures** still end an open score (unchanged, covered by existing tests); only
+  refused MusicHub files keep it. Making both behave the same is an owner decision.
+- Duplicate JSON member names still follow `JSON.parse` (last wins), kept for the final format review.
+- Remaining before the MHD export deliverable is complete: the owner's MHD v1 stability declaration
+  (A24), CI on the branch, and checks in Google Chrome, Firefox release and Safari (Playwright's
+  Chromium, Firefox and WebKit only so far).

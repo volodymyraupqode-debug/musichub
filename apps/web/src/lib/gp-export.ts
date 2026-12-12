@@ -1,7 +1,7 @@
-// The downloads of `/studio/local`: Guitar Pro (owner decision D7; ADR-0002 A44–A48) and alphaTex
-// (MUSIC_ENGINE.md §4.6). A safe file name and the user-facing summary of an export result. The
-// exports themselves are `@musichub/music-engine`'s `exportGp7` and `exportAlphaTex`; nothing here
-// touches alphaTab. Plain English for now (no i18n framework yet, DESIGN_SYSTEM.md §8).
+// The downloads of `/studio/local`: Guitar Pro (owner decision D7; ADR-0002 A44–A48), alphaTex
+// (MUSIC_ENGINE.md §4.6) and the MusicHub file (MHD, §3.4b; its summary is in `mhd-file.ts`). A safe
+// file name and the user-facing summary of an export result. The exports themselves are
+// `@musichub/music-engine`'s `exportGp7` and `exportAlphaTex`; nothing here touches alphaTab. Plain English for now (no i18n framework yet, DESIGN_SYSTEM.md §8).
 import type { Diagnostic } from '@musichub/music-engine';
 
 /** Characters not allowed in file names on common systems, and control characters. */
@@ -9,25 +9,35 @@ import type { Diagnostic } from '@musichub/music-engine';
 const UNSAFE = /[\\/:*?"<>|\u0000-\u001f\u007f]/g;
 const MAX_STEM = 100;
 
-/** The download formats, by file extension. */
-export type ExportFormat = 'gp' | 'atex';
+/** The download formats. */
+export type ExportFormat = 'gp' | 'atex' | 'mhd';
 
 export const FORMAT_NAME: Readonly<Record<ExportFormat, string>> = {
   gp: 'Guitar Pro file',
   atex: 'alphaTex file',
+  mhd: 'MusicHub file',
+};
+
+/** The file extension written for each format (`.mhd.json` is the canonical MHD extension, M1). */
+export const FORMAT_EXTENSION: Readonly<Record<ExportFormat, string>> = {
+  gp: '.gp',
+  atex: '.atex',
+  mhd: '.mhd.json',
 };
 
 /**
  * A file name for the download: the document title (or the opened file's name without its
- * extension), unsafe characters replaced, whitespace collapsed, at most 100 characters, the
- * format's extension (`.gp`, `.atex`) added.
+ * extension; `.mhd.json` counts as one), unsafe characters replaced, whitespace collapsed, at most
+ * 100 characters, then the optional `suffix` (e.g. " (copy)") and the format's extension (`.gp`,
+ * `.atex`, `.mhd.json`).
  */
 export function exportFileName(
   title: string | undefined,
   openedFile: string | null,
   format: ExportFormat,
+  suffix = '',
 ): string {
-  const fallback = (openedFile ?? '').replace(/\.[^.]*$/, '');
+  const fallback = (openedFile ?? '').replace(/(\.mhd\.json|\.[^.]*)$/i, '');
   const clean = (value: string) =>
     value
       .replace(UNSAFE, '-')
@@ -36,7 +46,7 @@ export function exportFileName(
       .slice(0, MAX_STEM)
       .trim();
   const stem = clean(title ?? '') || clean(fallback) || 'score';
-  return `${stem}.${format}`;
+  return `${stem}${suffix}${FORMAT_EXTENSION[format]}`;
 }
 
 /** The Guitar Pro file name (`exportFileName` with `.gp`). */
@@ -49,6 +59,8 @@ export type ExportSummary = {
   title: string;
   /** One line per distinct reason (warnings, or for a failure the errors and warnings). */
   reasons: string[];
+  /** The body when there are no reasons (otherwise the generic "in your downloads" line). */
+  note?: string;
 };
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -67,7 +79,7 @@ function distinct(diagnostics: readonly Diagnostic[]): string[] {
 export function exportSummary(
   result: { ok: boolean; diagnostics: readonly Diagnostic[] },
   fileName: string,
-  format: ExportFormat = 'gp',
+  format: Exclude<ExportFormat, 'mhd'> = 'gp',
 ): ExportSummary {
   const warnings = result.diagnostics.filter((d) => d.severity === 'warning');
   if (!result.ok) {

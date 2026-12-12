@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.69:** §3.4b Studio integration of MHD files (branch `phase1/studio-mhd-integration`, not merged; owner decisions M1, M10, M11, M13): `/studio/local` opens MusicHub files (`.mhd.json`, `.mhd`, `.json`, recognised by content) through the file input and the drop zone with every id kept; *Download MusicHub file* writes the open document unchanged (canonical, `<title>.mhd.json`, `application/json`); *Save as copy* downloads the same document under a new document id (`copyDocumentWithNewId`, new in `music-model`) and leaves the open score unchanged. A refused MusicHub file leaves an open score in place; above 50 MB it is refused before it is read. §3.4b WP2 marked merged (PR #74). MHD v1 is **not** declared stable; nothing is saved (A24).
+>
 > **Changelog v0.2.68:** §3.4b MHD canonical writer and reader implemented in `music-model` (branch `phase1/mhd-canonical-writer-reader`, not merged; owner decisions M1, M2, M10, M13, M16): `serializeDocument` (validated document only, schema key order, extension keys sorted by UTF-16 code units at every depth, compact, one final newline, no BOM, 50 MB limit), `parseDocument` (size before decoding, strict UTF-8, a leading BOM ignored, `JSON.parse`, then `migrate()` as the only loading path; ids, extensions and velocity kept), the file constants and the content routing pre-check `isMhdContentCandidate`; committed canonical goldens of the four fixtures; engine paths give identical results for a document read back from its file. The v0.2.67 format hardening is merged (PR #73). No Studio open or download (WP3). MHD v1 is **not** declared stable.
 >
 > **Changelog v0.2.67:** MHD v1 format hardening (owner decisions M1–M16 of 2026-12-12 with three modifications, ADR-0002 Amendment 22, A56; branch `phase1/mhd-v1-format-hardening`): §3.2 stateful time and key signature, triplet feel and clef (repeats of the current triplet feel or clef allowed), string numbering by tablature line, `Note.velocity` as authored data not applied by current playback, brush default, array order, text and extension rules; §3.3 invariant 9 rejects an ending bar that opens the next repeat (the open timeline decision is resolved by M8), invariant 13 percussion staves and tablature (a staff with every display option off stays valid), new invariants 17–20 (sounding pitch 0–127, spelling matches pitch, degenerate tuplets, well-formed and non-blank text, reserved `musichub.` extensions); new §3.4b with the approved file contract (not implemented). MHD v1 is **not** declared stable.
@@ -503,17 +505,17 @@ type TemplateResult =
 - **UI:** `/studio/local` *New composition…* (DESIGN_SYSTEM.md §6). The document opens through the same load path as an opened file. **Not saved:** MHD v1 is not declared stable, so there is no saving (A24); a new composition exists only in the open page until it is downloaded as Guitar Pro or alphaTex. The PlaybackController is created only by that load, never by the catalog or `createDocumentFromTemplate`.
 - **Evidence:** `packages/music-model/src/templates/templates.test.ts` (ids, metadata, no duplicate configuration, deep freeze, each instrument's configuration, validity with zero issues, every property of each generated document, rests filling every bar, determinism, independence, default ids, options and their boundaries, invalid options, unknown template, rests for every MHD time signature), the engine test above, `apps/web/src/lib/templates.test.ts` and `apps/web/e2e/studio-new-composition.spec.ts` (Playwright Chromium, Firefox, WebKit: the dialog, every template opened in the Studio, details applied, errors, keyboard, export and a file opened after it, light and dark theme, a 375 px viewport). Not verified: Safari, Google Chrome, a Firefox release; listening.
 
-### 3.4b MHD files (canonical writer and reader; branch `phase1/mhd-canonical-writer-reader`, not merged)
+### 3.4b MHD files (canonical writer and reader merged, PR #74; Studio integration on branch `phase1/studio-mhd-integration`, not merged)
 
-Owner decisions M1, M2, M10, M11, M13 and M16 (2026-12-12, ADR-0002 A56) define the file format. The canonical writer, the reader and the file contract are implemented in `packages/music-model/src/file/` (WP2 of docs/audits/2026-12-12-mhd-v1-finalization-audit.md §6). **No Studio open or download exists yet** (WP3), nothing is saved, and MHD v1 is **not** declared stable (A24).
+Owner decisions M1, M2, M10, M11, M13 and M16 (2026-12-12, ADR-0002 A56) define the file format. The canonical writer, the reader and the file contract are implemented in `packages/music-model/src/file/` (WP2 of docs/audits/2026-12-12-mhd-v1-finalization-audit.md §6); `/studio/local` opens and downloads MusicHub files (WP3, *Studio* below). Downloads are files in the browser's downloads: nothing is saved in MusicHub or uploaded, and MHD v1 is **not** declared stable (A24).
 
 **Contract (approved):**
 
 - **Extension and type (M1):** files are written as `.mhd.json`; `.mhd.json`, `.mhd` and `.json` are read, recognised by content (`format: "musichub"`), not by name. Downloads use `application/json`.
 - **Canonical form (M2):** UTF-8 without a BOM; compact JSON with a final newline; keys of MHD objects in schema order (the order `validateDocument` returns); extension keys sorted at every depth (array order kept). Only a document that validates without errors has a canonical form.
 - **Size (M13):** at most 50 MB uncompressed, the API limit (API.md); no limit on beats or notes.
-- **Identity (M10):** opening a file keeps its document id and every element id. Only an explicit "save as copy" gives the document a new id (not implemented: there is no save yet).
-- **Studio export (M11):** the opened document unchanged. Session state (mixer, mute and solo, speed, loop, track view, layout) is not written (WP3).
+- **Identity (M10):** opening a file keeps its document id and every element id. Only an explicit "save as copy" gives the document a new id (`copyDocumentWithNewId`; in Studio a download, *Studio* below).
+- **Studio export (M11):** the opened document unchanged. Session state (mixer, mute and solo, speed, loop, track view, layout, zoom, position) is not written (implemented, *Studio* below).
 - **Loading (M16):** `migrate()` is the only loading path (A25).
 
 **API** (pure TypeScript, package root of `@musichub/music-model`; text or bytes in memory, no I/O, Blob, file name or media type):
@@ -523,6 +525,7 @@ serializeDocument(document: MhdDocument): SerializeResult
 parseDocument(input: string | Uint8Array): ParseResult
 isMhdContentCandidate(content: string | Uint8Array): boolean
 hasMhdFileExtension(name: string): boolean
+copyDocumentWithNewId(document: MhdDocument, documentId?: string): CopyDocumentResult   // default generateDocumentId()
 MHD_FILE_EXTENSION = '.mhd.json'; MHD_FILE_EXTENSIONS = ['.mhd.json', '.mhd', '.json']
 MHD_MEDIA_TYPE = 'application/json'; MHD_MAX_FILE_BYTES = 50_000_000
 
@@ -558,6 +561,20 @@ The document keeps its id, every element id, every extension (own `"__proto__"` 
 
 **Recognition (M1):** the file's name and media type never decide the format, so a misleading extension or type changes nothing. `isMhdContentCandidate` is the routing pre-check for an opened file: true when the content, after an optional UTF-8 BOM and JSON whitespace, begins with `{`. Such a file goes to `parseDocument`, which decides (`format: "musichub"`; other JSON gives `not-an-mhd-document`); every other file goes to `importScore`, which does not read MHD (`unsupported-format`). Guitar Pro and CapXML files are binary, MusicXML starts with `<`, and alphaTex normally starts with metadata (`\`) or notes; an alphaTex text that began with `{` would be routed to the reader and refused there (`invalid-json`), not imported (a theoretical case, not observed in any fixture). `hasMhdFileExtension` (ASCII case-insensitive) is for a file picker's filter only.
 
+**Save as copy (`copyDocumentWithNewId`, M10):** the document under a new document id (by default a fresh `generateDocumentId()`): every element id, extension (own `"__proto__"` keys included) and authored value is kept, the input is not mutated and the result shares no object with it (a fresh `validateDocument` parse). Refused: an id that is not a lowercase UUIDv7 (`invalid-document-id`), the original's own id (`same-document-id`), a document that does not validate (`invalid-document`, with the issues). Element ids stay because they are unique per document, so the copy's canonical file equals the original's except for the document id.
+
+**Studio (`/studio/local`; WP3, branch `phase1/studio-mhd-integration`, not merged; `apps/web/src/lib/mhd-file.ts`, `local-viewer.tsx`):**
+
+- **Opening:** the existing "Score file" input and drop zone; no `accept` filter (DESIGN_SYSTEM.md §6), so `.mhd.json`, `.mhd` and `.json` are offered like every file. Content decides (`openLocalFile`): `isMhdContentCandidate` → `parseDocument` (every id kept, extensions and velocity kept), otherwise `importScore` exactly as before (a new document id). A JSON object that is not a valid MusicHub document is refused by the reader and never passed to the importer. The parsed document goes through the same load path as every score (`PlaybackController.load`, track view, mixer, navigation, the other downloads).
+- **Before reading:** a file above `MHD_MAX_FILE_BYTES` whose first 64 KiB show a JSON object is refused with the reader's own size message ("The file is larger than 50 MB and cannot be opened.") without reading the rest; other large files go to the importer as before.
+- **Refusals:** the reader's user-safe messages in the existing danger Alert; a newer schema version adds both versions ("The file is MusicHub document version 2; this version of MusicHub opens version 1."); an invalid document lists the validator issues in the notes. The file is read and decoded completely before anything is replaced: while a score is ready, a refused MusicHub file leaves it open, playable and downloadable, and the Alert adds "The open score was not changed." A foreign file the importer refuses still ends the open score, as before this change (the failed state with the import notes). Without an open score every failure shows the failed state, as before.
+- **Download MusicHub file:** the open document through `serializeDocument` (canonical, its document id and element ids kept, M11), `<title>.mhd.json` by the `.gp`/`.atex` file-name rules (an opened file name loses `.mhd.json` as one extension), `application/json`. A writer refusal (invalid, above 50 MB) downloads nothing and shows the danger Alert with the reason.
+- **Save as copy:** `copyDocumentWithNewId` then `serializeDocument`, downloaded as `<title> (copy).mhd.json`; the open document, its id and its in-memory state are unchanged, and each copy gets another new id. The result Alert says that the copy has a new document id and that nothing was saved or uploaded.
+- **Both downloads:** one download at a time across all four download buttons (a second click while writing is ignored; the buttons are `aria-disabled` meanwhile so keyboard focus stays on the pressed button); success is reported after the file was handed to the browser (the browser's own completion is not observable from the page).
+- **Document data and session state:** the file is the document. Track order and visibility, selection, mute, solo and volume, master volume, speed, metronome, count-in, the A–B loop, layout, zoom and the playback position are Studio session state and are never written (M11); the document's own `mixer` defaults are written as they are.
+- **Editing:** Studio has no operation that changes the document (editing is Phase 3, `editor-core` commands), so every download writes the document as it was opened or created. The download reads the open document at the moment of the click, so edits made through future commands will be written; there is nothing to test yet.
+- Tests: `apps/web/src/lib/mhd-file.test.ts` (routing, refusals, ids, copy, file names, size), `apps/web/e2e/studio-local-mhd.spec.ts` (Playwright Chromium, Firefox and WebKit; WebKit is not Safari): open by picker and drop under three names, download byte-identical to the committed canonical golden and reopen, copy with a new id, refused files keep the open score, a foreign score after MHD, one download at a time, keyboard use.
+
 **Guarantees** (tests in `packages/music-model/src/file/`):
 
 - **Round trip:** for every valid document, `parseDocument(serializeDocument(doc).text)` deep-equals `validateDocument(doc).document`; for canonical text, `serializeDocument(parseDocument(text).document).text === text` (from the text and from its UTF-8 bytes).
@@ -570,7 +587,9 @@ The document keeps its id, every element id, every extension (own `"__proto__"` 
 - Duplicate member names follow `JSON.parse` (the last one wins); the writer never writes them, so they appear only in hand-made files. Rejecting them needs a custom JSON parser (not done; owner decision if wanted).
 - 50 MB is read as 50 × 10⁶ bytes (SI), the stricter reading, so that every written file is within the API's limit whichever reading the server uses; API.md does not define the byte count.
 - MHD v1 has no migration step, so `appliedSteps` is always `[]`; the step mechanics are covered by `migrate`'s own tests with synthetic steps.
-- No Studio open, download or "save as copy" (WP3); nothing is saved (A24). Gzip (`.mhd.json.gz`, server storage) is not read or written here.
+- Nothing is saved (A24): Studio downloads files; there is no persistence, autosave or server sync. Gzip (`.mhd.json.gz`, server storage) is not read or written here.
+- A foreign file the importer refuses still ends an open score (unchanged behaviour); only refused MusicHub files keep it.
+- A file larger than 50 MB whose first 64 KiB are only whitespace is read in full before the importer refuses it (a theoretical case).
 
 ### 3.5 Derived data (never stored)
 

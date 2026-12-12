@@ -22,7 +22,7 @@ const LONG_FILE = 'attribution-12-bars.musicxml';
 const THEMES: ThemeName[] = ['light', 'dark'];
 
 const HINT =
-  'Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or drop it anywhere on this page. The file is opened in this browser and is not uploaded.';
+  'A MusicHub file (.mhd.json), Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or drop it anywhere on this page. The file is opened in this browser and is not uploaded.';
 const TRANSPORT_HINT =
   'Playback, position, view and track controls and the download are available when a score is ready.';
 
