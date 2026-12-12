@@ -299,7 +299,7 @@ test('errors and loading: a file that cannot be imported disables the studio wit
 }) => {
   await page.goto('/studio/local');
   await expect(page.getByTestId('viewer-status')).toHaveText(
-    'No score open. Choose a score file to start.',
+    'No score open. Choose a score file or start a new composition.',
   );
   await expect(button(page, 'Play')).toBeDisabled();
   await expect(page.getByTestId('seek')).toBeDisabled();

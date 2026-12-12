@@ -70,6 +70,8 @@ async function openPage(page: Page, theme: ThemeName = 'light') {
 }
 
 const fileInput = (page: Page) => page.getByLabel('Score file');
+/** "New composition…" on the file field's label line: the first tab stop of the studio. */
+const newComposition = (page: Page) => page.getByTestId('new-composition');
 const controls = (page: Page) => page.getByRole('group', { name: 'Playback controls' });
 const control = (page: Page, name: string) =>
   controls(page).getByRole('button', { name, exact: true });
@@ -145,7 +147,9 @@ test('the file input is labelled, described and opens the file chooser from the 
   // content, as before).
   await expect(input).not.toHaveAttribute('accept');
 
-  await focusWithKeyboard(page, browserName, null, input);
+  // Tab order: "New composition…" (on the label line) comes first, then the file input.
+  await focusWithKeyboard(page, browserName, null, newComposition(page));
+  await focusWithKeyboard(page, browserName, newComposition(page), input);
   await expect(input).toHaveCSS('outline-style', 'solid');
   await expect(input).toHaveCSS('outline-width', '2px');
   // Space on the focused input opens the native file chooser; a file chosen there loads.
@@ -169,7 +173,7 @@ test('loading and success are one status line; the position is a timer that is n
   await openPage(page);
   const line = page.getByTestId('viewer-status');
   await expect(line).toHaveAttribute('role', 'status');
-  await expect(line).toHaveText('No score open. Choose a score file to start.');
+  await expect(line).toHaveText('No score open. Choose a score file or start a new composition.');
 
   // Record every text the status line shows while the file opens.
   await line.evaluate((element) => {
@@ -342,7 +346,7 @@ for (const theme of THEMES) {
     expect(statusRatio).toBeGreaterThanOrEqual(4.5);
 
     const input = fileInput(page);
-    await focusWithKeyboard(page, browserName, null, input);
+    await focusWithKeyboard(page, browserName, newComposition(page), input);
     await expect(input).toHaveCSS('outline-color', rgb(t['focus.ring']));
     await expect(input).toHaveCSS('outline-width', '2px');
 
@@ -410,7 +414,7 @@ for (const viewport of [
       expect(box.x - 4).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width + 4).toBeLessThanOrEqual(viewport.width);
     }
-    await focusWithKeyboard(page, browserName, null, fileInput(page));
+    await focusWithKeyboard(page, browserName, newComposition(page), fileInput(page));
     await expect(fileInput(page)).toHaveCSS('outline-style', 'solid');
     expect(unexpected()).toEqual([]);
   });

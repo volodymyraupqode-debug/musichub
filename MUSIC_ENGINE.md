@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.66:** §3.4a composition templates implemented (branch `phase1/composition-templates`, not merged): a deeply frozen catalog of 16 templates and `createDocumentFromTemplate` in `music-model` (validated MHD with rests only, injectable ids, options for title, tempo, time and key signature and bar count); `/studio/local` *New composition…*. Pinned engine results: GP7 writes no track for the blank, piano and string-quartet templates; the alphaTex export refuses the string quartet while it has no notes (alphaTab's reader gives an empty violin/viola/cello staff a default tuning).
+>
 > **Changelog v0.2.65:** §4.6 alphaTex export (`exportAlphaTex`; branch `phase1/alphatex-export`, not merged): MHD → Render Score → alphaTab 1.9.0's `AlphaTexExporter`, then alphaTab's own `AlphaTexImporter` reads the text back and every musical field is compared with the Render Score; any difference refuses the export. Refused: endings above 8, a natural harmonic at another fret than the note's, drum keys without a built-in kit piece. Reported: left-hand finger 0, note spelling, slurs between voices or staves (left out). `/studio/local` offers the `.atex` download next to the Guitar Pro one. §4.3 row updated.
 >
 > **Changelog v0.2.64:** §2.5 audit rows: layout modes (1.9.0 has Page and Horizontal only; `Parchment` removed), `playbackRange`/`isLooping` (a MIDI load drops the range), count-in and metronome verified in the source. §5 *Studio view mode*: additive `BrowserPlayback` view (`setLayout`, `setScale`, `setTrackView`, `setScrollOffset`) and PlaybackController session options (`setMasterVolume`, `setMetronome`, `setCountIn`) and A-B loop (`setLoop`, `scoreEndTick`); `viewportRendered()` is false when no part of the score is on screen (branch `phase1/studio-view-mode`, not merged).
@@ -437,6 +439,52 @@ Further checks: a `drums` track has `percussion: true`; a brush is not longer th
 ### 3.4a Templates
 
 `music-model/templates` provides the starting documents for "New composition" (electric guitar, bass, piano grand staff, band: guitar + bass + drums, empty). They are used by web and mobile; the server never builds documents.
+
+**Implementation (Phase 1; branch `phase1/composition-templates`, not merged).** Pure TypeScript in `packages/music-model/src/templates/` (no DOM, engine or I/O), exported from the package root:
+
+```ts
+COMPOSITION_TEMPLATES: readonly CompositionTemplate[]   // deeply frozen, in display order
+TEMPLATE_CATEGORIES: readonly { id: TemplateCategory; name: string }[]
+getTemplate(id: string): CompositionTemplate | undefined
+createDocumentFromTemplate(templateId: string, options?: TemplateOptions): TemplateResult
+
+type TemplateOptions = { title?; tempo?; timeSignature?; keySignature?; barCount?; documentId?; generateId? };
+type TemplateResult =
+  | { ok: true; document: MhdDocument; template: { id: string; version: number }; issues: ValidationIssue[] }
+  | { ok: false; error: { code: 'unknown-template' | 'invalid-option' | 'invalid-document'; message: string; option?; issues? } };
+```
+
+- **A template is configuration, never content:** id (stable, kebab-case, never reused), `version` (incremented when what it generates changes), name, description, category, tempo, time and key signature, bar count, and per track: name, instrument name for people, MHD instrument (family, GM program, percussion), mixer volume and pan, and per staff: display, clef of bar 0, `stringed` (tuning highest string first, a tuning name, capo 0, 24 frets), `transpositionPitch`, `hand`. No notes, no demo music.
+- **The generated document:** `format`/`schemaVersion` of MHD v1, `meta.title` (default "Untitled composition"), `barCount` master bars with the time signature, key signature and one tempo change at `[0, 1]` on bar 0 only, the template's tracks with colours `track.1`, `track.2`, … in order, mute and solo off, every staff with `barCount` bars, the clef on bar 0 only, and one voice per bar filled with rests, largest rest value first (4/4 and 2/2 a whole rest, 3/4 and 6/8 a dotted half, 5/4 whole + quarter, 7/8 a double-dotted half). Guitars and basses are written an octave above sounding pitch (`transpositionPitch` −12), as in the fixtures.
+- **Options:** title 1–200 characters after trimming; tempo 20–400 bpm; any MHD time signature (numerator 1–32, denominator 1–32 as a power of two); any key (−7…7 fifths, major or minor); 1–256 bars. Tuning, instruments and tracks are not options: a different configuration is a different template. An invalid option gives `invalid-option` with the option and a user-safe sentence; no document. An unknown id gives `unknown-template`.
+- **Ids:** element ids from `generateId` (12 characters base62, Web Crypto), the document id from `generateDocumentId` (UUIDv7); both injectable. An injected generator that repeats an id or gives a malformed one is refused (`invalid-option`, `generateId`). The same template, options and id sources give an equal document.
+- **Validation:** every document is checked with `validateDocument` before it is returned; an error there gives `invalid-document` with the validator's issues (a defect: no catalog template does it, and the tests require zero issues, warnings included, for every template).
+- **Independence:** nothing in a document is shared with the catalog or with another document (tunings, display, instrument objects are copied), so editing a document never changes a template.
+- **Catalog (16 templates):**
+
+| Category | Template id | Tracks (GM program) | Defaults |
+|---|---|---|---|
+| Blank | `blank` | one treble-clef staff, family `other` (0) | 120 bpm, 4/4, C major, 8 bars |
+| Guitar | `guitar-electric` | clean electric guitar (27), standard tuning, notation + tab | 120, 4/4, C |
+| | `guitar-acoustic` | steel-string acoustic (25), standard tuning, notation + tab | 100, 4/4, C |
+| | `guitar-drop-d` | distortion guitar (30), D A D G B E, notation + tab | 120, 4/4, D major |
+| | `guitar-classical` | nylon-string guitar (24), standard tuning, notation only | 80, 4/4, C |
+| | `guitar-seven-string` | distortion guitar (30), B E A D G B E, notation + tab | 120, 4/4, C |
+| Bass and drums | `bass-four-string` | electric bass (33), E A D G, notation + tab | 120, 4/4, C |
+| | `bass-five-string` | electric bass (33), B E A D G, notation + tab | 120, 4/4, C |
+| | `drums` | GM drum kit, percussion staff (neutral clef) | 120, 4/4, C |
+| Band | `band-guitar-bass` | clean electric guitar, bass | 120, 4/4, C |
+| | `band-power-trio` | overdriven guitar (29), bass, drums | 120, 4/4, C |
+| | `band-two-guitars` | rhythm (30, pan −0.4) and lead (29, pan 0.4) guitars, bass, drums | 120, 4/4, C |
+| | `band-rock-keys` | the two guitars, bass, drums and electric piano (4) on a grand staff | 120, 4/4, C |
+| Piano, voice and strings | `piano` | acoustic grand piano (0), grand staff, right hand G2, left hand F4 | 100, 4/4, C |
+| | `voice-and-guitar` | voice (family `vocals`, 53) and steel-string acoustic guitar | 90, 4/4, C |
+| | `string-quartet` | violin I, violin II (40, G2), viola (41, C3), cello (42, F4) | 100, 4/4, C |
+
+  Requested configurations merged: an "empty guitar composition" and a "standard-tuning guitar" would be the electric or acoustic template under another name (they are empty and in standard tuning), so they are not separate entries. "Two guitars, bass and drums" and the "basic rock band" are distinct by the keyboard track. Not offered: configurations MHD cannot hold (more than 10 strings, fretless instruments as stringed staves).
+- **Through the engine** (`packages/music-engine/src/integration/templates.test.ts`): every template converts to a Render Score without warnings and exports to MIDI (a file without notes). GP7 writes only stringed and percussion tracks (A45): `blank`, `piano` and `string-quartet` have none and fail; `band-rock-keys` and `voice-and-guitar` leave out their keyboard or voice track with a warning. alphaTex (§4.6) writes every template except `string-quartet`: alphaTab 1.9.0's alphaTex reader gives a violin, viola or cello staff with **no notes** its instrument's default tuning, so the export's verification refuses the text (with notes, such tracks export, e.g. fixture mx09's cello). The alphaTex texts of the other 15 read back through `importScore` with the same tracks, tunings, rests and bar-0 settings.
+- **UI:** `/studio/local` *New composition…* (DESIGN_SYSTEM.md §6). The document opens through the same load path as an opened file. **Not saved:** MHD v1 is not declared stable, so there is no saving (A24); a new composition exists only in the open page until it is downloaded as Guitar Pro or alphaTex. The PlaybackController is created only by that load, never by the catalog or `createDocumentFromTemplate`.
+- **Evidence:** `packages/music-model/src/templates/templates.test.ts` (ids, metadata, no duplicate configuration, deep freeze, each instrument's configuration, validity with zero issues, every property of each generated document, rests filling every bar, determinism, independence, default ids, options and their boundaries, invalid options, unknown template, rests for every MHD time signature), the engine test above, `apps/web/src/lib/templates.test.ts` and `apps/web/e2e/studio-new-composition.spec.ts` (Playwright Chromium, Firefox, WebKit: the dialog, every template opened in the Studio, details applied, errors, keyboard, export and a file opened after it, light and dark theme, a 375 px viewport). Not verified: Safari, Google Chrome, a Firefox release; listening.
 
 ### 3.5 Derived data (never stored)
 

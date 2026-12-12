@@ -12,7 +12,7 @@ const input = (overrides: Partial<StatusInput>): StatusInput => ({
 describe('statusMessage', () => {
   it('invites the user to choose a file when nothing is open', () => {
     expect(statusMessage(input({ fileName: null }))).toBe(
-      'No score open. Choose a score file to start.',
+      'No score open. Choose a score file or start a new composition.',
     );
   });
 

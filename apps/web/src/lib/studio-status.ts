@@ -12,7 +12,7 @@ export type SettledPlayback = Exclude<PlaybackClockState, 'waiting'>;
 
 export type StatusInput = {
   status: ViewerStatus;
-  /** The name of the file being opened or open. */
+  /** The name of the file being opened or open, or the title of a new composition. */
   fileName: string | null;
   trackCount: number;
   /** The last settled playback state after the score became ready; null until the first change. */
@@ -41,7 +41,7 @@ export function statusMessage({
   const file = fileName ?? 'the file';
   switch (status) {
     case 'idle':
-      return 'No score open. Choose a score file to start.';
+      return 'No score open. Choose a score file or start a new composition.';
     case 'importing':
     case 'loading':
       return `Opening ${file}…`;

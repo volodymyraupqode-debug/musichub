@@ -285,7 +285,10 @@ for (const theme of THEMES) {
       await page.keyboard.press('Shift');
       await input.focus();
     } else {
+      // The first tab stop is "New composition…" on the file field's label line, then the input.
       await page.locator('body').press('Tab');
+      await expect(page.getByTestId('new-composition')).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(input).toBeFocused();
     }
     const focused = page.locator(':focus-visible');

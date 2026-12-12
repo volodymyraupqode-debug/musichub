@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function LocalStudioPage() {
   return (
     <main>
-      <h1>Open a local score</h1>
+      <h1>Open or start a score</h1>
       <LocalViewerLoader />
     </main>
   );

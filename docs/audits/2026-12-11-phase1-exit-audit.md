@@ -177,3 +177,15 @@ The §2 row "exports: **MHD**, **alphaTex**" is now split:
 Not verified: any alphaTex reader other than alphaTab 1.9.0 itself; Safari, Google Chrome or a
 Firefox release. Phase 1 remains **not ready**: MHD export, templates, the D1 decision and the
 external checks (§5) are unchanged.
+
+## 9. Update: composition templates (branch `phase1/composition-templates`, not merged)
+
+| Deliverable (§2) | Status now | Evidence |
+|---|---|---|
+| templates | implemented | `COMPOSITION_TEMPLATES` and `createDocumentFromTemplate` in `music-model` (MUSIC_ENGINE.md §3.4a): 16 templates, each generating a valid MHD document with zero validation issues; Node: `templates.test.ts` (model), `integration/templates.test.ts` (Render Score, GP7, MIDI, alphaTex and re-import, results pinned per template); browser: `/studio/local` *New composition…*, `studio-new-composition.spec.ts` (Playwright Chromium, Firefox, WebKit: every template opened in the Studio) |
+
+Limits recorded, not defects of the templates: a new composition is not saved (MHD v1 is not
+declared stable, A24); the GP7 export writes no track for the blank, piano and string-quartet
+templates (A45); the alphaTex export refuses the string quartet while it has no notes (alphaTab
+1.9.0's alphaTex reader gives an empty violin, viola or cello staff a default tuning). Phase 1
+remains **not ready**: MHD export, the D1 decision and the external checks (§5) are unchanged.
