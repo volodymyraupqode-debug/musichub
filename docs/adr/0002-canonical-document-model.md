@@ -789,8 +789,8 @@ The original decision, Amendments 1–21 and A1–A55 are unchanged except where
 
 ### A56. MHD v1 format contract (approved)
 
-- **M1** `.mhd.json` files; the reader recognises `.mhd.json`, `.mhd` and `.json` by content; downloads `application/json`. *Planned (writer/reader).*
-- **M2** canonical form: schema key order, extension keys sorted at every depth, compact JSON with a final newline, UTF-8 without a BOM, only from a validated document. *Planned.*
+- **M1** `.mhd.json` files; the reader recognises `.mhd.json`, `.mhd` and `.json` by content; downloads `application/json`. *Reader recognition implemented (WP2, `isMhdContentCandidate`, `parseDocument`); Studio download planned (WP3).*
+- **M2** canonical form: schema key order, extension keys sorted at every depth, compact JSON with a final newline, UTF-8 without a BOM, only from a validated document. *Implemented (WP2, `serializeDocument`).*
 - **M3** every string well-formed Unicode (no lone surrogate); `meta.title` and track names non-blank; no normalisation. *Validator (invariant 20).*
 - **M4** a spelling must spell its pitch. *Validator (invariant 18).*
 - **M5** *(modified)* time and key signatures, triplet feel and clef are stateful (in effect until changed); **repeating the current triplet feel or clef is allowed**; repeating the current time or key signature stays an error (invariant 8). *Specification.*
@@ -798,12 +798,13 @@ The original decision, Amendments 1–21 and A1–A55 are unchanged except where
 - **M7** string *n* is the *n*-th tablature line from the top, also for re-entrant tunings. *Specification.*
 - **M8** an ending bar that opens the next repeat is invalid; the ending-bar design (invariant 9 grouping) is not reopened. *Validator (invariant 9).*
 - **M9** *(modified)* `Note.velocity` is authored data, preserved exactly through validation and future serialization; current playback need not apply it; no playback semantics are invented. *Specification and tests.*
-- **M10** opening a file keeps the document id and all element ids; "save as copy" gives a new document id. *Planned.*
+- **M10** opening a file keeps the document id and all element ids; "save as copy" gives a new document id. *Reader keeps every id (WP2); "save as copy" planned with saving.*
 - **M11** a Studio export writes the opened document unchanged; session state is not part of it. *Planned.*
 - **M12** extensions stay open; `musichub.` is reserved (v1 defines no key in it, so such keys are rejected). *Validator.*
-- **M13** at most 50 MB uncompressed, matching the API; no limit on track or bar counts beyond the existing ones. *Planned (writer/reader).*
+- **M13** at most 50 MB uncompressed, matching the API; no limit on track or bar counts beyond the existing ones. *Implemented (WP2): writer and reader, 50 000 000 bytes.*
 - **M14** arrays keep their order; order is musical only where the specification says so. *Specification.*
 - **M15** tuplets with `actual === normal` are invalid; grace rests stay valid. *Validator (invariant 19).*
 - **M16** confirmed: strict schemas; a `schemaVersion` bump for every format change after v1 is declared stable; `migrate()` as the only loading path; integer versions; chord diagrams and styling outside v1; colour-token rules; mute and solo may both be on.
 - **Versioning:** no `schemaVersion` bump. MHD v1 is pre-stability (A24): no saved document exists, and MUSIC_ENGINE.md §3.4 allows v1 to change without a bump until the declaration.
 - **Test input adjusted (owner approval 2026-12-12):** the engine's `synthetic-transposing` input spelled MIDI 60 as D to exercise the Render Score's spelling fallback; that note now has no spelling. Its committed Render golden loses only that warning diagnostic (the Render Score is unchanged).
+- **Implementation of M1, M2, M10, M13 (WP2, branch `phase1/mhd-canonical-writer-reader`, not merged):** `serializeDocument` and `parseDocument` in `music-model` (MUSIC_ENGINE.md §3.4b). Choices made within the approved contract, for the owner's review: extension keys are sorted by UTF-16 code units (JavaScript's default, as RFC 8785); strings and numbers are written as `JSON.stringify` writes them (−0 as `0`); "50 MB" is 50 × 10⁶ bytes (the stricter reading; API.md gives no byte count); the reader ignores one leading BOM (the writer never writes one); duplicate member names follow `JSON.parse` (the last wins); a file is routed to the reader when its content is a JSON object (name and media type unused). `migrate()` stays the only loading path. MHD v1 is still **not** declared stable.

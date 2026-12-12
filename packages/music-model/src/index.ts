@@ -1,7 +1,7 @@
 /**
  * @musichub/music-model — MusicHub Document (MHD) v1 model: Zod schemas, types, ids,
- * validation, JSON Schema and shared runtime contracts (MUSIC_ENGINE.md §3, README.md). Pure
- * TypeScript, no DOM.
+ * validation, migration, the canonical file writer and reader, JSON Schema and shared runtime
+ * contracts (MUSIC_ENGINE.md §3, README.md). Pure TypeScript, no DOM.
  */
 export { MHD_FORMAT, MHD_SCHEMA_VERSION, PPQ } from './constants.js';
 export {
@@ -106,6 +106,22 @@ export {
   type MigrationErrorCode,
   type MigrationResult,
 } from './migrations/index.js';
+export {
+  MHD_FILE_EXTENSION,
+  MHD_FILE_EXTENSIONS,
+  MHD_MAX_FILE_BYTES,
+  MHD_MEDIA_TYPE,
+  hasMhdFileExtension,
+  isMhdContentCandidate,
+  parseDocument,
+  serializeDocument,
+  type ParseError,
+  type ParseErrorCode,
+  type ParseResult,
+  type SerializeError,
+  type SerializeErrorCode,
+  type SerializeResult,
+} from './file/index.js';
 export { createMhdJsonSchema } from './schema/json-schema.js';
 export {
   ISSUE_CODES,

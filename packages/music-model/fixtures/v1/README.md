@@ -19,7 +19,8 @@ Hand-written MHD v1 documents used as golden test data for `@musichub/music-mode
 - **Unambiguous navigation (O4):** in the band fixture, the segno and the coda are outside the repeat section, and the D.S. jump never lands inside an active repeat.
 - **Excluded edge case (O5):** the pattern `|:1. A |1. B :|2. C|` (a repeat whose first bar is already inside ending 1) is not used. The current validator reports `alternate-ending-without-repeat` for it.
 - **Ids:** element ids are readable 12-character base62 strings with a per-fixture prefix (`GA…`, `PB…`, `BC…`, `NS…`); document ids are fixed lowercase UUIDv7 values.
-- **Formatting:** files are formatted with Prettier (`pnpm format`).
+- **Formatting:** files are formatted with Prettier (`pnpm format`). They are the authored sources, not canonical MHD files.
+- **Canonical files:** `canonical/<name>.mhd.json` is each fixture's canonical MHD file (MUSIC_ENGINE.md §3.4b), written by `serializeDocument` and checked byte for byte by `src/file/round-trip.test.ts` (`toMatchFileSnapshot`). Do not edit or format them; after an intended change to a fixture or the writer, regenerate with `pnpm --filter @musichub/music-model exec vitest run src/file/round-trip.test.ts -u` and review the diff. They are excluded from Prettier.
 
 ## Sidecars
 

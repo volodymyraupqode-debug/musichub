@@ -165,7 +165,18 @@ MHD sanity limits, independent of any engine (engine limits are handled by the a
 | Transposition | ±48 semitones |
 | MIDI | program 0–127, bank 0–16383, pitch 0–127, velocity 1–127 |
 | Text | title 1–200; other meta fields 1–200; notes 1–10 000 (UTF-16 code units, as JavaScript counts them) |
-| Serialized document | at most 50 MB uncompressed JSON (owner decision M13; the API limit, API.md). Enforced by the planned writer and reader, not by `validateDocument`; no limit on beats or notes |
+| Serialized document | at most 50 MB uncompressed JSON (owner decision M13; the API limit, API.md): `MHD_MAX_FILE_BYTES` = 50 000 000 bytes of UTF-8. Enforced by `serializeDocument` and `parseDocument` (before decoding), not by `validateDocument`; no limit on beats or notes |
+
+## Files: canonical writer and reader
+
+`serializeDocument(doc)` and `parseDocument(textOrBytes)` (`src/file/`) implement the MHD file contract of owner decisions M1, M2, M10, M13 and M16 (MUSIC_ENGINE.md §3.4b). Pure: strings and `Uint8Array` in memory, no I/O, file name or media type.
+
+- **Writer:** `validateDocument` (an error refuses with `invalid-document` and the issues) → the validated document as canonical text: MHD keys in schema order, `extensions` keys sorted by UTF-16 code units at every depth, arrays in order, compact JSON, one final `\n`, no BOM; over 50 MB refuses (`too-large`). Result `{ ok: true, text, byteLength, issues }` (warnings) or `{ ok: false, error: { code, message, issues?, byteLength? } }`.
+- **Reader:** size (before decoding) → strict UTF-8 (one leading BOM ignored) → `empty-file` / `JSON.parse` → `migrate()`, the only loading path. Errors: `too-large`, `empty-file`, `invalid-encoding`, `invalid-json`, `read-failed` and `migrate`'s codes (`not-an-mhd-document`, `invalid-schema-version`, `unsupported-schema-version`, `migration-failed`, `invalid-document`). Ids, extensions and velocity are kept (M10); nothing is normalised or repaired.
+- **Recognition:** by content, never by name or type. `isMhdContentCandidate(content)` (a JSON object after an optional BOM and whitespace) routes a file to `parseDocument`; everything else goes to the foreign-format importer. `MHD_FILE_EXTENSION` (`.mhd.json`, written), `MHD_FILE_EXTENSIONS` (`.mhd.json`, `.mhd`, `.json`, read), `MHD_MEDIA_TYPE` (`application/json`), `hasMhdFileExtension(name)` for picker filters.
+- **Guarantees:** `parseDocument(serializeDocument(doc).text)` deep-equals the validated document; `serializeDocument` of a read canonical file gives the same bytes; any key insertion order gives the same text. Tests: `src/file/*.test.ts` (UTF-8 codec, writer, reader, round trips of the fixtures, all templates and 120 seeded generated documents with extensions, velocities and Unicode text, one check per owner decision); canonical goldens in `fixtures/v1/canonical/`.
+
+No Studio open or download yet, nothing is saved, and MHD v1 is not declared stable (A24).
 
 ## JSON Schema
 
@@ -182,7 +193,7 @@ Canonical MHD v1 fixtures live in `fixtures/v1/` (details: `fixtures/v1/README.m
 - `band-repeats.mhd.json`: four tracks, pickup, repeat with two endings, D.S. al Coda, drum techniques.
 - `notation-semantics.mhd.json`: B♭ clarinet (transposing, concert keys F → D major) and piano grand staff with tenuto, overlapping, nested, chained, cross-voice and cross-staff slurs and per-voice dynamics.
 
-Each fixture has a `<name>.expected.json` sidecar with its validation result and structural counts (no playback data). `src/fixtures.test.ts` imports both as JSON modules, requires zero validation issues, compares the counts and runs negative mutations on in-memory copies. Run them with `pnpm --filter @musichub/music-model test`.
+Their canonical files, written by `serializeDocument`, are committed byte for byte in `fixtures/v1/canonical/` (checked by `src/file/round-trip.test.ts`). Each fixture has a `<name>.expected.json` sidecar with its validation result and structural counts (no playback data). `src/fixtures.test.ts` imports both as JSON modules, requires zero validation issues, compares the counts and runs negative mutations on in-memory copies. Run them with `pnpm --filter @musichub/music-model test`.
 
 ## Templates
 

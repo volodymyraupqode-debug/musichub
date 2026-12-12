@@ -204,3 +204,12 @@ Amendment 22). The first work package — the format rules in `validateDocument`
 contract — is implemented. The MHD export row of §2 stays **missing** (writer, reader and Studio
 export are the next two work packages), MHD v1 is not declared stable, and Phase 1 remains **not
 ready**.
+
+## 12. Update: MHD canonical writer and reader (2026-12-12, branch `phase1/mhd-canonical-writer-reader`, not merged)
+
+The format hardening is merged (PR #73). The second MHD work package is implemented in `music-model`:
+the canonical writer `serializeDocument` and the reader `parseDocument` (strict UTF-8, 50 MB limit,
+`migrate()` as the only loading path, ids and extensions kept), with round-trip and determinism tests
+and committed canonical goldens (MUSIC_ENGINE.md §3.4b). There is still no Studio MHD download or
+open (WP3), so the MHD export row of §2 stays **missing**. MHD v1 is not declared stable, and Phase 1
+remains **not ready**.
