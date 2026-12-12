@@ -10,6 +10,8 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.68:** §3.4b MHD canonical writer and reader implemented in `music-model` (branch `phase1/mhd-canonical-writer-reader`, not merged; owner decisions M1, M2, M10, M13, M16): `serializeDocument` (validated document only, schema key order, extension keys sorted by UTF-16 code units at every depth, compact, one final newline, no BOM, 50 MB limit), `parseDocument` (size before decoding, strict UTF-8, a leading BOM ignored, `JSON.parse`, then `migrate()` as the only loading path; ids, extensions and velocity kept), the file constants and the content routing pre-check `isMhdContentCandidate`; committed canonical goldens of the four fixtures; engine paths give identical results for a document read back from its file. The v0.2.67 format hardening is merged (PR #73). No Studio open or download (WP3). MHD v1 is **not** declared stable.
+>
 > **Changelog v0.2.67:** MHD v1 format hardening (owner decisions M1–M16 of 2026-12-12 with three modifications, ADR-0002 Amendment 22, A56; branch `phase1/mhd-v1-format-hardening`): §3.2 stateful time and key signature, triplet feel and clef (repeats of the current triplet feel or clef allowed), string numbering by tablature line, `Note.velocity` as authored data not applied by current playback, brush default, array order, text and extension rules; §3.3 invariant 9 rejects an ending bar that opens the next repeat (the open timeline decision is resolved by M8), invariant 13 percussion staves and tablature (a staff with every display option off stays valid), new invariants 17–20 (sounding pitch 0–127, spelling matches pitch, degenerate tuplets, well-formed and non-blank text, reserved `musichub.` extensions); new §3.4b with the approved file contract (not implemented). MHD v1 is **not** declared stable.
 >
 > **Changelog v0.2.66:** §3.4a composition templates implemented (branch `phase1/composition-templates`, not merged): a deeply frozen catalog of 16 templates and `createDocumentFromTemplate` in `music-model` (validated MHD with rests only, injectable ids, options for title, tempo, time and key signature and bar count); `/studio/local` *New composition…*. Pinned engine results: GP7 writes no track for the blank, piano and string-quartet templates; the alphaTex export refuses the string quartet while it has no notes (alphaTab's reader gives an empty violin/viola/cello staff a default tuning).
@@ -429,7 +431,7 @@ Each invariant has stable issue codes (`ISSUE_CODES`); see `packages/music-model
 19. A tuplet with `actual === normal` is not a tuplet and is invalid, also in a brush duration (`tuplet-degenerate`, M15). Grace rests are valid.
 20. Every string of the document, extension keys and values included, is well-formed Unicode (`text-not-well-formed`); `meta.title` and every track name contain a non-whitespace character (`text-blank`) (M3). No `musichub.*` extension key (`extension-namespace-reserved`, M12).
 
-Invariants 9 (opening bar), 13 (staves), 17–20 and the `musichub.` reservation are the MHD v1 format hardening (owner decisions 2026-12-12, ADR-0002 Amendment 22, A56; implemented on branch `phase1/mhd-v1-format-hardening`). Invariants 14 and 15 are implemented in `validateDocument` (issue codes `repeat-pass-without-repeat-end` and `navigation-marker-duplicate`; Phase 1 PR 2). Invariant 16 uses `slur-endpoint-missing`, `slur-endpoint-other-track`, `slur-order-invalid` and `slur-duplicate` (Phase 1 PR 3a).
+Invariants 9 (opening bar), 13 (staves), 17–20 and the `musichub.` reservation are the MHD v1 format hardening (owner decisions 2026-12-12, ADR-0002 Amendment 22, A56; merged, PR #73). Invariants 14 and 15 are implemented in `validateDocument` (issue codes `repeat-pass-without-repeat-end` and `navigation-marker-duplicate`; Phase 1 PR 2). Invariant 16 uses `slur-endpoint-missing`, `slur-endpoint-other-track`, `slur-order-invalid` and `slur-duplicate` (Phase 1 PR 3a).
 
 Further checks: a `drums` track has `percussion: true`; a brush is not longer than its beat. Warnings: `fermata-not-on-beat` when no non-grace beat (rests count) of any voice, staff or track starts at a fermata position; `ottava-not-displayed` when `Bar.ottava` is set on a percussion staff or a staff without standard notation.
 
@@ -446,6 +448,7 @@ Further checks: a `drums` track has `percussion: true`; a brush is not longer th
   5. the result is validated with `validateDocument`: errors → `invalid-document` with the validator's issues; warnings are returned with the document.
 
   A current-version document runs no step and is returned as a validated deep-equal copy, never the same object. A step that throws, mutates its input or returns a wrong version, and any unexpected processing error, gives `migration-failed`. Error messages are user-safe: no stack traces, paths, step names or exception texts. The success result is `{ ok: true, document, fromVersion, appliedSteps, issues }`; a failure is `{ ok: false, error: { code, message, schemaVersion?, issues? } }`. MHD v1 has no step yet. Frozen schemas of older versions are designed when a real v2 is introduced.
+- **Files:** `parseDocument` (§3.4b) decodes and parses a file and then calls `migrate()`; it adds no migration logic of its own. `serializeDocument` writes only the current version.
 - `extensions` are preserved verbatim through load/save by every client, including own `"__proto__"` keys at any depth, which stay ordinary data keys (`ExtensionsSchema` parses with its own JSON check; `z.record` and `z.json` would drop them).
 - Golden fixtures for each schema version live in `music-model/fixtures/v<N>/`.
 - The JSON Schema of each version is generated from Zod (`createMhdJsonSchema()`) and committed as `packages/music-model/json-schema/mhd-v<N>.schema.json`. It describes structure only; refinements and the invariants of §3.3 are runtime-only (`validateDocument`).
@@ -500,16 +503,74 @@ type TemplateResult =
 - **UI:** `/studio/local` *New composition…* (DESIGN_SYSTEM.md §6). The document opens through the same load path as an opened file. **Not saved:** MHD v1 is not declared stable, so there is no saving (A24); a new composition exists only in the open page until it is downloaded as Guitar Pro or alphaTex. The PlaybackController is created only by that load, never by the catalog or `createDocumentFromTemplate`.
 - **Evidence:** `packages/music-model/src/templates/templates.test.ts` (ids, metadata, no duplicate configuration, deep freeze, each instrument's configuration, validity with zero issues, every property of each generated document, rests filling every bar, determinism, independence, default ids, options and their boundaries, invalid options, unknown template, rests for every MHD time signature), the engine test above, `apps/web/src/lib/templates.test.ts` and `apps/web/e2e/studio-new-composition.spec.ts` (Playwright Chromium, Firefox, WebKit: the dialog, every template opened in the Studio, details applied, errors, keyboard, export and a file opened after it, light and dark theme, a 375 px viewport). Not verified: Safari, Google Chrome, a Firefox release; listening.
 
-### 3.4b MHD files (approved contract; writer and reader not implemented)
+### 3.4b MHD files (canonical writer and reader; branch `phase1/mhd-canonical-writer-reader`, not merged)
 
-Owner decisions M1, M2, M10, M11 and M13 (2026-12-12, ADR-0002 A56). They define the file format that the planned canonical writer, reader and Studio export implement (docs/audits/2026-12-12-mhd-v1-finalization-audit.md §6, WP2 and WP3). **None of it is implemented yet**, and MHD v1 is **not** declared stable (A24).
+Owner decisions M1, M2, M10, M11, M13 and M16 (2026-12-12, ADR-0002 A56) define the file format. The canonical writer, the reader and the file contract are implemented in `packages/music-model/src/file/` (WP2 of docs/audits/2026-12-12-mhd-v1-finalization-audit.md §6). **No Studio open or download exists yet** (WP3), nothing is saved, and MHD v1 is **not** declared stable (A24).
 
-- **Extension and type (M1):** files are written as `.mhd.json`; the reader recognises `.mhd.json`, `.mhd` and `.json` by content (`format: "musichub"`), not by name. Downloads use `application/json`.
+**Contract (approved):**
+
+- **Extension and type (M1):** files are written as `.mhd.json`; `.mhd.json`, `.mhd` and `.json` are read, recognised by content (`format: "musichub"`), not by name. Downloads use `application/json`.
 - **Canonical form (M2):** UTF-8 without a BOM; compact JSON with a final newline; keys of MHD objects in schema order (the order `validateDocument` returns); extension keys sorted at every depth (array order kept). Only a document that validates without errors has a canonical form.
 - **Size (M13):** at most 50 MB uncompressed, the API limit (API.md); no limit on beats or notes.
-- **Identity (M10):** opening a file keeps its document id and every element id. Only an explicit "save as copy" gives the document a new id.
-- **Studio export (M11):** the opened document unchanged. Session state (mixer, mute and solo, speed, loop, track view, layout) is not written.
+- **Identity (M10):** opening a file keeps its document id and every element id. Only an explicit "save as copy" gives the document a new id (not implemented: there is no save yet).
+- **Studio export (M11):** the opened document unchanged. Session state (mixer, mute and solo, speed, loop, track view, layout) is not written (WP3).
 - **Loading (M16):** `migrate()` is the only loading path (A25).
+
+**API** (pure TypeScript, package root of `@musichub/music-model`; text or bytes in memory, no I/O, Blob, file name or media type):
+
+```ts
+serializeDocument(document: MhdDocument): SerializeResult
+parseDocument(input: string | Uint8Array): ParseResult
+isMhdContentCandidate(content: string | Uint8Array): boolean
+hasMhdFileExtension(name: string): boolean
+MHD_FILE_EXTENSION = '.mhd.json'; MHD_FILE_EXTENSIONS = ['.mhd.json', '.mhd', '.json']
+MHD_MEDIA_TYPE = 'application/json'; MHD_MAX_FILE_BYTES = 50_000_000
+
+type SerializeResult =
+  | { ok: true; text: string; byteLength: number; issues: ValidationIssue[] }        // warnings only
+  | { ok: false; error: { code: 'invalid-document' | 'too-large' | 'serialization-failed';
+                          message: string; issues?: ValidationIssue[]; byteLength?: number } };
+type ParseResult =
+  | { ok: true; document: MhdDocument; fromVersion: number; appliedSteps: readonly number[]; issues: ValidationIssue[] }
+  | { ok: false; error: { code: 'too-large' | 'empty-file' | 'invalid-encoding' | 'invalid-json' | 'read-failed'
+                                | MigrationErrorCode; message: string; schemaVersion?: number; issues?: ValidationIssue[] } };
+```
+
+Neither function throws or mutates its input; messages are user-safe (no stack traces, parser positions, paths or exception texts), fit for the Studio's danger Alert.
+
+**Writing (`serializeDocument`):**
+
+1. `validateDocument`: any error refuses with `invalid-document` and every issue (a newer `schemaVersion`, an unknown key, a non-JSON or reserved extension, a lone surrogate included). Warnings are returned with the text.
+2. The **validated** document is written, never the input: MHD objects with their keys in schema order, the document's `extensions` (the only extension object in MHD) with keys sorted by **UTF-16 code units** (JavaScript's default sort, as in RFC 8785) at every depth, every array in its order. Strings and numbers are written as ECMAScript `JSON.stringify` writes them (shortest round-trip number form, −0 as `0`; `"`, `\` and C0 controls escaped, all other characters, U+2028/U+2029 included, written as UTF-8). Own `"__proto__"` keys are written as data. A property whose value is `undefined` is absent, as in `JSON.stringify`. No whitespace outside strings, one final `\n`. Nothing is added, defaulted, normalised or removed.
+3. More than `MHD_MAX_FILE_BYTES` UTF-8 bytes refuses with `too-large` and the size.
+
+The output is a string; encoding it as UTF-8 (a `Blob`, `TextEncoder`) gives the file bytes, without a BOM. `serialization-failed` covers an unexpected internal failure (not reachable by a valid document).
+
+**Reading (`parseDocument`)**, in order:
+
+1. **Size before decoding:** bytes over `MHD_MAX_FILE_BYTES` → `too-large`, before any decoding or parsing; text is measured in UTF-8 bytes (its length alone decides when it is over the limit, or at most a third of it).
+2. **Encoding:** bytes are decoded as strict UTF-8 (WHATWG fatal decoder: overlong forms, encoded surrogates, values above U+10FFFF, stray continuation bytes and truncated sequences → `invalid-encoding`); text with a raw lone surrogate → `invalid-encoding`. One leading BOM (U+FEFF) is ignored; the writer never writes one, so such a file is readable but not canonical. Other encodings (UTF-16 included) are not accepted.
+3. Nothing but JSON whitespace (zero bytes, a BOM only) → `empty-file`.
+4. `JSON.parse`; a syntax error → `invalid-json`.
+5. `migrate()` (§3.4), unchanged: `not-an-mhd-document`, `invalid-schema-version`, `unsupported-schema-version` (a newer file; the version is returned for the update prompt, nothing is downgraded), `migration-failed`, `invalid-document` with the validator issues, or the validated document with its warnings. The reader's success result is `migrate`'s.
+
+The document keeps its id, every element id, every extension (own `"__proto__"` keys included) and every authored value, `Note.velocity` included; text is not normalised (NFC and NFD stay distinct). `read-failed` covers an unexpected internal failure such as running out of memory.
+
+**Recognition (M1):** the file's name and media type never decide the format, so a misleading extension or type changes nothing. `isMhdContentCandidate` is the routing pre-check for an opened file: true when the content, after an optional UTF-8 BOM and JSON whitespace, begins with `{`. Such a file goes to `parseDocument`, which decides (`format: "musichub"`; other JSON gives `not-an-mhd-document`); every other file goes to `importScore`, which does not read MHD (`unsupported-format`). Guitar Pro and CapXML files are binary, MusicXML starts with `<`, and alphaTex normally starts with metadata (`\`) or notes; an alphaTex text that began with `{` would be routed to the reader and refused there (`invalid-json`), not imported (a theoretical case, not observed in any fixture). `hasMhdFileExtension` (ASCII case-insensitive) is for a file picker's filter only.
+
+**Guarantees** (tests in `packages/music-model/src/file/`):
+
+- **Round trip:** for every valid document, `parseDocument(serializeDocument(doc).text)` deep-equals `validateDocument(doc).document`; for canonical text, `serializeDocument(parseDocument(text).document).text === text` (from the text and from its UTF-8 bytes).
+- **Determinism:** equal documents give identical text, whatever their key insertion order; repeated calls give identical text and equal results.
+- **Canonical goldens:** the four v1 fixtures' canonical files are committed in `packages/music-model/fixtures/v1/canonical/` (byte-exact, `toMatchFileSnapshot`; regenerate with `vitest -u` only after an intended change). The Prettier-formatted fixtures stay the authored sources; their content equals the canonical files'.
+- **Through the engine** (`packages/music-engine/src/integration/mhd-file.test.ts`): a document read back from its file gives the same Render Score, NoteEvents and GP7, MIDI and alphaTex exports as the original, for every Render Score input and every template.
+
+**Limitations:**
+
+- Duplicate member names follow `JSON.parse` (the last one wins); the writer never writes them, so they appear only in hand-made files. Rejecting them needs a custom JSON parser (not done; owner decision if wanted).
+- 50 MB is read as 50 × 10⁶ bytes (SI), the stricter reading, so that every written file is within the API's limit whichever reading the server uses; API.md does not define the byte count.
+- MHD v1 has no migration step, so `appliedSteps` is always `[]`; the step mechanics are covered by `migrate`'s own tests with synthetic steps.
+- No Studio open, download or "save as copy" (WP3); nothing is saved (A24). Gzip (`.mhd.json.gz`, server storage) is not read or written here.
 
 ### 3.5 Derived data (never stored)
 
