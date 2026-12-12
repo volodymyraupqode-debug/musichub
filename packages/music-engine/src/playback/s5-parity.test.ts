@@ -5,6 +5,8 @@
 import { buildTimeline, validateDocument } from '@musichub/music-model';
 import { describe, expect, it } from 'vitest';
 import { exportMidi } from '../export/midi.js';
+import { toAlphaTab } from '../render/to-alphatab.js';
+import { toPlaybackScore } from './to-playback-score.js';
 import { createBuilder } from '../test-support/mhd-builder.js';
 import {
   s5CombinationScenarios,
@@ -137,7 +139,10 @@ describe('S5: structures outside the parity denominator (documented, not compare
     expect(result.issues.map((i) => i.code)).toContain('repeat-pass-without-repeat-end');
   });
 
-  it('an ending bar that also opens the next repeat: refused by the timeline (open owner decision); alphaTab plays 0 1 0 2 3 4', () => {
+  it('an ending bar that also opens the next repeat: invalid MHD since owner decision M8, so neither side builds it', () => {
+    // Before M8 the timeline refused this structure while alphaTab played it as 0 1 0 2 3 4; the
+    // two orders could not be compared. Now the document is invalid: no timeline, no Render or
+    // Playback Score, so there is nothing to compare.
     const doc = wholes([
       { repeatStart: true },
       { alternateEndings: [1], repeatEnd: { count: 2 } },
@@ -145,7 +150,13 @@ describe('S5: structures outside the parity denominator (documented, not compare
       { repeatEnd: { count: 2 } },
       {},
     ]);
-    expect(buildTimeline(doc)).toMatchObject({ ok: false, reason: 'unsupported-structure' });
-    expect(alphaTabSide(doc).order).toEqual([0, 1, 0, 2, 3, 4]);
+    const timeline = buildTimeline(doc);
+    expect(timeline).toMatchObject({ ok: false, reason: 'invalid-document' });
+    expect(!timeline.ok && timeline.issues.map((issue) => issue.code)).toContain(
+      'alternate-ending-opens-repeat',
+    );
+    expect(toAlphaTab(doc)).toMatchObject({ ok: false });
+    expect(toPlaybackScore(doc)).toMatchObject({ ok: false });
+    expect(() => alphaTabSide(doc)).toThrow('no Render or Playback Score');
   });
 });

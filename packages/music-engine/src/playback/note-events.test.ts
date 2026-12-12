@@ -507,7 +507,7 @@ describe('NoteEvents: contract rules', () => {
     ).toBeDefined();
   });
 
-  it('a timeline the timeline refuses gives no events', () => {
+  it('the repeat structure the timeline cannot order is invalid (owner decision M8): no events', () => {
     const b = createBuilder('UN');
     const doc = b.document(
       [
@@ -521,7 +521,9 @@ describe('NoteEvents: contract rules', () => {
     );
     const result = buildNoteEvents(doc);
     expect(result).toMatchObject({ ok: false });
-    expect(!result.ok && result.issues[0]?.code).toBe('timeline-unsupported');
+    expect(!result.ok && result.issues.map((issue) => issue.code)).toContain(
+      'alternate-ending-opens-repeat',
+    );
   });
 });
 

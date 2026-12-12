@@ -507,3 +507,34 @@ and an unknown family. P30 reverses a tuning. P31 marks a guitar track as percus
 
 Until these are approved, MHD v1 is **not** stable, no file is written, and production saving stays
 unavailable (A24).
+
+## 10. Owner approval and implementation status (2026-12-12)
+
+The owner approved all recommendations M1–M16 on 2026-12-12 with **three modifications** (M5, M6,
+M9), recorded in ADR-0002 Amendment 22 (A56). The format hardening (WP1) is implemented on branch
+`phase1/mhd-v1-format-hardening`. The writer, reader and Studio work (WP2, WP3) are not started.
+MHD v1 is **not** declared stable.
+
+| # | Decision as approved | Status |
+|---|---|---|
+| M1 | `.mhd.json`; reader recognises `.mhd.json`, `.mhd`, `.json` by content; `application/json` | contract recorded (MUSIC_ENGINE.md §3.4b); planned WP2/WP3 |
+| M2 | schema key order, sorted extension keys, compact, final newline, UTF-8 without a BOM, only from a validated document | contract recorded (§3.4b); planned WP2 |
+| M3 | reject lone surrogates; non-blank title and track names; no normalisation | **implemented**: invariant 20, `text-not-well-formed`, `text-blank` |
+| M4 | spelling must spell its pitch | **implemented**: invariant 18, `spelling-pitch-mismatch` |
+| M5 | **modified:** triplet feel and clef stay in effect until changed; **repeating the current value is allowed** | specification (§3.2 *Stateful values*); tests that repeats are valid; no validation change |
+| M6 | **modified:** percussion staff without strings or transposition; tab only on stringed or percussion staves; sounding pitch 0–127; **a staff with every display option off is allowed** | **implemented**: invariants 13 and 17, `percussion-staff-stringed`, `percussion-staff-transposed`, `tab-without-strings`, `sounding-pitch-out-of-range` |
+| M7 | string *n* = *n*-th tablature line from the top | specification; re-entrant (ukulele) tests |
+| M8 | the ending bar that opens the next repeat is invalid | **implemented**: invariant 9, `alternate-ending-opens-repeat`; the timeline's own guard stays |
+| M9 | **modified:** `Note.velocity` is authored data, preserved exactly; current playback need not apply it | specification; preservation tests (validation, `migrate`); playback unchanged |
+| M10 | opening keeps all ids; "save as copy" gives a new document id | contract recorded (§3.4b); planned WP2/WP3 |
+| M11 | Studio export = the opened document unchanged | contract recorded (§3.4b); planned WP3 |
+| M12 | extensions open; `musichub.` reserved | **implemented**: `extension-namespace-reserved` (v1 defines no `musichub.` key) |
+| M13 | 50 MB uncompressed | contract recorded (README limits, §3.4b); enforced by the planned writer/reader |
+| M14 | array order preserved; musical only where specified | specification |
+| M15 | reject `actual === normal` tuplets; keep grace rests | **implemented**: invariant 19, `tuplet-degenerate`; grace-rest test |
+| M16 | strict schemas, version bump after stability, `migrate()` only, integer versions, chords and styling out of v1, colour tokens, mute + solo | confirmed; unchanged |
+
+Findings closed by WP1: F1 (spelling) by M4. The gaps of §4 for M3, M6, M8 and M15 are closed by the
+validator rules above. The JSON Schema is unchanged: every new rule is a cross-field check of
+`validateDocument`, and the JSON Schema documents only structure. No `schemaVersion` bump, per A24
+(pre-stability).

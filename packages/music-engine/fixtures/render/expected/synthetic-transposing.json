@@ -3,22 +3,6 @@
   "diagnostics": [
     {
       "code": "unsupported",
-      "severity": "warning",
-      "aspect": "notation",
-      "feature": "note.spelling",
-      "mhdIds": ["TR0000000016"],
-      "detail": "Spelling D does not match the sounding pitch 60; alphaTab's default spelling is used",
-      "location": {
-        "track": 0,
-        "staff": 0,
-        "bar": 1,
-        "voice": 0,
-        "beat": 2,
-        "note": 0
-      }
-    },
-    {
-      "code": "unsupported",
       "severity": "info",
       "aspect": "notation",
       "feature": "track.color",

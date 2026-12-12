@@ -618,7 +618,7 @@ The original decision, Amendments 1–16 and A1–A35 are unchanged; A10 stays d
 
 - **A40 *Finding*** (resolved 2026-12-02 by the A40 revision above). A40 assumed alphaTab-compatible truncation, but alphaTab 1.9.0 does not truncate a tempo change's tick (`ModelUtils.ratioPositionToTick` keeps the fraction; a change at 1/7 of a bar ends 0.1 ms earlier in alphaTab than in the original timeline) and truncates a pickup bar's beats one by one (`MasterBar.calculateDuration`: seven 7:4 sixteenths are 959 ticks in alphaTab, 960 in the original timeline). The timeline now reproduces both; tests compare them with alphaTab.
 - **Tick shift (finding; decided below).** When the first played bar starts with a before-beat grace, alphaTab 1.9.0 shifts every MIDI event later by the grace group's length (`AlphaSynthMidiFileHandler.tickShift`, 120 ticks for an eighth grace); its tick lookup, the cursor and clock axis, is not shifted. Its audio is therefore that much longer than the bar lengths (62.5 ms at 120 bpm); with a pickup the grace is counted twice (the pickup length already includes it), so a 120-tick silence precedes bar 1. The timeline does not include the shift (played tick 0 = start of the first played bar); the difference is pinned by a test and an owner decision is needed.
-- **An ending bar that opens the next repeat** (`|2. C |:`, valid under invariant 9). No decision says whether its endings apply inside the next repeat; the timeline refuses such documents (`timeline-unsupported`) instead of guessing. alphaTab 1.9.0 plays `|: 0 |1. 1 :| |:2. 2 3 :| 4` as 0 1 0 2 3 4 (the second repeat is not repeated).
+- **An ending bar that opens the next repeat** (`|2. C |:`, valid under invariant 9). No decision says whether its endings apply inside the next repeat; the timeline refuses such documents (`timeline-unsupported`) instead of guessing. alphaTab 1.9.0 plays `|: 0 |1. 1 :| |:2. 2 3 :| 4` as 0 1 0 2 3 4 (the second repeat is not repeated). **Resolved 2026-12-12 by owner decision M8 (Amendment 22, A56):** the structure is invalid MHD (`alternate-ending-opens-repeat`).
 
 **Tick shift decision (owner decision 2026-12-02, Option A — include alphaTab's lead-in).** The timeline accounts for alphaTab 1.9.0's MIDI lead-in so that its duration matches playback:
 
@@ -782,3 +782,28 @@ Reported once per feature with every affected MHD id, aspect `export`: bends, sl
 **Review (2026-12-09, same branch).** A technical review of the implementation fixed: the writer refused absolute ticks above 0x0FFFFFFF although SMF limits only deltas (long expanded timelines failed); the copyright notice was not the first event; a pedal on a shared channel and a one-tick note that cannot be separated on a shared channel were not reported. The independent reader check now also compares End of Track positions.
 
 **Implementation status (2026-12-09):** implemented on branch `phase1/midi-export`, merged (PR #61, merge commit `0214bdd`).
+
+## Amendment 22 (2026-12-12): MHD v1 format contract (finalization audit M1–M16)
+
+The original decision, Amendments 1–21 and A1–A55 are unchanged except where A56 resolves the open "ending bar that opens the next repeat" decision (Amendment 17). On 2026-12-12 the owner approved all sixteen recommendations of the MHD v1 finalization audit (`docs/audits/2026-12-12-mhd-v1-finalization-audit.md` §4, §9) with three modifications. This amendment does **not** declare MHD v1 stable (A24) and implements no writer, reader or export.
+
+### A56. MHD v1 format contract (approved)
+
+- **M1** `.mhd.json` files; the reader recognises `.mhd.json`, `.mhd` and `.json` by content; downloads `application/json`. *Planned (writer/reader).*
+- **M2** canonical form: schema key order, extension keys sorted at every depth, compact JSON with a final newline, UTF-8 without a BOM, only from a validated document. *Planned.*
+- **M3** every string well-formed Unicode (no lone surrogate); `meta.title` and track names non-blank; no normalisation. *Validator (invariant 20).*
+- **M4** a spelling must spell its pitch. *Validator (invariant 18).*
+- **M5** *(modified)* time and key signatures, triplet feel and clef are stateful (in effect until changed); **repeating the current triplet feel or clef is allowed**; repeating the current time or key signature stays an error (invariant 8). *Specification.*
+- **M6** *(modified)* a percussion staff has no strings or transposition; tablature only on stringed or percussion staves; sounding pitch within MIDI 0–127; **a staff with every display option off is allowed**. *Validator (invariants 13, 17).*
+- **M7** string *n* is the *n*-th tablature line from the top, also for re-entrant tunings. *Specification.*
+- **M8** an ending bar that opens the next repeat is invalid; the ending-bar design (invariant 9 grouping) is not reopened. *Validator (invariant 9).*
+- **M9** *(modified)* `Note.velocity` is authored data, preserved exactly through validation and future serialization; current playback need not apply it; no playback semantics are invented. *Specification and tests.*
+- **M10** opening a file keeps the document id and all element ids; "save as copy" gives a new document id. *Planned.*
+- **M11** a Studio export writes the opened document unchanged; session state is not part of it. *Planned.*
+- **M12** extensions stay open; `musichub.` is reserved (v1 defines no key in it, so such keys are rejected). *Validator.*
+- **M13** at most 50 MB uncompressed, matching the API; no limit on track or bar counts beyond the existing ones. *Planned (writer/reader).*
+- **M14** arrays keep their order; order is musical only where the specification says so. *Specification.*
+- **M15** tuplets with `actual === normal` are invalid; grace rests stay valid. *Validator (invariant 19).*
+- **M16** confirmed: strict schemas; a `schemaVersion` bump for every format change after v1 is declared stable; `migrate()` as the only loading path; integer versions; chord diagrams and styling outside v1; colour-token rules; mute and solo may both be on.
+- **Versioning:** no `schemaVersion` bump. MHD v1 is pre-stability (A24): no saved document exists, and MUSIC_ENGINE.md §3.4 allows v1 to change without a bump until the declaration.
+- **Test input adjusted (owner approval 2026-12-12):** the engine's `synthetic-transposing` input spelled MIDI 60 as D to exercise the Render Score's spelling fallback; that note now has no spelling. Its committed Render golden loses only that warning diagnostic (the Render Score is unchanged).
