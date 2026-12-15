@@ -56,7 +56,7 @@ pnpm format:check                         # Prettier (Markdown specs and generat
 pnpm turbo run lint typecheck test build  # all JS packages
 pnpm depcruise                            # package boundary rules (.dependency-cruiser.cjs)
 pnpm codegen                              # openapi/openapi.yaml → packages/api-client/src/generated
-pnpm test:e2e                             # Playwright smoke (builds web first)
+pnpm test:e2e                             # Playwright smoke (builds web first, with NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1: the Studio test hooks; never set it for production)
 ```
 
 PHP (`apps/api`, PHP 8.4; with Herd use `php84`):

@@ -77,20 +77,26 @@ export function captureSession(player: RestorablePlayer, state: StudioSessionSta
 /** What could not be brought back (each item a short phrase), after a successful reload. */
 export type RestoreResult =
   | { ok: true; unrestored: string[] }
-  | { ok: false; load: Extract<PlaybackLoadResult, { ok: false }> };
+  | { ok: false; load: Extract<PlaybackLoadResult, { ok: false }> }
+  /** `stillCurrent` turned false while the reload ran: nothing was re-applied. */
+  | { ok: false; stale: true };
 
 /**
  * Loads `session.document` again and re-applies its session: the track view (order and hidden
  * tracks), mute, solo and volume where they differ from what the reload left, the speed, the loop
- * and the position. `load` is the same load function the Studio uses for every document.
+ * and the position. `load` is the same load function the Studio uses for every document;
+ * `stillCurrent` is checked after it, so a superseded restore changes nothing.
  */
 export async function restoreSession(
   player: RestorablePlayer,
   session: StudioSession,
   load: (document: MhdDocument) => Promise<PlaybackLoadResult> = (document) =>
     player.controller.load(document),
+  stillCurrent: () => boolean = () => true,
 ): Promise<RestoreResult> {
   const result = await load(session.document);
+  // A newer replacement attempt may own the player by now: re-apply nothing to its document.
+  if (!stillCurrent()) return { ok: false, stale: true };
   if (!result.ok) return { ok: false, load: result };
   const { controller } = player;
   const unrestored: string[] = [];
