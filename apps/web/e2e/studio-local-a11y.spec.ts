@@ -22,7 +22,7 @@ const LONG_FILE = 'attribution-12-bars.musicxml';
 const THEMES: ThemeName[] = ['light', 'dark'];
 
 const HINT =
-  'Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or drop it anywhere on this page. The file is opened in this browser and is not uploaded.';
+  'A MusicHub file (.mhd.json), Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or drop it anywhere on this page. The file is opened in this browser and is not uploaded.';
 const TRANSPORT_HINT =
   'Playback, position, view and track controls and the download are available when a score is ready.';
 
@@ -371,37 +371,63 @@ for (const viewport of [
   }) => {
     const unexpected = collectErrors(page);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    /** No horizontal overflow, and `selectors` stacked top to bottom without overlap. */
+    const expectStacked = async (selectors: string[]) => {
+      const layout = await page.locator('.studio-local').evaluate((root, list) => {
+        const parts = list.map((selector) => {
+          const element = root.querySelector(selector);
+          if (!element) throw new Error(`missing ${selector}`);
+          const rect = element.getBoundingClientRect();
+          return {
+            selector,
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+          };
+        });
+        return {
+          parts,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      }, selectors);
+      expect(layout.overflow).toBeLessThanOrEqual(0);
+      for (let i = 1; i < layout.parts.length; i++) {
+        const [above, below] = [layout.parts[i - 1], layout.parts[i]];
+        if (!above || !below) continue;
+        expect(below.top, `${below.selector} below ${above.selector}`).toBeGreaterThanOrEqual(
+          above.bottom - 0.5,
+        );
+        expect(below.right).toBeLessThanOrEqual(viewport.width);
+      }
+    };
     await openPage(page);
+    // No score open: the failed state shows the error, the notes and the transport with its hint.
     await openInvalidFile(page);
+    await expectStacked([
+      '.studio-field',
+      '[data-testid="viewer-status"]',
+      '[data-testid="viewer-error"]',
+      '.studio-transport',
+      '[data-testid="transport-hint"]',
+    ]);
+    // A score open: a refused file keeps it; the error sits above the enabled transport.
     await openFixture(page);
-    await openInvalidFile(page); // the error, the notes and the transport together
-    const layout = await page.locator('.studio-local').evaluate((root) => {
-      const parts = [
-        '.studio-field',
-        '[data-testid="viewer-status"]',
-        '[data-testid="viewer-error"]',
-        '.studio-transport',
-        '[data-testid="transport-hint"]',
-      ].map((selector) => {
-        const element = root.querySelector(selector);
-        if (!element) throw new Error(`missing ${selector}`);
-        const rect = element.getBoundingClientRect();
-        return { selector, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
-      });
-      return {
-        parts,
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      };
+    await fileInput(page).setInputFiles({
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('not a score'),
     });
-    expect(layout.overflow).toBeLessThanOrEqual(0);
-    for (let i = 1; i < layout.parts.length; i++) {
-      const [above, below] = [layout.parts[i - 1], layout.parts[i]];
-      if (!above || !below) continue;
-      expect(below.top, `${below.selector} below ${above.selector}`).toBeGreaterThanOrEqual(
-        above.bottom - 0.5,
-      );
-      expect(below.right).toBeLessThanOrEqual(viewport.width);
-    }
+    await expect(page.getByTestId('viewer-error')).toHaveText(
+      'The file could not be imported. The open score was not changed.',
+    );
+    await expect(page.getByTestId('viewer-status')).toHaveAttribute('data-state', 'ready');
+    await expectStacked([
+      '.studio-field',
+      '[data-testid="viewer-status"]',
+      '[data-testid="viewer-error"]',
+      '.studio-transport',
+    ]);
     // Every control fits with its focus ring (2 px outline + 2 px offset) inside the viewport.
     for (const element of [
       fileInput(page),

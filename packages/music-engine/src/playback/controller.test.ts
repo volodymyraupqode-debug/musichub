@@ -1007,6 +1007,50 @@ describe('PlaybackController: the player cannot be prepared', () => {
     });
   });
 
+  it('rollback (Studio): after a failed load of another document the previous one loads again and its settings can be re-applied', async () => {
+    // MIDI failure: the new load reached the player, so the previous id's settings were reset.
+    const s = setup();
+    const previous = melodicTracksDocument(2);
+    await loaded(s, previous);
+    s.controller.setTrackMix(idOf(previous, 0), { mute: true });
+    s.controller.setSpeed(0.5);
+    const next = s.controller.load({ ...structuredClone(previous), id: OTHER_ID });
+    s.api.player.midiLoadFailed.trigger(new Error('broken'));
+    await expect(next).resolves.toMatchObject({ ok: false, reason: 'player-failed' });
+    expect(s.controller.status).toBe('failed');
+    await expect(loaded(s, previous)).resolves.toMatchObject({ ok: true, documentId: previous.id });
+    expect(s.controller.status).toBe('ready');
+    expect(s.controller.trackMix(idOf(previous, 0))).toMatchObject({ mute: false });
+    expect(s.controller.speed).toBe(1);
+    expect(s.controller.setTrackMix(idOf(previous, 0), { mute: true }).status).toBe('applied');
+    s.controller.setSpeed(0.5);
+    expect(s.controller.trackMix(idOf(previous, 0))).toMatchObject({ mute: true });
+    expect(s.controller.speed).toBe(0.5);
+
+    // Render failure: the new document never reached the player; the previous id's settings stay.
+    let failRender = false;
+    const r = setup((api) => {
+      const base = allTracksRenderer(api);
+      return {
+        render: (request) => {
+          if (failRender) throw new Error('no canvas');
+          return base.render(request);
+        },
+      };
+    });
+    await loaded(r, previous);
+    r.controller.setTrackMix(idOf(previous, 1), { solo: true });
+    r.controller.setSpeed(0.75);
+    failRender = true;
+    await expect(
+      r.controller.load({ ...structuredClone(previous), id: OTHER_ID }),
+    ).resolves.toMatchObject({ ok: false, reason: 'render-failed' });
+    failRender = false;
+    await expect(loaded(r, previous)).resolves.toMatchObject({ ok: true });
+    expect(r.controller.trackMix(idOf(previous, 1))).toMatchObject({ solo: true });
+    expect(r.controller.speed).toBe(0.75);
+  });
+
   it('MIDI that fails to load fails that load only; the next load works', async () => {
     const s = setup();
     const first = s.controller.load(melodicTracksDocument(1));

@@ -1,4 +1,10 @@
-// MHD files (MUSIC_ENGINE.md §3.4b): the canonical writer, the reader and the file contract.
+// MHD files (MUSIC_ENGINE.md §3.4b): the canonical writer, the reader, "save as copy" and the file
+// contract.
+export {
+  copyDocumentWithNewId,
+  type CopyDocumentErrorCode,
+  type CopyDocumentResult,
+} from './copy.js';
 export {
   MHD_FILE_EXTENSION,
   MHD_FILE_EXTENSIONS,

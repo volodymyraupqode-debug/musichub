@@ -12,6 +12,8 @@ import {
 import { colors } from '@musichub/design-tokens';
 import { Alert, Button } from '@musichub/ui';
 import {
+  MHD_MAX_FILE_BYTES,
+  MHD_MEDIA_TYPE,
   createDocumentFromTemplate,
   type MhdDocument,
   type PlaybackClockState,
@@ -26,7 +28,17 @@ import {
   type ExportFormat,
   type ExportSummary,
 } from '@/lib/gp-export';
-import { describeDiagnostic, importLocalScore } from '@/lib/local-score';
+import { describeDiagnostic } from '@/lib/local-score';
+import {
+  SIZE_CHECK_PREFIX_BYTES,
+  mhdDownload,
+  mhdDownloadNote,
+  mhdDownloadTitle,
+  openLocalFile,
+  refuseBeforeReading,
+  type MhdDownloadKind,
+  type OpenedFile,
+} from '@/lib/mhd-file';
 import { NewComposition, type CreateError } from './new-composition';
 import {
   createLoadPaintProbe,
@@ -53,6 +65,8 @@ import {
   type SettledPlayback,
   type ViewerStatus,
 } from '@/lib/studio-status';
+import { loadDocument } from '@/lib/studio/load-failure-seam';
+import { captureSession, restoreSession, type StudioSession } from '@/lib/studio/session';
 import { StudioLoop, StudioTimeline } from './studio-timeline';
 import { StudioTracks, type TrackRow } from './studio-tracks';
 import { StudioTransport } from './studio-transport';
@@ -87,6 +101,7 @@ export function LocalViewer() {
   const hintId = `${ids}-file-hint`;
   const errorId = `${ids}-error`;
   const transportHintId = `${ids}-transport-hint`;
+  const mhdHintId = `${ids}-mhd-hint`;
   const positionLabelId = `${ids}-position-label`;
 
   const container = useRef<HTMLDivElement>(null);
@@ -107,6 +122,11 @@ export function LocalViewer() {
   const loopEndRef = useRef<number | null>(null);
   const playback = useRef<BrowserPlayback | null>(null);
   const request = useRef(0);
+  /**
+   * Bumped by every file being read and every new request: a file read that finishes after a later
+   * file, a new composition or an unmount is ignored.
+   */
+  const fileRequest = useRef(0);
   /** The last playback state seen by the timer, and whether a score is ready (read by the timer). */
   const lastPlayback = useRef<PlaybackClockState>('stopped');
   const readyRef = useRef(false);
@@ -118,12 +138,18 @@ export function LocalViewer() {
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
-  /** The opened document (for the Guitar Pro and alphaTex downloads), set once it is ready. */
+  /**
+   * The open document, set once it is ready: what every download writes (Guitar Pro, alphaTex,
+   * MusicHub file, copy). Studio has no editing yet (Phase 3), so it is the document as opened;
+   * session state (track view, mixer, speed, loop, layout, zoom) is not part of it (M11).
+   */
   const openedDocument = useRef<MhdDocument | null>(null);
+  /** Its document id, for the page's `data-document-id` (tests and diagnostics). */
+  const [documentId, setDocumentId] = useState<string | null>(null);
   const exportingRef = useRef(false);
   const downloadUrls = useRef(new Set<string>());
-  /** The format being written, or null (one export at a time). */
-  const [exporting, setExporting] = useState<ExportFormat | null>(null);
+  /** The download being written, or null (one at a time across all download buttons). */
+  const [exporting, setExporting] = useState<ExportFormat | 'copy' | null>(null);
   const [exportResult, setExportResult] = useState<ExportSummary | null>(null);
   /**
    * The load-to-first-painted-frame probe (S3 browser benchmark), only when the page enabled it
@@ -245,10 +271,12 @@ export function LocalViewer() {
   /** A new request: clears what the previous file showed; returns its id. */
   const beginRequest = (name: string, next: ViewerStatus): number => {
     const id = ++request.current;
+    fileRequest.current++;
     setStatus(next);
     setFileName(name);
     setSettled(null);
     openedDocument.current = null;
+    setDocumentId(null);
     setExportResult(null);
     setError(null);
     setMessages([]);
@@ -265,24 +293,80 @@ export function LocalViewer() {
     return id;
   };
 
-  /** Opens a local file: through the file input or dropped on the studio. */
+  /**
+   * Opens a local file, through the file input or dropped on the studio. Content decides which
+   * reader (`openLocalFile`: a MusicHub file keeps its ids, any other score is imported with a new
+   * document id); the name and media type do not. The file is read and decoded completely before
+   * anything is replaced: while a score is ready, any file that cannot be read, imported or
+   * validated (a MusicHub file the reader refuses, a Guitar Pro, MusicXML, Capella or alphaTex file
+   * the importer refuses, a file the browser cannot read) leaves it open, playable and
+   * downloadable with its session state, and only the danger Alert reports the file. Without a
+   * ready score every failure shows the failed state, as before.
+   */
   const open = async (file: File | undefined) => {
     if (!file) return;
-    const id = beginRequest(file.name, 'importing');
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (id !== request.current) return;
+    const keep = readyRef.current && openedDocument.current !== null;
+    let id = keep ? request.current : beginRequest(file.name, 'importing');
+    const token = ++fileRequest.current;
+    if (keep) {
+      setError(null);
+      setExportResult(null);
+    }
+    let opened: OpenedFile | null = null;
+    let bytes: Uint8Array | null = null;
+    try {
+      if (file.size > MHD_MAX_FILE_BYTES) {
+        const prefix = await file.slice(0, SIZE_CHECK_PREFIX_BYTES).arrayBuffer();
+        opened = refuseBeforeReading(file.size, new Uint8Array(prefix));
+      }
+      if (!opened) bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      opened = { ok: false, kind: 'import', error: FILE_UNREADABLE, messages: [] };
+    }
+    if (token !== fileRequest.current || id !== request.current) return; // superseded or unmounted
     const run = perf.current?.begin(`file:${file.name}`) ?? null;
     run?.mark('import-start');
-    const imported = importLocalScore(bytes);
+    opened ??= bytes ? openLocalFile(bytes) : null;
     run?.mark('import-done');
-    setMessages(imported.messages);
-    if (!imported.ok) {
+    if (!opened) return;
+    if (!opened.ok) {
       run?.loadResolved(false, 'import-failed');
+      if (keep) {
+        // A file that cannot be read, imported or validated never replaces the open score: the
+        // score, its transport, track view, mixer, loop and notes stay as they are.
+        setError(`${opened.error} ${SCORE_KEPT}`);
+        return;
+      }
+      setMessages(opened.messages);
       setStatus('failed');
-      setError('The file could not be imported.');
+      setError(opened.error);
       return;
     }
-    await show(imported.document, id, run);
+    // The open score stays recoverable until the new one is ready (transactional replacement).
+    const previous = captureOpenSession();
+    if (keep) id = beginRequest(file.name, 'loading');
+    setMessages(opened.messages);
+    await show(opened.document, id, run, previous);
+  };
+
+  /**
+   * The open score's document and session, captured before a new document is handed to the
+   * player, or null when no score is ready. Restored by `show` if the player's load of the new
+   * document fails.
+   */
+  const captureOpenSession = (): StudioSession | null => {
+    const instance = playback.current;
+    const doc = openedDocument.current;
+    if (!readyRef.current || !instance || !doc || !trackView) return null;
+    return captureSession(instance, {
+      document: doc,
+      fileName,
+      messages,
+      navigation: navigationRef.current,
+      trackView,
+      loopDraft: loop,
+      loopMessage,
+    });
   };
 
   /**
@@ -298,16 +382,26 @@ export function LocalViewer() {
         : { message: created.error.message };
     }
     const doc = created.document;
+    const previous = captureOpenSession();
     const id = beginRequest(doc.meta.title, 'loading');
-    void show(doc, id, null);
+    void show(doc, id, null, previous);
     return null;
   };
 
   /**
    * Loads an imported document into the PlaybackController (creating it on first use) and shows
-   * its state: the application's load path, also used by the benchmark bridge.
+   * its state: the application's load path, also used by the benchmark bridge. The new document
+   * becomes the open score only when the player's load succeeds; until then the Studio shows
+   * "Opening…" with its controls disabled. If the load fails and `previous` holds the score that
+   * was open, that score is loaded again with its session (`restoreSession`) instead of leaving
+   * the Studio without a score.
    */
-  const show = async (doc: MhdDocument, id: number, run: LoadPaintRun | null) => {
+  const show = async (
+    doc: MhdDocument,
+    id: number,
+    run: LoadPaintRun | null,
+    previous: StudioSession | null = null,
+  ) => {
     setTracks(doc.tracks.map((track) => track.name));
     let instance = playback.current;
     if (!instance) {
@@ -342,16 +436,37 @@ export function LocalViewer() {
     }
     setStatus('loading');
     run?.mark('load-start');
-    const result = await instance.controller.load(doc);
+    const result = await loadDocument(instance.controller, doc);
     if (id !== request.current) return; // a later file, or unmounted
     run?.loadResolved(result.ok, result.ok ? undefined : result.reason);
     if (result.ok) {
-      setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
-      lastPlayback.current = instance.controller.clock.now().state;
-      openedDocument.current = doc;
-      // Navigation (the timeline) is built right after the ready state is shown, not before it:
-      // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
-      setStudio({ doc, navigation: null });
+      setMessages((shown) => [...shown, ...result.diagnostics.map(describeDiagnostic)]);
+      perfReady.current = run;
+      commitReady(instance, doc, id, null);
+    } else if (previous) {
+      await restore(instance, previous, loadFailureMessage(result.reason));
+    } else {
+      setStatus('failed');
+      setError(loadFailureMessage(result.reason));
+    }
+  };
+
+  /** Makes `doc` the open score: the ready state, its navigation, track view, speed and mix. */
+  const commitReady = (
+    instance: BrowserPlayback,
+    doc: MhdDocument,
+    id: number,
+    restored: StudioSession | null,
+  ) => {
+    lastPlayback.current = instance.controller.clock.now().state;
+    openedDocument.current = doc;
+    setDocumentId(doc.id);
+    // Navigation (the timeline) is built right after the ready state is shown, not before it:
+    // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
+    const known = restored?.navigation ?? null;
+    navigationRef.current = known;
+    setStudio({ doc, navigation: known });
+    if (!known) {
       const diagnostics = instance.controller.diagnostics;
       whenIdle(() => {
         if (id !== request.current) return;
@@ -359,21 +474,52 @@ export function LocalViewer() {
         navigationRef.current = navigation;
         setStudio((current) => (current?.doc === doc ? { doc, navigation } : current));
       });
-      const view = instance.view;
-      setTrackViewState({
-        order: view.trackOrder,
-        hidden: view.hiddenTracks,
-        selected: view.trackOrder[0] ?? null,
-      });
-      setSpeedState(instance.controller.speed);
-      setMixes(mixOf(instance, doc));
-      perfReady.current = run;
-      setReadyRequest(id);
-      setStatus('ready');
-    } else {
-      setStatus('failed');
-      setError(loadFailureMessage(result.reason));
     }
+    const view = instance.view;
+    const selected = restored?.trackView.selected;
+    setTrackViewState({
+      order: view.trackOrder,
+      hidden: view.hiddenTracks,
+      selected:
+        selected && view.trackOrder.includes(selected) ? selected : (view.trackOrder[0] ?? null),
+    });
+    setSpeedState(instance.controller.speed);
+    setMixes(mixOf(instance, doc));
+    setReadyRequest(id);
+    setStatus('ready');
+  };
+
+  /**
+   * The player could not load the new document: the previous score is loaded again with its
+   * session (track view, mix, speed, loop, position; layout, zoom, master volume, metronome and
+   * count-in are kept by the player). The danger Alert names the failure and the restore. If the
+   * previous score cannot be loaded either, the Studio shows the failed state.
+   */
+  const restore = async (instance: BrowserPlayback, previous: StudioSession, failure: string) => {
+    const id = beginRequest(previous.fileName ?? previous.document.meta.title, 'loading');
+    setTracks(previous.document.tracks.map((track) => track.name));
+    const restored = await restoreSession(instance, previous, (d) =>
+      loadDocument(instance.controller, d),
+    );
+    if (id !== request.current) return;
+    if (!restored.ok) {
+      setStatus('failed');
+      setError(
+        `${failure} The previous score could not be loaded again: ${loadFailureMessage(restored.load.reason)}`,
+      );
+      return;
+    }
+    setMessages([...previous.messages]);
+    commitReady(instance, previous.document, id, previous);
+    setLoopDraft(previous.loopDraft);
+    setLoopMessage(previous.loopMessage);
+    loopEndRef.current =
+      previous.loop?.enabled && !restored.unrestored.includes('loop')
+        ? previous.loop.endTick
+        : null;
+    const missing =
+      restored.unrestored.length > 0 ? ` Not restored: ${restored.unrestored.join(', ')}.` : '';
+    setError(`${failure} ${SCORE_RESTORED}${missing}`);
   };
   // The benchmark bridge loads a document through `show` (the latest one, after each render).
   useEffect(() => {
@@ -499,41 +645,34 @@ export function LocalViewer() {
 
   /**
    * Writes the opened document (the canonical MHD, never the alphaTab Score) as a Guitar Pro file
-   * (D7) or an alphaTex file (MUSIC_ENGINE.md §4.6) in this browser and downloads it. One export at
-   * a time: both buttons are disabled and further clicks are ignored until it finishes. Nothing is
-   * uploaded or stored, and playback is not touched. The object URL is revoked 30 s after the click
-   * (WebKit reads the blob asynchronously after the click, later under load) or when the viewer
-   * unmounts.
+   * (D7), an alphaTex file (MUSIC_ENGINE.md §4.6), a MusicHub file or a copy of it (§3.4b) in this
+   * browser and downloads it. One download at a time: further clicks are ignored until it
+   * finishes, and the four buttons are `aria-disabled` meanwhile (not `disabled`, which would take
+   * keyboard focus away from the pressed button in Firefox and WebKit). Nothing is uploaded or
+   * stored, and playback is not touched.
    */
-  const download = async (format: ExportFormat) => {
+  const download = async (format: ExportFormat | 'copy') => {
     const doc = openedDocument.current;
     if (!doc || exportingRef.current) return;
     exportingRef.current = true;
     setExporting(format);
     setExportResult(null);
     try {
-      // Let the disabled state render before the synchronous export runs.
+      // Let the busy state render before the synchronous export runs.
       await new Promise((resolve) => window.setTimeout(resolve, 0));
+      if (format === 'mhd' || format === 'copy') {
+        setExportResult(downloadMhd(doc, format === 'copy' ? 'copy' : 'export'));
+        return;
+      }
       const name = exportFileName(doc.meta.title, fileName, format);
       const result = format === 'gp' ? exportGp7(doc) : exportAlphaTex(doc);
       if (result.ok) {
-        const blob =
+        deliver(
           result.format === 'gp7'
             ? new Blob([result.bytes], { type: 'application/octet-stream' })
-            : new Blob([result.text], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        downloadUrls.current.add(url);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = name;
-        link.hidden = true;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => {
-          URL.revokeObjectURL(url);
-          downloadUrls.current.delete(url);
-        }, 30_000);
+            : new Blob([result.text], { type: 'text/plain;charset=utf-8' }),
+          name,
+        );
       }
       setExportResult(exportSummary(result, name, format));
     } catch {
@@ -541,7 +680,10 @@ export function LocalViewer() {
       // unexpected exception is never silent.
       setExportResult({
         variant: 'danger',
-        title: `The ${FORMAT_NAME[format]} could not be written.`,
+        title:
+          format === 'copy'
+            ? 'The copy could not be written.'
+            : `The ${FORMAT_NAME[format]} could not be written.`,
         reasons: ['An unexpected error occurred while writing the file.'],
       });
     } finally {
@@ -550,9 +692,50 @@ export function LocalViewer() {
     }
   };
 
+  /**
+   * "Download MusicHub file" (`export`: the open document unchanged, its ids kept, M11) and "Save
+   * as copy" (`copy`: the same document under a new document id, M10; the open document keeps its
+   * id). Both write through music-model's canonical writer; a refusal (an invalid document, more
+   * than 50 MB) downloads nothing. Nothing is saved in MusicHub or uploaded.
+   */
+  const downloadMhd = (doc: MhdDocument, kind: MhdDownloadKind): ExportSummary => {
+    const written = mhdDownload(doc, kind);
+    if (!written.ok) return { variant: 'danger', title: written.title, reasons: written.reasons };
+    const name = exportFileName(doc.meta.title, fileName, 'mhd', kind === 'copy' ? ' (copy)' : '');
+    deliver(new Blob([written.text], { type: MHD_MEDIA_TYPE }), name);
+    return {
+      variant: 'success',
+      title: mhdDownloadTitle(kind, name),
+      reasons: [],
+      note: mhdDownloadNote(kind),
+    };
+  };
+
+  /**
+   * Hands a file to the browser's downloads through a temporary link. The object URL is revoked
+   * 30 s after the click (WebKit reads the blob asynchronously after the click, later under load)
+   * or when the viewer unmounts.
+   */
+  const deliver = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    downloadUrls.current.add(url);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.hidden = true;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      downloadUrls.current.delete(url);
+    }, 30_000);
+  };
+
   return (
     <section
       className="studio-local"
+      data-document-id={documentId ?? undefined}
       data-dropping={dropping ? 'true' : 'false'}
       onDragOver={onDragOver}
       onDragLeave={() => setDropping(false)}
@@ -566,8 +749,9 @@ export function LocalViewer() {
           <NewComposition onCreate={createComposition} />
         </div>
         <p id={hintId} className="studio-hint">
-          Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or alphaTex. Choose a file or
-          drop it anywhere on this page. The file is opened in this browser and is not uploaded.
+          A MusicHub file (.mhd.json), Guitar Pro 3–8, MusicXML (also compressed .mxl), Capella or
+          alphaTex. Choose a file or drop it anywhere on this page. The file is opened in this
+          browser and is not uploaded.
         </p>
         <input
           id={fileId}
@@ -670,7 +854,8 @@ export function LocalViewer() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={!ready || exporting !== null}
+                disabled={!ready}
+                aria-disabled={exporting !== null ? true : undefined}
                 aria-describedby={ready ? undefined : transportHintId}
                 onClick={() => void download('gp')}
                 data-testid="export-gp"
@@ -680,7 +865,8 @@ export function LocalViewer() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={!ready || exporting !== null}
+                disabled={!ready}
+                aria-disabled={exporting !== null ? true : undefined}
                 aria-describedby={ready ? undefined : transportHintId}
                 onClick={() => void download('atex')}
                 data-testid="export-alphatex"
@@ -688,6 +874,41 @@ export function LocalViewer() {
                 Download alphaTex file
               </Button>
             </div>
+            <div
+              className="studio-export-actions"
+              role="group"
+              aria-label="MusicHub file"
+              aria-describedby={mhdHintId}
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!ready}
+                aria-disabled={exporting !== null ? true : undefined}
+                aria-describedby={ready ? undefined : transportHintId}
+                onClick={() => void download('mhd')}
+                data-testid="export-mhd"
+              >
+                Download MusicHub file
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!ready}
+                aria-disabled={exporting !== null ? true : undefined}
+                aria-describedby={ready ? undefined : transportHintId}
+                onClick={() => void download('copy')}
+                data-testid="save-copy"
+              >
+                Save as copy
+              </Button>
+            </div>
+            <p id={mhdHintId} className="studio-hint" data-testid="mhd-hint">
+              A MusicHub file (.mhd.json) is this score as MusicHub stores it. Download MusicHub
+              file keeps the score’s document id; Save as copy downloads it with a new document id
+              and leaves the open score as it is. Both go to your downloads: nothing is saved in
+              MusicHub.
+            </p>
             {exportResult ? (
               <Alert
                 variant={exportResult.variant}
@@ -702,7 +923,8 @@ export function LocalViewer() {
                     ))}
                   </ul>
                 ) : (
-                  'The file is in your downloads. It was written in this browser and not uploaded.'
+                  (exportResult.note ??
+                  'The file is in your downloads. It was written in this browser and not uploaded.')
                 )}
               </Alert>
             ) : null}
@@ -790,6 +1012,13 @@ export function LocalViewer() {
     </section>
   );
 }
+
+/** The file could not be read from the disk (the browser's read failed). */
+const FILE_UNREADABLE = 'The file could not be read.';
+/** Added to a file's error while the previous score stays open. */
+const SCORE_KEPT = 'The open score was not changed.';
+/** Added to a player-load failure when the previous score was loaded again. */
+const SCORE_RESTORED = 'The previous score was restored.';
 
 /**
  * Runs `task` when the page is idle (after the ready state and the score are presented), within a

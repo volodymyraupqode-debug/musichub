@@ -213,3 +213,13 @@ the canonical writer `serializeDocument` and the reader `parseDocument` (strict 
 and committed canonical goldens (MUSIC_ENGINE.md §3.4b). There is still no Studio MHD download or
 open (WP3), so the MHD export row of §2 stays **missing**. MHD v1 is not declared stable, and Phase 1
 remains **not ready**.
+
+## 13. Update: Studio MHD integration (2026-12-13, branch `phase1/studio-mhd-integration`, not merged)
+
+The canonical writer and reader are merged (PR #74). `/studio/local` now opens MusicHub files by
+content (ids kept), downloads the open document as a canonical `.mhd.json` and offers "Save as copy"
+(a new document id; the open score unchanged), with Playwright Chromium, Firefox and WebKit tests
+(MUSIC_ENGINE.md §3.4b *Studio*). The MHD export row of §2 is therefore **implemented, not merged**;
+it is not complete until the branch is merged and the owner declares MHD v1 stable (A24). Nothing is
+saved. External browser, Guitar Pro and listening checks and the A10/D1 decision are unchanged, and
+Phase 1 remains **not ready**.
