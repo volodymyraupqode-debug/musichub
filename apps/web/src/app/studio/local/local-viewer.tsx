@@ -65,6 +65,8 @@ import {
   type SettledPlayback,
   type ViewerStatus,
 } from '@/lib/studio-status';
+import { loadDocument } from '@/lib/studio/load-failure-seam';
+import { captureSession, restoreSession, type StudioSession } from '@/lib/studio/session';
 import { StudioLoop, StudioTimeline } from './studio-timeline';
 import { StudioTracks, type TrackRow } from './studio-tracks';
 import { StudioTransport } from './studio-transport';
@@ -340,9 +342,31 @@ export function LocalViewer() {
       setError(opened.error);
       return;
     }
+    // The open score stays recoverable until the new one is ready (transactional replacement).
+    const previous = captureOpenSession();
     if (keep) id = beginRequest(file.name, 'loading');
     setMessages(opened.messages);
-    await show(opened.document, id, run);
+    await show(opened.document, id, run, previous);
+  };
+
+  /**
+   * The open score's document and session, captured before a new document is handed to the
+   * player, or null when no score is ready. Restored by `show` if the player's load of the new
+   * document fails.
+   */
+  const captureOpenSession = (): StudioSession | null => {
+    const instance = playback.current;
+    const doc = openedDocument.current;
+    if (!readyRef.current || !instance || !doc || !trackView) return null;
+    return captureSession(instance, {
+      document: doc,
+      fileName,
+      messages,
+      navigation: navigationRef.current,
+      trackView,
+      loopDraft: loop,
+      loopMessage,
+    });
   };
 
   /**
@@ -358,16 +382,26 @@ export function LocalViewer() {
         : { message: created.error.message };
     }
     const doc = created.document;
+    const previous = captureOpenSession();
     const id = beginRequest(doc.meta.title, 'loading');
-    void show(doc, id, null);
+    void show(doc, id, null, previous);
     return null;
   };
 
   /**
    * Loads an imported document into the PlaybackController (creating it on first use) and shows
-   * its state: the application's load path, also used by the benchmark bridge.
+   * its state: the application's load path, also used by the benchmark bridge. The new document
+   * becomes the open score only when the player's load succeeds; until then the Studio shows
+   * "Opening…" with its controls disabled. If the load fails and `previous` holds the score that
+   * was open, that score is loaded again with its session (`restoreSession`) instead of leaving
+   * the Studio without a score.
    */
-  const show = async (doc: MhdDocument, id: number, run: LoadPaintRun | null) => {
+  const show = async (
+    doc: MhdDocument,
+    id: number,
+    run: LoadPaintRun | null,
+    previous: StudioSession | null = null,
+  ) => {
     setTracks(doc.tracks.map((track) => track.name));
     let instance = playback.current;
     if (!instance) {
@@ -402,17 +436,37 @@ export function LocalViewer() {
     }
     setStatus('loading');
     run?.mark('load-start');
-    const result = await instance.controller.load(doc);
+    const result = await loadDocument(instance.controller, doc);
     if (id !== request.current) return; // a later file, or unmounted
     run?.loadResolved(result.ok, result.ok ? undefined : result.reason);
     if (result.ok) {
-      setMessages((previous) => [...previous, ...result.diagnostics.map(describeDiagnostic)]);
-      lastPlayback.current = instance.controller.clock.now().state;
-      openedDocument.current = doc;
-      setDocumentId(doc.id);
-      // Navigation (the timeline) is built right after the ready state is shown, not before it:
-      // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
-      setStudio({ doc, navigation: null });
+      setMessages((shown) => [...shown, ...result.diagnostics.map(describeDiagnostic)]);
+      perfReady.current = run;
+      commitReady(instance, doc, id, null);
+    } else if (previous) {
+      await restore(instance, previous, loadFailureMessage(result.reason));
+    } else {
+      setStatus('failed');
+      setError(loadFailureMessage(result.reason));
+    }
+  };
+
+  /** Makes `doc` the open score: the ready state, its navigation, track view, speed and mix. */
+  const commitReady = (
+    instance: BrowserPlayback,
+    doc: MhdDocument,
+    id: number,
+    restored: StudioSession | null,
+  ) => {
+    lastPlayback.current = instance.controller.clock.now().state;
+    openedDocument.current = doc;
+    setDocumentId(doc.id);
+    // Navigation (the timeline) is built right after the ready state is shown, not before it:
+    // it is not needed to show or play the score (S3 browser benchmark: off the load's path).
+    const known = restored?.navigation ?? null;
+    navigationRef.current = known;
+    setStudio({ doc, navigation: known });
+    if (!known) {
       const diagnostics = instance.controller.diagnostics;
       whenIdle(() => {
         if (id !== request.current) return;
@@ -420,21 +474,52 @@ export function LocalViewer() {
         navigationRef.current = navigation;
         setStudio((current) => (current?.doc === doc ? { doc, navigation } : current));
       });
-      const view = instance.view;
-      setTrackViewState({
-        order: view.trackOrder,
-        hidden: view.hiddenTracks,
-        selected: view.trackOrder[0] ?? null,
-      });
-      setSpeedState(instance.controller.speed);
-      setMixes(mixOf(instance, doc));
-      perfReady.current = run;
-      setReadyRequest(id);
-      setStatus('ready');
-    } else {
-      setStatus('failed');
-      setError(loadFailureMessage(result.reason));
     }
+    const view = instance.view;
+    const selected = restored?.trackView.selected;
+    setTrackViewState({
+      order: view.trackOrder,
+      hidden: view.hiddenTracks,
+      selected:
+        selected && view.trackOrder.includes(selected) ? selected : (view.trackOrder[0] ?? null),
+    });
+    setSpeedState(instance.controller.speed);
+    setMixes(mixOf(instance, doc));
+    setReadyRequest(id);
+    setStatus('ready');
+  };
+
+  /**
+   * The player could not load the new document: the previous score is loaded again with its
+   * session (track view, mix, speed, loop, position; layout, zoom, master volume, metronome and
+   * count-in are kept by the player). The danger Alert names the failure and the restore. If the
+   * previous score cannot be loaded either, the Studio shows the failed state.
+   */
+  const restore = async (instance: BrowserPlayback, previous: StudioSession, failure: string) => {
+    const id = beginRequest(previous.fileName ?? previous.document.meta.title, 'loading');
+    setTracks(previous.document.tracks.map((track) => track.name));
+    const restored = await restoreSession(instance, previous, (d) =>
+      loadDocument(instance.controller, d),
+    );
+    if (id !== request.current) return;
+    if (!restored.ok) {
+      setStatus('failed');
+      setError(
+        `${failure} The previous score could not be loaded again: ${loadFailureMessage(restored.load.reason)}`,
+      );
+      return;
+    }
+    setMessages([...previous.messages]);
+    commitReady(instance, previous.document, id, previous);
+    setLoopDraft(previous.loopDraft);
+    setLoopMessage(previous.loopMessage);
+    loopEndRef.current =
+      previous.loop?.enabled && !restored.unrestored.includes('loop')
+        ? previous.loop.endTick
+        : null;
+    const missing =
+      restored.unrestored.length > 0 ? ` Not restored: ${restored.unrestored.join(', ')}.` : '';
+    setError(`${failure} ${SCORE_RESTORED}${missing}`);
   };
   // The benchmark bridge loads a document through `show` (the latest one, after each render).
   useEffect(() => {
@@ -932,6 +1017,8 @@ export function LocalViewer() {
 const FILE_UNREADABLE = 'The file could not be read.';
 /** Added to a file's error while the previous score stays open. */
 const SCORE_KEPT = 'The open score was not changed.';
+/** Added to a player-load failure when the previous score was loaded again. */
+const SCORE_RESTORED = 'The previous score was restored.';
 
 /**
  * Runs `task` when the page is idle (after the ready state and the score are presented), within a

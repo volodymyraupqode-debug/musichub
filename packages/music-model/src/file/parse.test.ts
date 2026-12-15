@@ -218,7 +218,10 @@ describe('parseDocument: the 50 MB limit before decoding (M13)', () => {
     expect(parseDocument(text).ok).toBe(true);
     expect(parseDocument(utf8(text)).ok).toBe(true);
     expect(codeOf(parseDocument(`${text} `))).toBe('too-large');
-  }, 60_000);
+    // Four full passes over 50 MB in pure TypeScript: about 2.5 s alone, but over 60 s when every
+    // package's tests and builds run in parallel (measured 66–67 s at a load average of ~70 on 12
+    // cores). The limit is for a hung run, not a performance assertion.
+  }, 180_000);
 });
 
 describe('parseDocument: identity and preservation (M10, M12, M9)', () => {

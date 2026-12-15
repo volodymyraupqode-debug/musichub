@@ -606,8 +606,14 @@ Deviations and limits, recorded:
   decides), so every extension is already offered.
 - **Failed opens keep the open score for every format** (owner decision 2026-12-13): a broken Guitar
   Pro, MusicXML or other file no longer ends an open score (before, an importer refusal did); the
-  test asserting the old behaviour now asserts the new one. A failure of the player's load after a
-  successful import still ends it (one alphaTab instance).
+  test asserting the old behaviour now asserts the new one.
+- **Transactional replacement** (owner decision 2026-12-15): when the player's load of a valid new
+  document fails, Studio loads the previous document again and re-applies its session (track order
+  and visibility, mixer, speed, loop, position; layout and zoom are kept by the player). The one
+  alphaTab instance cannot stage a second score; a failed load leaves the controller reusable, so a
+  reload is reliable (engine test *rollback*). The browser test simulates the failure through an
+  inert test seam; a real render or player failure was not produced. A restored score is stopped at
+  its position.
 - Duplicate JSON member names still follow `JSON.parse` (last wins), kept for the final format review.
 - Remaining before the MHD export deliverable is complete: the owner's MHD v1 stability declaration
   (A24), CI on the branch, and checks in Google Chrome, Firefox release and Safari (Playwright's
