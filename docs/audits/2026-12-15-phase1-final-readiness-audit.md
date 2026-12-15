@@ -424,3 +424,23 @@ missing). Not declared here.
 
 This report, and discoverability pointers only: ROADMAP.md (Phase 1 exit-audit paragraph), the
 Phase 1 exit audit (§14), AGENTS.md (status line). Uncommitted.
+
+## 10. Resolution status (added after the audit; the findings above are unchanged)
+
+- **D-1 — fixed on branch `phase1/studio-replacement-race`, commit `5346490` (based on `main` at
+  `3a107ca`), not merged, CI not run.** Policy *latest request wins, with one committed fallback*
+  (`apps/web/src/lib/studio/replacement.ts`; MUSIC_ENGINE.md §3.4b *Concurrency* on that branch):
+  every replacement attempt has a generation, stale completions change nothing, the committed
+  score stays recoverable until a newer document commits, and without a committed or loading score
+  the player's content is hidden. The §3.4 reproduction is a Playwright regression test made
+  deterministic with a load gate, with eight further overlap and recovery scenarios
+  (`studio-local-replacement.spec.ts`; 180/180 runs at five repeats in Chromium, Firefox and WebKit,
+  no retries). External browsers were not used.
+- **R-4 — addressed on the same branch:** the Studio test hooks are compiled in only with
+  `NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1`; a production build contains none of their names (checked by
+  `apps/web/scripts/check-test-hooks.mjs` in the CI JS job).
+- **§3.5 template gap — addressed on the same branch:** a template composition's MHD download,
+  reopen, playback and byte-identical re-download are covered in the browser
+  (`studio-local-template-mhd.spec.ts`).
+- Everything else in §6–§8 is unchanged: no external validation was performed, no owner decision
+  was taken, MHD v1 is not declared stable and Phase 1 is not complete.
