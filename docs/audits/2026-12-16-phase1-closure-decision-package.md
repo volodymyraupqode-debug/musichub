@@ -1,0 +1,326 @@
+# Phase 1 closure decision package (2026-12-16)
+
+- **Base:** `main` = `origin/main` = `d494b16` (PR #77). The final exit audit
+  (`docs/audits/2026-12-16-phase1-final-exit-audit.md`) is commit `568e8fc` on
+  `phase1/final-exit-audit`, not merged; this package is on `phase1/closure-preparation` (from
+  `main`) and refers to that audit by commit.
+- **Scope:** the Play/Pause reliability issue (fixed, §2–§3) and the owner decisions that remain
+  (§4–§12). Nothing here declares Phase 1 complete or MHD v1 stable, changes the MHD format, the
+  A10/D1 policy, the export contracts or the percussion mapping.
+- **Evidence words:** *verified* = shown by code, a test or a measurement recorded here;
+  *assumption* = stated but not shown; *recommendation* = this package's advice, not a decision.
+
+## 1. Executive summary
+
+- **The "Pause during startup" defect does not exist.** A traced reproduction (§2) shows the
+  transport behaving correctly: alphaTab reported Playing, audio positions arrived, and then
+  **alphaTab itself stopped at the end of the score** — before the test pressed Pause. The failing
+  tests drove 2- to 4-second scores and, under parallel load, pressed Pause after the score had
+  ended. The fix is in the tests (deterministic, no timing assumption); no product code changed.
+  The startup window itself is covered by deterministic Node tests, two of them new.
+- **Repeated evidence:** 0 failures in 90 + 165 + 75 + 40 repeated browser runs after the fix
+  (§3), against 1 failure in 15 before it.
+- **Reader evidence refreshed on today's files:** Apple AudioToolbox reads all 14 MIDI fixtures
+  exactly as intended; MuseScore 4.7.8 opens all 14 MIDI and all 14 GP7 fixtures (§6, §7).
+- **New finding for E1:** of the 14 legally usable import fixtures (`mx01`–`mx14`), **only `mx09`
+  is opened in any browser test**; the others have Node evidence only (§5).
+- **Phase 1 blockers remaining:** the real-browser runs and the listening check (external), and six
+  owner decisions (§12). Recommendations below would let Phase 1 close with one small test task (the
+  dark-theme attribution run) and the external campaign.
+
+## 2. Transport race: root cause and fix
+
+**Symptom (final exit audit §6).** `studio-local.spec.ts:30` (Firefox) failed with `paused`
+expected and `stopped` received after Pause; the same family: `studio-view-mode.spec.ts:159`
+(WebKit), and a 53 ms reading after Stop.
+
+**Investigation (verified).** Temporary instrumentation (removed; not in any commit) logged every
+alphaTab player-state event (with acceptance by the controller), the controller's Play, Pause and
+Stop, and its MIDI loads. A probe repeating the test's steps under parallel load (Playwright, ten
+workers) captured two failing runs in Firefox. Both show:
+
+```
+--- user Play
+play audio=idle clock=stopped …           first Play: the Playback MIDI is prepared (ADR-0008)
+midiLoad / midiLoaded                       the preparation's MIDI load
+startPlayer                                 the player is asked to play
+state 1 stopped=false                       alphaTab: Playing  → clock waiting, then playing
+state 0 stopped=true                        alphaTab: stopped by itself (the end of the score)
+--- user Pause
+pause audio=idle clock=stopped              the attempt had already ended; Pause changes nothing
+```
+
+In one run the test had even seen `playing` before Pause. The fixture `mx09-multiple-parts` is one
+4/4 bar at 120 bpm: **2.0 s** (4.0 s at the 50 % speed of the WebKit test; `band.gp`, used by the two
+recovery specs, 4.0 s). At the end of the score alphaTab 1.9.0 stops the player and reports
+`stopped`; the clock follows it to `stopped` at the start (MUSIC_ENGINE.md §5). Under load the gap
+between the test's Play and Pause clicks exceeded the score's length.
+
+**Classification:** a **test synchronization problem** — a hidden precondition (the score is still
+playing when the test presses Pause) that a short fixture plus machine load violates. **Not** a
+transport state bug and not an event-ordering bug: every event was in order and every transition
+correct. The audit's hypothesis (Pause in the startup window gives `stopped`) was wrong for these
+failures; the startup window is a separate path, checked below.
+
+**The startup window (verified in Node, deterministic gates).** `controller.test.ts` already covers
+Pause before and during the first Play's preparation (the player is never started; the next Play
+reuses the preparation), Stop while preparing, an old preparation's answer after a newer one began,
+and the end of the score ending the attempt. Added:
+- *Pause in the startup window: the late preparation neither starts the player nor changes the
+  clock; the next Play starts once* — the clock keeps the state it had before Play, so a cancelled
+  start shows no transport change.
+- *The score ends before a Pause*: the clock stays `stopped`, Pause changes nothing, the next Play
+  starts a new attempt — the traced browser sequence, reproduced with the fake alphaTab API.
+
+Product behaviour, stated for the owner: a Pause pressed **after** the score has ended leaves the
+transport `stopped` at the start (the score ended). A Pause pressed **during** the startup window
+cancels the start; the clock keeps its previous state (usually `stopped` at the current position).
+Both are consistent with the controller contract; no change proposed.
+
+**Fix (tests only).** `apps/web/e2e/support/endless-playback.ts` `loopWholeScore(page, bars)` turns
+on the Studio's A–B loop over the whole score before Play, so playback cannot end by itself while
+a test is about to press Pause or Stop — no waiting, no timeout, no timing assumption. Applied to the
+four tests that play a 2–4 s score and then pause: `studio-local.spec.ts:31`,
+`studio-view-mode.spec.ts:159`, `studio-local-failed-open.spec.ts`,
+`studio-local-load-rollback.spec.ts`. Every assertion is kept. In the two recovery specs the loop
+is now **enabled** before Play (it used to be set, not enabled, after Pause), so their session
+snapshots and the rollback now also cover restoring an enabled loop — stronger, not weaker. Every
+other Pause test plays the 24 s fixture.
+
+**Related WebKit flake (S1 spike, `spikes/s1-turbopack/e2e/score.spec.ts`).** Not transport: after
+a theme switch the test read the SVG colours as soon as alphaTab's render counter changed, before
+the re-rendered parts were inserted (an empty read, 1 in 10 runs in WebKit). It now polls until the
+condition it asserts holds (dark ink present, light ink gone) — the same condition, read when it can
+be true.
+
+## 3. Test evidence
+
+| Run (Playwright `CI=1`, test build, no retries) | Before | After |
+|---|---|---|
+| `studio-local.spec.ts`, 5 repeats, 3 engines, default workers (audit) | Firefox `:30` 1 failure in 15 | — |
+| `studio-local.spec.ts`, 10 repeats, 3 engines, default workers | — | **90 / 90** |
+| `studio-view-mode.spec.ts`, 5 repeats, 3 engines | — | **165 / 165** |
+| `studio-local-failed-open.spec.ts` + `studio-local-load-rollback.spec.ts`, 5 repeats | — | **75 / 75** |
+| S1 spike `score.spec.ts`, WebKit alone, 10 repeats | 1 failure in 10 | — |
+| S1 spike `score.spec.ts`, 20 repeats, Chromium + WebKit | — | **40 / 40** |
+| Node `controller.test.ts` | 79 | **81** (2 new) |
+
+**Saturation run, recorded honestly:** `studio-local.spec.ts` with **ten workers** and 8 repeats gave
+7 failures — 6 in Firefox **before the changed steps** (the score never reached `ready` within 30 s,
+or the settle wait timed out: the machine was saturated) and 1 in Chromium in the unchanged test
+`:75` (a paused position of 500 ms instead of 598 ms: alphaTab moves the player back to the start
+of the beat after Pause, MUSIC_ENGINE.md §5.1, and under that load the reading came late). These
+are load failures outside the transport fix; at the worker count CI and the full suite use, every
+run passed. `:75`'s paused-position assertion is a candidate for the same treatment if CI ever
+shows it (not observed).
+
+Full validation: §13.
+
+## 4. A10 / D1 — implicit `repeatStart`
+
+| | |
+|---|---|
+| Requirement | ROADMAP §Phase 1 (S5 bullet): "implement and verify the implicit Playback Score `repeatStart` for D1 (report a failure to the owner, no silent change of semantics)"; exit criterion E3 "Timeline parity tests (S5) pass" |
+| Decisions | A10 (MHD invariant 7 kept: `\|: 1 2 :\| 3 4 :\|` plays `0 1 2 1 2 3 4 3 4 5`; the Playback Score *may* insert an implicit start); **A29** (deferred: the inserted start makes the Playback MIDI follow MHD, but alphaTab builds its cursor lookup from the Render Score before `midiLoad`, so cursor and audio diverge; no synthetic sign, no alphaTab internals); A37 (the MHD order is authoritative; the S5 criterion is not claimed for these scenarios) |
+| Implementation (verified) | no implicit start in either Score; such documents play in alphaTab's order (`0 1 2 1 2 3 4 1 2 1 2 3 4 5`) with a playback warning; the timeline, NoteEvents and the MIDI export follow MHD |
+| Files and tests | `packages/music-engine/src/playback/to-playback-score.ts`, `repeat-order.ts`; `s5-parity.test.ts` (scenario `repeat-end-after-repeat` documented as an exception), `timeline-parity.test.ts` |
+| What is affected | only documents with a repeat end that has no own repeat start after an earlier repeat end (outside one ending group). How often such files occur in practice: **unknown** (assumption: rare; GP/MusicXML usually write explicit starts) |
+
+**Options.**
+1. **Close E3 with the documented exception (A29 stays).** Phase 1 accepts that these documents play
+   alphaTab's order in the browser, with a warning, while MusicHub's timeline, MIDI export and
+   NoteEvents follow MHD. A10 moves to a later phase (it needs MusicHub's own cursor/timeline
+   control, e.g. with the Phase 3 RenderScheduler). *Compatibility:* none changes; MHD semantics stay.
+   *Maintenance:* the exception stays in the parity suite.
+2. **Implement A10 now.** Needs a way to keep cursor and audio in sync without a synthetic repeat sign
+   or alphaTab internals — no such way is known (A29). A research task with an uncertain outcome.
+3. **D1-b: adopt alphaTab's order as MHD semantics.** Changes invariant 7 (a format semantic) before
+   the stability declaration; the timeline, the MIDI export and NoteEvents change for these
+   documents; e.g. 23 played bars for 5 written in `|: 0 1 :| 2 :| 3 :| 4` (A37).
+4. **D1-c: require an explicit `repeatStart`.** A new validation rule; importers would have to add a
+   repeat start (changing the notation) or refuse such files.
+
+**Recommendation:** option 1 — amend the S5 bullet and E3 to "S5 parity passes with the A29
+exception", and move A10 to Phase 3. It keeps the Render/Playback Score separation and the authored
+document intact and costs nothing now. **Blocks Phase 1** until decided (E3 as written).
+
+## 5. E1 — fixture inventory
+
+**What E1 refers to (verified wording; scope not broadened).** E1 says "Fixtures import, render and
+play correctly in Chrome, Firefox and Safari" and names no files. The fixtures the roadmap defines
+are the Phase 0 sets (ROADMAP §Phase 0 deliverables): the hand-written MHD v1 fixtures and the
+"legally usable import fixtures (own or public-domain GP3–8 and MusicXML files)". Under OQ2/OQ3 no
+GP3–GP8 import fixture exists; the import set is the 14 original MusicXML files
+(`packages/music-engine/fixtures/import/musicxml/`, licences in `SOURCES.md`). "Import" applies to
+these; the MHD fixtures are opened by the reader. The owner should confirm this reading (decision
+E1).
+
+| Fixture | Tests | Covers | Browser test today | Essential? |
+|---|---|---|---|---|
+| `mx01-notes-rests` | note and rest values, dotted, whole-measure rest | import, render, playback timing | none | yes |
+| `mx02-meter-key` | 4/4→3/4→6/8, keys G→F→Am, accidentals | signatures, key changes | none | yes |
+| `mx03-ties-tuplets` | ties across/within bars, triplets | ties, tuplet timing | none | yes |
+| `mx04-voices-staves` | grand staff, two voices | staves, voices, piano | none | yes |
+| `mx05-tempo-dynamics` | tempo 90→120 mid-bar, p/mf/ff | tempo map, dynamics in playback | none | yes |
+| `mx06-articulations` | staccato, accents, tenuto, fermata | articulations (render), playback effects | none | yes |
+| `mx07-repeats-navigation` | repeat with endings, segno, D.S. al Coda | playback order, cursor | none | yes |
+| `mx08-guitar-tab` | TAB staff, string/fret, chord | tablature render, guitar playback | none | yes |
+| `mx09-multiple-parts` | flute and cello | multi-track | **yes** (many specs) | yes |
+| `mx10-grace-notes` | grace notes before/on the beat | grace timing | none | yes |
+| `mx11-percussion` | GM drums | percussion render and sound | none | yes |
+| `mx12-transposing` | B♭ clarinet | transposition (written vs sounding) | none | yes |
+| `mx13-lyrics-slur` | lyrics, slur | lyrics render | none | optional (no playback meaning) |
+| `mx14-compressed` | `.mxl` container of mx01 | container import | none | yes (import path) |
+| MHD `band-repeats`, `guitar-basic`, `piano-grand-staff`, `notation-semantics` | the MHD v1 fixtures | reader, render, play | band-repeats, guitar-basic, piano (open); notation-semantics none | yes |
+
+Also used in browser tests: `e2e/fixtures/attribution-12-bars.musicxml`, `guitar-and-piano.musicxml`,
+`custom-drum.musicxml`, GP7 export fixtures `band.gp` and `synthetic-fingering.gp` (re-import).
+
+**External validation needed for every essential row:** open, render, play in Google Chrome, a Firefox
+release and Safari, and listen. **Minimum procedure:** for each browser, record its version and OS;
+for each fixture: drop it on `/studio/local` (a production build, `pnpm build && pnpm --filter
+@musichub/web start`), confirm the status line "… is ready to play", the track names, the notation
+visible, Play → audible sound matching the expected content in `fixtures/import/expected/<name>.json`
+(note order, tempo, repeats), Pause/Play/Stop; note any warning. Evidence: a table per browser in a
+dated audit section. **Recommendation:** also add the 13 MusicXML fixtures and `notation-semantics`
+to the Playwright suite (one parametrised spec: import, render, play, no errors) so the automated
+browser evidence covers the same list — a small, cohesive test task.
+
+**Blocks Phase 1:** the decision on the list does; the real-browser runs do.
+
+## 6. OQ2 — GP7 export verification without Guitar Pro
+
+| | |
+|---|---|
+| Requirement | E2a "GP7 export opens in third-party apps"; PROJECT_SPEC §2.1: the export targets GP7/GP8; OQ2: no Guitar Pro purchased; ROADMAP "open verification risk" |
+| Implementation | `exportGp7` (Render Score → alphaTab's GP7 writer; A44–A48); `/studio/local` *Download Guitar Pro file* |
+| Evidence (verified) | 14 committed fixtures byte-checked (`fixtures/export/gp7/`, `fixtures.test.ts`), GPIF structure tests, alphaTab re-import round trip (internal, not independent); MuseScore 4.7.8: the 2026-12-09 manual check covered 13 files (one fixture was added later; `synthetic-percussion.gp` changed after two defects it found were fixed); **re-run 2026-12-16 on all 14 current files: every file opens, exit code 0, no log errors, expected parts** (open-level only, not the note-by-note comparison of 12-09); gap audit: no open MusicHub defect (COVERAGE.md) |
+| Not verified | anything in Guitar Pro 7 or 8 |
+
+**Why MuseScore is not Guitar Pro (verified in the README):** MuseScore maps Guitar Pro's
+instrument types to its own, drops staff views, ghost notes and drum techniques, pads pickups — its
+results say nothing about Guitar Pro's reading, and Guitar Pro may reject or repair what MuseScore
+accepts.
+
+**Options.**
+1. **The README checklist in Guitar Pro 7 or 8** by the owner or a trusted person with a licence
+   (or a vendor trial, if one is available — not checked here). Closes E2a as written.
+2. **Accept MuseScore + the internal round trip for Phase 1, and move the Guitar Pro check to Phase 7**
+   (before v1.0, like A17's import evidence). E2a is reworded ("opens in an independent GP7 reader");
+   the product must not claim Guitar Pro compatibility until the check is done.
+3. **Other readers** (e.g. TuxGuitar, which reads older Guitar Pro formats; whether its release reads
+   GP7 `.gp` files is not established here) — adds a second independent reader, still not Guitar Pro.
+
+**Recommendation:** option 1 if any Guitar Pro access exists within reach; otherwise option 2 with
+the explicit "no compatibility claim" condition. **Blocks Phase 1** until decided.
+
+## 7. E2b — MIDI readers
+
+| Reader | What it verifies (verified) | Result |
+|---|---|---|
+| **Apple AudioToolbox** (`MusicSequenceFileLoad`, macOS 26.7.3; `check/audiotoolbox-dump.swift` + `check/compare.py`) | the operating system's SMF parser reads resolution, tempo map, time and key signatures, track names, copyright, every controller and program change, every note (start, channel, key, velocity, length) and End of Track — compared exactly with the intended events in `<name>.expected.json`; negative controls fail as expected | 2026-12-09: 14/14 ok; **re-run 2026-12-16 on the current files: 14/14 ok** |
+| **MuseScore 4.7.8** (`mscore -o x.mscx x.mid`) | a notation application imports every file: parts, programs, tempos, time signatures, bars | 2026-12-09: 14/14; **re-run 2026-12-16: 14/14 open, exit 0, expected parts (18 for `many-tracks-17`)** |
+
+Together: one exact structural reader and one real application. **Not shown:** any DAW import, any
+Windows or Linux reader, any listening. **Recommendation:** the owner confirms that the two readers
+satisfy "opens in third-party apps" for Phase 1 (they do as written); a DAW import (e.g. GarageBand
+or Logic on macOS, not installed here) is a cheap optional strengthening. **Blocks Phase 1** only as
+the owner's confirmation.
+
+## 8. Dark-theme attribution
+
+| | |
+|---|---|
+| Requirement | ROADMAP §Phase 1: "A Playwright test asserts that the alphaTab attribution is visible and not clipped on a fixture with > 10 bars, **in light and dark themes**" |
+| Implementation | `apps/web/e2e/attribution.spec.ts` + `support/attribution.ts`: light theme only; its header: "the dark theme waits for `applyTheme`" |
+| Why it waited | notation colours are applied once, at creation (owner decisions Q1–Q4, PR #48: no runtime `applyTheme`); the plan assumed a dark *notation* theme |
+| What changed since (verified) | owner decision **T4**: the notation paper is light in both app themes; `notation-colours.spec.ts` checks that with the app in dark theme the notation uses the light tokens and the paper stays light |
+| What is missing | a run of the attribution check with the **app** in dark theme (`data-theme="dark"` before the score opens) |
+
+**Options.** (a) the dark-theme requirement means the app's dark theme with the light paper (T4):
+add that run to `attribution.spec.ts` (parametrise the theme; the measurement is unchanged) — a
+small test task, no product change; (b) it means a dark notation theme: build runtime re-theming
+(`applyTheme`), which contradicts T4 and is a feature. **Recommendation:** (a). **Blocks Phase 1**
+until the run exists (or the owner decides otherwise); the requirement is not removed.
+
+## 9. A6 — rimshot on GM 40
+
+| | |
+|---|---|
+| Decision reference | ADR-0002 A6 (open since Amendment 1); MUSIC_ENGINE.md §4.4 *Open owner decision: rimshot on GM 40* |
+| Current behaviour (verified) | MHD allows `drumTechnique: 'rimshot'` on GM 38 and 40; GM 38 → alphaTab articulation 91 (`Snare (rim shot)`); **GM 40 + rimshot keeps GM 40** in the Render Score, the Playback MIDI, NoteEvents and the GP7 file, and the technique is reported once (`unsupported`/warning); re-import gives a plain 40 (`src/integration/percussion-paths.test.ts`) |
+| Options | (a) keep: the right instrument sounds and is written, the mark is lost and reported; (b) map to 91: the mark appears but the sound and written instrument become the acoustic snare (38) — a change of the music; (c) a custom articulation on key 40 with a rim-shot symbol: drawn and sounding 40 in the app, but alphaTab's GP7 writer still writes its fixed kit, so the file loses it; needs a spike |
+| Format compatibility | none of the options changes the MHD format; (b) changes exported and played content |
+
+**Recommendation:** (a), recorded as the decision (it is today's behaviour). **Does not block Phase 1**
+(no exit criterion).
+
+## 10. MHD v1 stability (separate decision)
+
+**Readiness (verified, final exit audit §8):** S-1 duplicate members refused, S-5 unsafe extension
+integers refused, S-6 depth 512 (reader and validator), S-2 50 000 000 bytes, S-3 A56 choices
+unchanged, M5/M6/M9 respected, `schemaVersion` 1, CI green on `d494b16`, no declaration.
+**Known limitations that would be frozen:** non-integer literals read as the nearest double; strict
+schemas; no chord diagrams or styling (M16). **Before a declaration:** the owner's decision recorded
+in ADR-0002; `/studio/local` stays unlinked and undeployed until then (it is reachable by URL on any
+running build; `noindex`; no deployment workflow). **Recommendation:** decide it separately from
+Phase 1; ROADMAP lists "MHD v1 final" as a Phase 1 deliverable, so the owner should either declare it
+or state that Phase 1 closes with MHD v1 ready but undeclared (decision P1-MHD).
+
+## 11. Phase 1 completion criteria
+
+Phase 1 can be declared complete by the owner when:
+
+1. **E1:** the confirmed fixture list (§5) opens, renders and plays correctly in Google Chrome, a
+   Firefox release and Safari, recorded with versions (external).
+2. **Listening (A18):** sustain pedal, mute/solo and the fixtures' playback heard and recorded
+   (external; can be the same session as 1).
+3. **E2a:** Guitar Pro check done, or the OQ2 decision recorded (§6).
+4. **E2b:** the owner's confirmation of the two readers (§7).
+5. **E3:** the A10 decision recorded (§4); if "implement", the parity tests pass without the exception.
+6. **Attribution:** the dark-theme run (§8 option a) passing in three engines, or another owner
+   decision.
+7. **MHD v1:** declared, or the owner's statement that Phase 1 closes without the declaration (§10).
+8. **CI** green on `main` for the closing commit; the full local suite green.
+9. The owner's explicit declaration, recorded in ROADMAP.md.
+
+Not required for Phase 1 (recorded decisions): S3/A9 (Phase 3), hand-split playback (Phase 2),
+GP3–GP8 import evidence (Phase 7), persistence (Phases 3–4), A6 (no criterion).
+
+## 12. Consolidated owner decision table
+
+| ID | Decision | Options | Recommendation | Blocks Phase 1 |
+|---|---|---|---|---|
+| D-A10 | A10/D1 implicit `repeatStart` | close E3 with the A29 exception / implement / D1-b / D1-c | close with the exception; A10 to Phase 3 | yes |
+| D-E1 | the E1 fixture list | §5 reading (14 MusicXML + 4 MHD) / another list | confirm §5; add the missing fixtures to Playwright | yes |
+| D-OQ2 | GP7 verification | Guitar Pro checklist / MuseScore + round trip for Phase 1, Guitar Pro in Phase 7 / other readers | Guitar Pro if reachable, else the Phase 7 move with no compatibility claim | yes |
+| D-E2b | two MIDI readers suffice | confirm / require a DAW | confirm (DAW optional) | yes |
+| D-ATTR | dark-theme attribution | app dark theme with light paper (T4) / dark notation (`applyTheme`) | app dark theme; add the run | yes |
+| D-A6 | rimshot on GM 40 | keep / map to 91 / custom articulation | keep (today's behaviour) | no |
+| D-MHD | MHD v1 stability (S-4) | declare / keep undeclared | separate decision; before any exposure of `/studio/local` | per D-P1 |
+| D-P1 | Phase 1 completion | declare after §11 / not yet | after §11 | — |
+| (new) | Pause after the score ended reads `stopped`; Pause during startup keeps the previous state | keep / change the clock's reporting | keep (no defect found) | no |
+
+## 13. Validation of this branch
+
+| Check | Result |
+|---|---|
+| `pnpm format:check`, `git diff --check` | clean |
+| `pnpm depcruise` | no violations (460 modules, 1 482 dependencies) |
+| `pnpm turbo run lint typecheck test build --force --concurrency=4` | **36/36 tasks, 0 cached** |
+| music-model / music-engine | 925 passed / 2 653 passed, 7 skipped (2 new controller tests) |
+| web / ui / design-tokens / api-client | 125 / 61 / 50 / 2 passed |
+| spikes S2 / S6 | 677 passed, 4 skipped / 32 passed |
+| production build: `check:test-hooks absent` | absent (107 files scanned) |
+| `CI=1 pnpm test:e2e` (test build; Chromium, Firefox, WebKit; retries 1 as in CI) | web: **351 passed, 3 skipped, 0 failed, 0 flaky**; S1 spike: 2 passed |
+| test build: `check:test-hooks present` | present (114 files scanned) |
+| PHP `composer lint` | Pint passed, Larastan 0 errors |
+
+**Failures investigated (environment, not regressions).** Three earlier full turbo runs at the default
+concurrency did not complete while the machine's load average was 98–152 on 12 cores: twice the
+`@musichub/ui` Vitest browser runner lost its browser ("Browser connection was closed"; 35 of 61
+tests ran), once `s3-edit-loop.test.ts` *perf-300 is a valid MHD document* exceeded Vitest's 5 s
+default (6.2 s; **199 ms alone**). `packages/ui` is unchanged on this branch and passed 61/61 twice
+alone; the music-engine change is two added tests. With `--concurrency=4` every task passed. No
+timeout was changed. The pipeline's own parallelism (36 tasks, two browser runners) is the load
+source on this machine; CI runs the jobs separately.
