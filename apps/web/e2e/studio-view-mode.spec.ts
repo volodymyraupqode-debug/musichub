@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { cursorX, expectPlaybackAdvances } from './support/playback-progress';
+import { loopWholeScore } from './support/endless-playback';
 import { waitForScoreSettled } from './support/score-settled';
 
 // Studio view mode on `/studio/local` (MUSIC_ENGINE.md §5 *Studio view mode*): real user workflows
@@ -175,6 +176,8 @@ test('playback: play, pause, resume, stop; speed; mixer state kept through the f
     .getByRole('slider', { name: 'Flute volume' })
     .fill('60');
   await page.getByTestId('speed').selectOption({ label: '50 %' });
+  // The fixture lasts 4 s at this speed: loop it, so it cannot end before Pause under load.
+  await loopWholeScore(page, 1);
 
   const start = await cursorX(page);
   await button(page, 'Play').click();

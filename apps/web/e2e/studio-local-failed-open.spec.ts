@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { loopWholeScore } from './support/endless-playback';
 import { waitForScoreSettled } from './support/score-settled';
 
 // A file that cannot be opened never replaces the open score (MUSIC_ENGINE.md §3.4b *Studio*;
@@ -98,7 +99,8 @@ test('a broken Guitar Pro, MusicXML or other file after a valid score leaves the
     .click();
   await page.getByRole('checkbox', { name: `Show ${track}` }).uncheck();
   await page.getByTestId('zoom-in').click();
-  // The score lasts 4 s: pause early, well before its end.
+  // The score lasts 4 s: loop it (part of the session state), so it cannot end before Pause.
+  await loopWholeScore(page, 2);
   await button(page, 'Play').click();
   await expect
     .poll(async () => Number(await clock(page).getAttribute('data-ms')), { timeout: 15_000 })
@@ -113,14 +115,8 @@ test('a broken Guitar Pro, MusicXML or other file after a valid score leaves the
       return first === (await clock(page).getAttribute('data-ms'));
     })
     .toBe(true);
-  // Speed and the loop points (not turned on) are set after Pause.
+  // Speed is set after Pause.
   await page.getByTestId('speed').selectOption({ label: '50 %' });
-  await expect(page.getByTestId('loop-a')).toBeEnabled({ timeout: 10_000 });
-  await page.getByTestId('loop-a').fill('1');
-  await page.getByTestId('loop-b').fill('2');
-  await expect(page.getByTestId('loop-message')).toHaveText(
-    'Loop points set. Turn the loop on to repeat them.',
-  );
   const before = await snapshot(page, track);
   expect(before.trackShown).toBe(false);
   expect(before.trackMute).toBe('true');

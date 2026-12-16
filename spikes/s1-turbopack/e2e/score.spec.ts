@@ -47,9 +47,15 @@ test('renders both tracks and switches the alphaTab theme', async ({ page }, tes
   await expect
     .poll(async () => (await readProbes(page)).renderFinished)
     .toBeGreaterThan(loaded.renderFinished);
-  const dark = await svgColors(page);
-  expect(dark).toContain('#E6EDF3');
-  expect(dark).not.toContain('#1F2328');
+  // alphaTab inserts the re-rendered SVG parts shortly after its render counter changes, so the
+  // colours are read until the new rendering is in place (observed: an empty read in Playwright
+  // WebKit, 1 in 10 runs). The condition is the same as before: dark ink present, light ink gone.
+  await expect
+    .poll(async () => {
+      const dark = await svgColors(page);
+      return dark.includes('#E6EDF3') && !dark.includes('#1F2328');
+    })
+    .toBe(true);
 
   const final = await readProbes(page);
   testInfo.annotations.push(
