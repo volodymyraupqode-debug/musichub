@@ -840,7 +840,7 @@ readiness audit (`docs/audits/2026-12-16-mhd-v1-stability-readiness.md` §9). Th
   (invariant 22, `nesting-too-deep`).
 - **Versioning:** no `schemaVersion` bump. MHD v1 is pre-stability (A24) and no user document has
   been saved; the rules only refuse files that the earlier reader accepted ambiguously or lossily.
-- **Implementation status:** branch `phase1/mhd-v1-format-decisions`, not merged (MUSIC_ENGINE.md
+- **Implementation status:** branch `phase1/mhd-v1-format-decisions`; merged, PR #77 (MUSIC_ENGINE.md
   §3.3 invariants 21–22, §3.4b). The canonical form, the schema, the JSON Schema and every golden are
   unchanged; one seeded test input (`1e21` in generated extension data) was replaced because it is
   no longer valid MHD.
