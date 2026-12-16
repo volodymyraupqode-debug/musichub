@@ -256,6 +256,26 @@ test('a MusicHub file that cannot be opened leaves the open score open, playable
       content: null,
       message: 'The file is larger than 50 MB and cannot be opened.',
     },
+    // Owner decisions S-1, S-5, S-6 (2026-12-16).
+    {
+      name: 'duplicate.mhd.json',
+      content: JSON.stringify(band).replace('{', '{"format":"other",'),
+      message:
+        'The file names the same field twice in one object, so it cannot be read unambiguously.',
+    },
+    {
+      name: 'big-number.mhd.json',
+      content: JSON.stringify(band).replace(/}$/, ',"extensions":{"acme.n":9007199254740993}}'),
+      message: 'The document is not a valid MusicHub document.',
+    },
+    {
+      name: 'deep.mhd.json',
+      content: JSON.stringify(band).replace(
+        /}$/,
+        `,"extensions":{"acme.deep":${'['.repeat(600)}${']'.repeat(600)}}}`,
+      ),
+      message: 'The file is nested more than 512 levels deep and cannot be opened.',
+    },
   ];
   for (const { name, content, message } of cases) {
     if (content === null) await page.getByLabel('Score file').setInputFiles(big);

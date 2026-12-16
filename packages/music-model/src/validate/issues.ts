@@ -85,6 +85,13 @@ export const ISSUE_CODES = {
   textBlank: 'text-blank',
   /** An extension key in the reserved `musichub.` namespace (owner decision M12). */
   extensionNamespaceReserved: 'extension-namespace-reserved',
+  /**
+   * An extension number that is an integer outside ±(2^53 − 1): JSON readers that use IEEE-754
+   * doubles cannot keep it exactly (owner decision S-5, ADR-0002 A57).
+   */
+  extensionNumberUnsafe: 'extension-number-unsafe',
+  /** The document nests deeper than `MHD_MAX_NESTING_DEPTH` (512; owner decision S-6, A57). */
+  nestingTooDeep: 'nesting-too-deep',
   drumTechniquePitchMismatch: 'drum-technique-pitch-mismatch',
   drumTechniqueNotPercussion: 'drum-technique-not-percussion',
   brushLongerThanBeat: 'brush-longer-than-beat',

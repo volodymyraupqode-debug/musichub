@@ -215,3 +215,19 @@ S-3 = O-3, S-4 = O-4; S-5 and S-6 are new.
 **Ready for an explicit stability decision:** yes, as a decision package — the implementation is
 verified (§2) and the remaining questions are listed with evidence. Declaring stability before
 S-1, S-5 and S-6 are decided would freeze behaviours that are currently accidental.
+
+## 10. Owner decisions taken (2026-12-16, added after the audit; the findings above are unchanged)
+
+| ID | Decision | Implementation |
+|---|---|---|
+| S-1 | reject duplicate member names (option B) | reader `duplicate-member`, structure scan before `JSON.parse` |
+| S-2 | 50 000 000 bytes for client and server | API.md, DATABASE.md; implementation unchanged |
+| S-3 | all recorded A56 choices confirmed | ADR-0002 A57 |
+| S-4 | stability declaration deferred to a separate decision | nothing declared |
+| S-5 | reject unsafe integers in extensions | invariant 21, `extension-number-unsafe` |
+| S-6 | maximum nesting depth 512 | as PHP counts it (≤ 511 containers); reader `too-deep`, invariant 22 `nesting-too-deep` |
+
+Recorded in ADR-0002 Amendment 23 (A57); implemented on branch `phase1/mhd-v1-format-decisions`,
+not merged. Rows #5, #11 and #12 of §2 and risks C-1 to C-3 of §6 are resolved there; C-4 (BOM,
+empty objects and re-encoding on a future server) and the conditions of §7 that depend on the
+declaration remain. MHD v1 is not declared stable.

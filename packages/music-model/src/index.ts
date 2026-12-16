@@ -110,6 +110,7 @@ export {
   MHD_FILE_EXTENSION,
   MHD_FILE_EXTENSIONS,
   MHD_MAX_FILE_BYTES,
+  MHD_MAX_NESTING_DEPTH,
   MHD_MEDIA_TYPE,
   copyDocumentWithNewId,
   hasMhdFileExtension,

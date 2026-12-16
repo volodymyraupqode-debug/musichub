@@ -810,3 +810,37 @@ The original decision, Amendments 1–21 and A1–A55 are unchanged except where
 - **Implementation of M1, M2, M10, M13 (WP2, branch `phase1/mhd-canonical-writer-reader`; merged, PR #74):** `serializeDocument` and `parseDocument` in `music-model` (MUSIC_ENGINE.md §3.4b). Choices made within the approved contract, for the owner's review: extension keys are sorted by UTF-16 code units (JavaScript's default, as RFC 8785); strings and numbers are written as `JSON.stringify` writes them (−0 as `0`); "50 MB" is 50 × 10⁶ bytes (the stricter reading; API.md gives no byte count); the reader ignores one leading BOM (the writer never writes one); duplicate member names follow `JSON.parse` (the last wins); a file is routed to the reader when its content is a JSON object (name and media type unused). `migrate()` stays the only loading path. MHD v1 is still **not** declared stable.
 - **Implementation of M1, M10, M11 in Studio (WP3, branch `phase1/studio-mhd-integration`; merged, PR #75):** `/studio/local` opens MusicHub files by content through the existing file input and drop zone (every id kept), *Download MusicHub file* writes the open document through `serializeDocument` (`<title>.mhd.json`, `application/json`), and *Save as copy* downloads `copyDocumentWithNewId` (new in `music-model`: a new UUIDv7 document id, element ids kept) without changing the open document (MUSIC_ENGINE.md §3.4b *Studio*). Choices for the owner's review: element ids are kept in a copy (M10 allows it; they are unique per document); a file that cannot be opened keeps an open score and its session state, for every format (owner decision 2026-12-13; before, a file the importer refused ended it); a failed player load of a valid document restores the previous score and its session by reloading it (owner decision 2026-12-15; transactional replacement in `apps/web`, no engine change); a file above 50 MB that starts like JSON is refused before it is read; the file input keeps no `accept` filter (DESIGN_SYSTEM.md §6). Nothing is saved; MHD v1 is not declared stable.
 - **Studio replacement concurrency (branch `phase1/studio-replacement-race`; merged, PR #76; D-1 of the 2026-12-15 readiness audit):** latest request wins, with one committed fallback (MUSIC_ENGINE.md §3.4b *Concurrency*); no MHD format, schema or decision change.
+
+## Amendment 23 (2026-12-16): MHD v1 stability-readiness decisions (S-1–S-6)
+
+The original decision, Amendments 1–22 and A1–A56 are unchanged except where A57 tightens the
+reader and validator. On 2026-12-16 the owner decided the six questions of the MHD v1 stability
+readiness audit (`docs/audits/2026-12-16-mhd-v1-stability-readiness.md` §9). This amendment does
+**not** declare MHD v1 stable.
+
+### A57. MHD v1 file rules completed (approved)
+
+- **S-1** duplicate JSON member names are refused: a name repeated in one object, at any depth and
+  however it is escaped, makes `parseDocument` refuse the file (`duplicate-member`). Implemented as a
+  one-pass structure scan before `JSON.parse` (`packages/music-model/src/file/structure.ts`); the
+  writer never writes duplicates.
+- **S-2** the size limit is **50 000 000 bytes** of UTF-8 (decimal megabytes; not 50 MiB =
+  52 428 800) for the client and the server (API.md, DATABASE.md). `MHD_MAX_FILE_BYTES` unchanged.
+- **S-3** the A56 implementation choices are confirmed: extension keys sorted by UTF-16 code units;
+  numbers and strings as `JSON.stringify` writes them (−0 as `0`); one leading BOM ignored on
+  reading and never written; element ids kept in a copy; content decides the reader.
+- **S-4** the stability declaration is deferred to a separate owner decision. Production saving stays
+  unavailable (A24), and `/studio/local` must not be linked or deployed before the declaration.
+- **S-5** extension numbers that are integers outside ±(2^53 − 1) are refused (invariant 21,
+  `extension-number-unsafe`), not rounded.
+- **S-6** the maximum nesting depth is 512, counted as PHP's `json_decode` counts its `depth`: at
+  most 511 arrays and objects inside each other, the root object included, so every accepted
+  document decodes with `json_decode`'s default depth. The reader refuses deeper text before
+  parsing (`too-deep`); `validateDocument` refuses a deeper document before the schema runs
+  (invariant 22, `nesting-too-deep`).
+- **Versioning:** no `schemaVersion` bump. MHD v1 is pre-stability (A24) and no user document has
+  been saved; the rules only refuse files that the earlier reader accepted ambiguously or lossily.
+- **Implementation status:** branch `phase1/mhd-v1-format-decisions`, not merged (MUSIC_ENGINE.md
+  §3.3 invariants 21–22, §3.4b). The canonical form, the schema, the JSON Schema and every golden are
+  unchanged; one seeded test input (`1e21` in generated extension data) was replaced because it is
+  no longer valid MHD.
