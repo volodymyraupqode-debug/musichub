@@ -337,3 +337,26 @@ Not proposed: refactors, new features, Phase 2 work.
    1 closes without it (the roadmap lists "MHD v1 final" as a Phase 1 deliverable).
 8. **CI** green on `main` for the closing commit; the full local suite green.
 9. The owner's explicit declaration, recorded in ROADMAP.md.
+
+## 12. Resolution (2026-12-17, added after the audit; the findings above are unchanged)
+
+Recorded in ADR-0002 Amendment 24 (A58); implemented on `phase1/closure-decisions`, not merged.
+
+| Item | Decision | Status now |
+|---|---|---|
+| A10 / D1 (E3) | accept the A29 exception; A10 to Phase 3 | **resolved for Phase 1** (E3 closed with the exception) |
+| E1 fixture list | 14 MusicXML + 4 MHD | **decided**; `studio-local-import-fixtures.spec.ts` opens, renders and plays all 14 MusicXML fixtures and 3 of the 4 MHD fixtures in Playwright Chromium, Firefox and WebKit; `notation-semantics.mhd.json` fails to render — **new defects D-2 and D-3, open** (decision package §15) |
+| OQ2 (E2a) | without Guitar Pro access: MuseScore + internal round trip as supporting evidence; no Guitar Pro claim; direct check to Phase 7 | **decided**; no Guitar Pro access recorded, so the fallback applies; PROJECT_SPEC §2.1 and the GP7 README say so |
+| E2b | two MIDI readers suffice; DAW optional | **resolved** |
+| Dark-theme attribution | app dark theme, light paper (T4) | **resolved**: `attribution.spec.ts` dark run passes in three engines |
+| A6 rimshot on GM 40 | keep; the lost mark documented | **resolved** (MUSIC_ENGINE.md §4.4, COVERAGE.md) |
+| Transport test flakes (N2) | — | **resolved** (tests only; `572e16d`) |
+| MHD v1 stability | not declared; separate decision | open (owner) |
+| Phase 1 | not complete until every gate is satisfied | open |
+
+**Still required before Phase 1 can be declared complete:** the E1 runs in Google Chrome, a Firefox
+release and Safari on the 18 fixtures; the listening check with real audio (A18 sustain pedal,
+mute/solo, playback); the legal review of `/legal/notices` (required before any build is shown to
+users — the owner decides whether it gates the Phase 1 declaration); the MHD v1 decision or the
+owner's statement that Phase 1 closes without it; CI green on the closing commit; the owner's
+declaration.

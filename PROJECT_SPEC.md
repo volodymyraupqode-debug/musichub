@@ -78,7 +78,7 @@
 |---|---|---|
 | Guitar Pro 3–5 (`.gp3 .gp4 .gp5`) | ✅ | ❌ |
 | Guitar Pro 6 (`.gpx`) | ✅ | ❌ |
-| Guitar Pro 7/8 (`.gp`) | ✅ | ✅ (`Gp7Exporter`; opens in GP7/GP8 only, not in GP5/6) |
+| Guitar Pro 7/8 (`.gp`) | ✅ | ✅ (`Gp7Exporter`; target: opens in GP7/GP8 only, not in GP5/6 — **not yet verified in Guitar Pro**; no compatibility claim until the Phase 7 check, ADR-0002 A58) |
 | MusicXML (`.xml .musicxml .mxl`) | ✅ | ❌ not in v1 (Q3 resolved: post‑v1; alphaTab has no exporter) |
 | Capella (`.capx`) | ✅ | ❌ |
 | alphaTex (text) | ✅ | ✅ |

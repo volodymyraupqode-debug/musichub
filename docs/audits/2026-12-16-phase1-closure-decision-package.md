@@ -324,3 +324,75 @@ default (6.2 s; **199 ms alone**). `packages/ui` is unchanged on this branch and
 alone; the music-engine change is two added tests. With `--concurrency=4` every task passed. No
 timeout was changed. The pipeline's own parallelism (36 tasks, two browser runners) is the load
 source on this machine; CI runs the jobs separately.
+
+## 14. Owner decisions taken (2026-12-17; the analysis above is unchanged)
+
+Recorded in ADR-0002 Amendment 24 (A58); implemented on `phase1/closure-decisions`, not merged.
+
+| Item | Decision | Status now |
+|---|---|---|
+| A10 / D1 (E3) | accept the A29 exception; A10 to Phase 3 | **resolved for Phase 1** (E3 closed with the exception) |
+| E1 fixture list | 14 MusicXML + 4 MHD | **decided**; `studio-local-import-fixtures.spec.ts` opens, renders and plays all 14 MusicXML fixtures and 3 of the 4 MHD fixtures in Playwright Chromium, Firefox and WebKit; `notation-semantics.mhd.json` fails to render — **new defects D-2 and D-3, open** (decision package §15) |
+| OQ2 (E2a) | without Guitar Pro access: MuseScore + internal round trip as supporting evidence; no Guitar Pro claim; direct check to Phase 7 | **decided**; no Guitar Pro access recorded, so the fallback applies; PROJECT_SPEC §2.1 and the GP7 README say so |
+| E2b | two MIDI readers suffice; DAW optional | **resolved** |
+| Dark-theme attribution | app dark theme, light paper (T4) | **resolved**: `attribution.spec.ts` dark run passes in three engines |
+| A6 rimshot on GM 40 | keep; the lost mark documented | **resolved** (MUSIC_ENGINE.md §4.4, COVERAGE.md) |
+| Transport test flakes (N2) | — | **resolved** (tests only; `572e16d`) |
+| MHD v1 stability | not declared; separate decision | open (owner) |
+| Phase 1 | not complete until every gate is satisfied | open |
+
+**Still required before Phase 1 can be declared complete:** the E1 runs in Google Chrome, a Firefox
+release and Safari on the 18 fixtures; the listening check with real audio (A18 sustain pedal,
+mute/solo, playback); the legal review of `/legal/notices` (required before any build is shown to
+users — the owner decides whether it gates the Phase 1 declaration); the MHD v1 decision or the
+owner's statement that Phase 1 closes without it; CI green on the closing commit; the owner's
+declaration.
+
+## 15. New defects found by the E1 browser coverage (2026-12-17)
+
+**D-2 — a valid MHD fixture is not drawn in the browser (blocking E1).** Opening
+`packages/music-model/fixtures/v1/notation-semantics.mhd.json` in `/studio/local` draws nothing in
+Playwright Chromium, Firefox and WebKit: alphaTab's render worker logs `TypeError: Cannot set
+properties of undefined (setting 'slurDestination')` (`Note.chain`) and no SVG appears.
+
+- *Root cause (verified in alphaTab 1.9.0's code, `dist/alphaTab.core.mjs`):* the browser renders in
+  a worker, which rebuilds the Score from serialized data; there `Note.chain` links a slur by looking
+  up its start among the notes it has already visited, in staff → bar → voice → beat → note order.
+  A slur whose end comes earlier in that order than its start — an end on an earlier staff, or in an
+  earlier voice of the same bar — finds no start and throws. The fixture holds such cross-staff and
+  cross-voice slurs (valid MHD, A21). Node renders the same Score in-process with direct links, so
+  every Node render test passes. The same alphaTab limitation was already known for the GP7 writer
+  (A46, whose guard test documents the crash) and the GP7 export removes all slurs; it had not been
+  connected to the browser render path.
+- *Scope:* any document with a slur ending on an earlier staff or in an earlier voice of its bar. MHD
+  allows them (A21); imports from GP or MusicXML can produce them.
+- *Candidate fix (prototyped, then reverted — kept as `docs/audits/2026-12-16-phase1-closure/d2-slur-order-fix.patch`, not applied):* in the Render Score adapter
+  (`packages/music-engine/src/render/tracks.ts` `linkSlurs`), leave out a slur whose end alphaTab
+  would link before its start and report it (`unsupported`/warning, `track.slurs`), as the adapter
+  already does for slurs alphaTab cannot hold (one start and one end per note). The MHD document
+  keeps the slur; only the drawing loses it. Effect measured: the browser draws the fixture; five
+  engine tests change — two Render Score goldens (`synthetic-slurs`, `mhd-notation-semantics`), two
+  intent tests that assert cross-staff and cross-voice slurs are linked, and the A46 guard test, which
+  builds its crash through `toAlphaTab` and would have to build it directly.
+- *Why not committed:* it changes the approved Render Score behaviour for A21's cross-staff and
+  cross-voice slurs (the intent tests pin "linked"). **Owner decision D-SLUR:** (a) leave such slurs
+  out of the drawing and report them (recommended; no format change; the only option within
+  alphaTab's public API); (b) keep them and accept that such documents cannot be drawn in the
+  browser (not acceptable for E1); (c) render without the worker (a performance and architecture
+  change, not evaluated); patching alphaTab is excluded (ADR-0002).
+
+**D-3 — the Studio reports "ready" when the render worker fails (open).** For the same file the
+status line says "notation-semantics.mhd.json is ready to play: 2 tracks." with no error, although
+nothing is drawn: the PlaybackController resolves the load when the player is ready, and an error
+inside alphaTab's render worker is reported only through alphaTab's error event, which the load does
+not observe. Fixing it means surfacing render-worker errors as a load failure (with the rollback of
+§3 of the Studio contract); it is independent of D-2 and should land in the same task.
+
+**Test status:** `apps/web/e2e/studio-local-import-fixtures.spec.ts` marks the `notation-semantics`
+case with `test.fail` (expected to fail; Playwright reports an unexpected pass once D-2 is fixed). Its
+SVG wait is shorter than the test timeout so that the failure is an assertion, not a timeout.
+
+**Effect on Phase 1:** E1 cannot be met for the confirmed fixture list until D-2 is fixed (the
+fixture does not render in any browser), and D-3 is a correctness defect of the Studio. Both are
+blocking; the recommended fix is one cohesive task (D-2 option (a), D-3 error surfacing, the five
+test updates, a browser regression without `test.fail`).
