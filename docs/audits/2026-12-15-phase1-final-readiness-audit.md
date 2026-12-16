@@ -444,3 +444,12 @@ Phase 1 exit audit (§14), AGENTS.md (status line). Uncommitted.
   (`studio-local-template-mhd.spec.ts`).
 - Everything else in §6–§8 is unchanged: no external validation was performed, no owner decision
   was taken, MHD v1 is not declared stable and Phase 1 is not complete.
+
+## 11. Follow-up: MHD v1 stability readiness (2026-12-16)
+
+The decision package for the MHD v1 stability declaration is `docs/audits/2026-12-16-mhd-v1-stability-readiness.md` (baseline `d8e9899`). It verifies
+the implemented contract item by item, compares the duplicate-member policies with a JS/PHP probe
+and a rejection prototype, pins the size limit as 50 000 000 bytes (not 50 MiB) in the
+documentation, and adds two open questions (extension integers outside ±(2^53 − 1); a maximum
+nesting depth). It carries O-1 to O-4 (§6.2) forward as S-1 to S-4. The findings above are unchanged; MHD v1
+is not declared stable.

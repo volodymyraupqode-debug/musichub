@@ -1,0 +1,15 @@
+duplicate member, last differs       ok {"a":2}
+duplicate schemaVersion 2 then 1     ok {"format":"musichub","schemaVersion":1}
+escaped spelling of the same name    ok {"a":2}
+__proto__ member                     ok {"__proto__":{"x":1},"y":2} own=__proto__,y
+UTF-8 byte order mark                ok {"a":1}
+invalid UTF-8 byte in a string       error TypeError: The encoded data was not valid for encoding utf-8
+lone surrogate escape                ok {"a":"\ud800"}
+integer minus zero                   ok {"n":0} (Object.is -0: true)
+float minus zero                     ok {"n":0} (Object.is -0: true)
+integer above 2^53                   ok {"n":9007199254740992}
+float with zero fraction             ok {"n":1}
+number overflow                      ok {"n":null}
+empty object value                   ok {"e":{},"l":[]}
+slash and non-ASCII text             ok {"t":"a/b é 𝄞"}
+nesting depth 600                    ok {"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"x":{"...

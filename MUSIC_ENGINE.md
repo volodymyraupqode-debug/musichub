@@ -10,6 +10,10 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
+> **Changelog v0.2.72:** §3.3 and §3.4b: owner decisions S-1–S-6 of 2026-12-16 (ADR-0002 A57; branch `phase1/mhd-v1-format-decisions`, not merged): duplicate member names refused (`duplicate-member`), extension integers outside ±(2^53 − 1) refused (invariant 21, `extension-number-unsafe`), nesting depth at most 512 as PHP counts it (invariant 22, `too-deep` before parsing, `nesting-too-deep` in validation), the server's size limit is 50 000 000 bytes (S-2), the A56 choices confirmed (S-3), the stability declaration deferred to a separate decision (S-4). No schema-version bump (pre-stability, A24). MHD v1 is **not** declared stable.
+>
+> **Changelog v0.2.71:** §3.4b and §4.3 corrected after the MHD v1 stability readiness audit (`docs/audits/2026-12-16-mhd-v1-stability-readiness.md`): the size limit is 50 000 000 bytes (not 50 MiB); `.mhd.json` is offered on the unlinked development route; merged statuses (PR #74–#76); duplicate members described as current behaviour, not an approved rule; new limitation on extension number range and nesting depth. No behaviour change; MHD v1 is **not** declared stable.
+>
 > **Changelog v0.2.70:** §3.4b *Studio*: replacement concurrency (branch `phase1/studio-replacement-race`, not merged; fixes D-1 of the 2026-12-15 Phase 1 final readiness audit): policy "latest request wins, with one committed fallback" (`apps/web/src/lib/studio/replacement.ts`) for file opens, new compositions and the benchmark bridge — every attempt has a generation, stale attempts change nothing, the committed score stays recoverable until a newer document commits, a failure while the player holds uncommitted content restores the committed score, and without a committed score the player's content is hidden. The Studio test hooks are compiled in only with `NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1` (the Playwright build) and absent from production builds (checked in CI). A template composition's MHD download and reopen is covered in the browser.
 >
 > **Changelog v0.2.69:** §3.4b Studio integration of MHD files (branch `phase1/studio-mhd-integration`, not merged; owner decisions M1, M10, M11, M13): `/studio/local` opens MusicHub files (`.mhd.json`, `.mhd`, `.json`, recognised by content) through the file input and the drop zone with every id kept; *Download MusicHub file* writes the open document unchanged (canonical, `<title>.mhd.json`, `application/json`); *Save as copy* downloads the same document under a new document id (`copyDocumentWithNewId`, new in `music-model`) and leaves the open score unchanged. A file that cannot be opened (any format: read, import, MHD parse or validation failure) leaves an open score and its session state in place; an MHD file above 50 MB is refused before it is read; a failed player load restores the previous score and its session. §3.4b WP2 marked merged (PR #74). MHD v1 is **not** declared stable; nothing is saved (A24).
@@ -434,6 +438,8 @@ Each invariant has stable issue codes (`ISSUE_CODES`); see `packages/music-model
 18. A `spelling` spells the note's pitch: its pitch class (step + alter) equals that of the stored `pitch` (on percussion tracks the GM key) or, on a stringed staff, of the pitch derived from string, fret, tuning and capo (`spelling-pitch-mismatch`, M4).
 19. A tuplet with `actual === normal` is not a tuplet and is invalid, also in a brush duration (`tuplet-degenerate`, M15). Grace rests are valid.
 20. Every string of the document, extension keys and values included, is well-formed Unicode (`text-not-well-formed`); `meta.title` and every track name contain a non-whitespace character (`text-blank`) (M3). No `musichub.*` extension key (`extension-namespace-reserved`, M12).
+21. Extension numbers that are integers lie within ±(2^53 − 1) (`extension-number-unsafe`; owner decision S-5, ADR-0002 A57): IEEE-754 readers cannot keep larger integers exactly, so they are refused rather than rounded; store such values as strings. Every number above 2^53 in magnitude is an integer, so this bounds every extension number.
+22. The document nests at most 512 levels as PHP's `json_decode` counts its depth — at most 511 arrays and objects inside each other, the root object included (`nesting-too-deep`; owner decision S-6, A57). Checked before the schema, iteratively, so deep input never reaches recursive code.
 
 Invariants 9 (opening bar), 13 (staves), 17–20 and the `musichub.` reservation are the MHD v1 format hardening (owner decisions 2026-12-12, ADR-0002 Amendment 22, A56; merged, PR #73). Invariants 14 and 15 are implemented in `validateDocument` (issue codes `repeat-pass-without-repeat-end` and `navigation-marker-duplicate`; Phase 1 PR 2). Invariant 16 uses `slur-endpoint-missing`, `slur-endpoint-other-track`, `slur-order-invalid` and `slur-duplicate` (Phase 1 PR 3a).
 
@@ -507,7 +513,7 @@ type TemplateResult =
 - **UI:** `/studio/local` *New composition…* (DESIGN_SYSTEM.md §6). The document opens through the same load path as an opened file. **Not saved:** MHD v1 is not declared stable, so there is no saving (A24); a new composition exists only in the open page until it is downloaded as Guitar Pro or alphaTex. The PlaybackController is created only by that load, never by the catalog or `createDocumentFromTemplate`.
 - **Evidence:** `packages/music-model/src/templates/templates.test.ts` (ids, metadata, no duplicate configuration, deep freeze, each instrument's configuration, validity with zero issues, every property of each generated document, rests filling every bar, determinism, independence, default ids, options and their boundaries, invalid options, unknown template, rests for every MHD time signature), the engine test above, `apps/web/src/lib/templates.test.ts` and `apps/web/e2e/studio-new-composition.spec.ts` (Playwright Chromium, Firefox, WebKit: the dialog, every template opened in the Studio, details applied, errors, keyboard, export and a file opened after it, light and dark theme, a 375 px viewport). Not verified: Safari, Google Chrome, a Firefox release; listening.
 
-### 3.4b MHD files (canonical writer and reader merged, PR #74; Studio integration on branch `phase1/studio-mhd-integration`, not merged)
+### 3.4b MHD files (canonical writer and reader merged, PR #74; Studio integration merged, PR #75; replacement concurrency merged, PR #76; MHD v1 not declared stable)
 
 Owner decisions M1, M2, M10, M11, M13 and M16 (2026-12-12, ADR-0002 A56) define the file format. The canonical writer, the reader and the file contract are implemented in `packages/music-model/src/file/` (WP2 of docs/audits/2026-12-12-mhd-v1-finalization-audit.md §6); `/studio/local` opens and downloads MusicHub files (WP3, *Studio* below). Downloads are files in the browser's downloads: nothing is saved in MusicHub or uploaded, and MHD v1 is **not** declared stable (A24).
 
@@ -515,10 +521,12 @@ Owner decisions M1, M2, M10, M11, M13 and M16 (2026-12-12, ADR-0002 A56) define 
 
 - **Extension and type (M1):** files are written as `.mhd.json`; `.mhd.json`, `.mhd` and `.json` are read, recognised by content (`format: "musichub"`), not by name. Downloads use `application/json`.
 - **Canonical form (M2):** UTF-8 without a BOM; compact JSON with a final newline; keys of MHD objects in schema order (the order `validateDocument` returns); extension keys sorted at every depth (array order kept). Only a document that validates without errors has a canonical form.
-- **Size (M13):** at most 50 MB uncompressed, the API limit (API.md); no limit on beats or notes.
+- **Size (M13):** at most 50 MB uncompressed, the API limit (API.md). Implemented as `MHD_MAX_FILE_BYTES` = 50 000 000 bytes of UTF-8 (decimal megabytes: 50 × 10⁶ bytes — not 50 MiB, which is 52 428 800 bytes): exactly 50 000 000 bytes is accepted, 50 000 001 is refused, by the writer and by the reader (before decoding). No limit on beats or notes. The server uses the same byte count (owner decision S-2, A57; no server path exists yet).
 - **Identity (M10):** opening a file keeps its document id and every element id. Only an explicit "save as copy" gives the document a new id (`copyDocumentWithNewId`; in Studio a download, *Studio* below).
 - **Studio export (M11):** the opened document unchanged. Session state (mixer, mute and solo, speed, loop, track view, layout, zoom, position) is not written (implemented, *Studio* below).
 - **Loading (M16):** `migrate()` is the only loading path (A25).
+- **Structure (S-1, S-6; A57):** a member name may appear only once in an object, at every depth (escaped spellings of one name are the same name); the nesting depth is at most 512 as PHP's `json_decode` counts it. Both are refused by the reader before parsing; the depth is also refused by the validator.
+- **Extension numbers (S-5; A57):** integers only within ±(2^53 − 1).
 
 **API** (pure TypeScript, package root of `@musichub/music-model`; text or bytes in memory, no I/O, Blob, file name or media type):
 
@@ -529,7 +537,7 @@ isMhdContentCandidate(content: string | Uint8Array): boolean
 hasMhdFileExtension(name: string): boolean
 copyDocumentWithNewId(document: MhdDocument, documentId?: string): CopyDocumentResult   // default generateDocumentId()
 MHD_FILE_EXTENSION = '.mhd.json'; MHD_FILE_EXTENSIONS = ['.mhd.json', '.mhd', '.json']
-MHD_MEDIA_TYPE = 'application/json'; MHD_MAX_FILE_BYTES = 50_000_000
+MHD_MEDIA_TYPE = 'application/json'; MHD_MAX_FILE_BYTES = 50_000_000; MHD_MAX_NESTING_DEPTH = 512
 
 type SerializeResult =
   | { ok: true; text: string; byteLength: number; issues: ValidationIssue[] }        // warnings only
@@ -537,7 +545,7 @@ type SerializeResult =
                           message: string; issues?: ValidationIssue[]; byteLength?: number } };
 type ParseResult =
   | { ok: true; document: MhdDocument; fromVersion: number; appliedSteps: readonly number[]; issues: ValidationIssue[] }
-  | { ok: false; error: { code: 'too-large' | 'empty-file' | 'invalid-encoding' | 'invalid-json' | 'read-failed'
+  | { ok: false; error: { code: 'too-large' | 'empty-file' | 'invalid-encoding' | 'invalid-json' | 'too-deep' | 'duplicate-member' | 'read-failed'
                                 | MigrationErrorCode; message: string; schemaVersion?: number; issues?: ValidationIssue[] } };
 ```
 
@@ -556,8 +564,10 @@ The output is a string; encoding it as UTF-8 (a `Blob`, `TextEncoder`) gives the
 1. **Size before decoding:** bytes over `MHD_MAX_FILE_BYTES` → `too-large`, before any decoding or parsing; text is measured in UTF-8 bytes (its length alone decides when it is over the limit, or at most a third of it).
 2. **Encoding:** bytes are decoded as strict UTF-8 (WHATWG fatal decoder: overlong forms, encoded surrogates, values above U+10FFFF, stray continuation bytes and truncated sequences → `invalid-encoding`); text with a raw lone surrogate → `invalid-encoding`. One leading BOM (U+FEFF) is ignored; the writer never writes one, so such a file is readable but not canonical. Other encodings (UTF-16 included) are not accepted.
 3. Nothing but JSON whitespace (zero bytes, a BOM only) → `empty-file`.
-4. `JSON.parse`; a syntax error → `invalid-json`.
-5. `migrate()` (§3.4), unchanged: `not-an-mhd-document`, `invalid-schema-version`, `unsupported-schema-version` (a newer file; the version is returned for the update prompt, nothing is downgraded), `migration-failed`, `invalid-document` with the validator issues, or the validated document with its warnings. The reader's success result is `migrate`'s.
+4. **Structure, before parsing** (one pass over the text, strings skipped correctly, no recursion): more than 511 arrays and objects open at once → `too-deep` ("The file is nested more than 512 levels deep and cannot be opened."; S-6).
+5. `JSON.parse`; a syntax error → `invalid-json`.
+6. A member name repeated in one object, at any depth, compared after decoding escapes → `duplicate-member` ("The file names the same field twice in one object, so it cannot be read unambiguously."; S-1). Reported only when the text is otherwise valid JSON.
+7. `migrate()` (§3.4), unchanged: `not-an-mhd-document`, `invalid-schema-version`, `unsupported-schema-version` (a newer file; the version is returned for the update prompt, nothing is downgraded), `migration-failed`, `invalid-document` with the validator issues, or the validated document with its warnings. The reader's success result is `migrate`'s.
 
 The document keeps its id, every element id, every extension (own `"__proto__"` keys included) and every authored value, `Note.velocity` included; text is not normalised (NFC and NFD stay distinct). `read-failed` covers an unexpected internal failure such as running out of memory.
 
@@ -565,7 +575,7 @@ The document keeps its id, every element id, every extension (own `"__proto__"` 
 
 **Save as copy (`copyDocumentWithNewId`, M10):** the document under a new document id (by default a fresh `generateDocumentId()`): every element id, extension (own `"__proto__"` keys included) and authored value is kept, the input is not mutated and the result shares no object with it (a fresh `validateDocument` parse). Refused: an id that is not a lowercase UUIDv7 (`invalid-document-id`), the original's own id (`same-document-id`), a document that does not validate (`invalid-document`, with the issues). Element ids stay because they are unique per document, so the copy's canonical file equals the original's except for the document id.
 
-**Studio (`/studio/local`; WP3, branch `phase1/studio-mhd-integration`, not merged; `apps/web/src/lib/mhd-file.ts`, `local-viewer.tsx`):**
+**Studio (`/studio/local`; WP3, merged, PR #75 and PR #76; `apps/web/src/lib/mhd-file.ts`, `local-viewer.tsx`):**
 
 - **Opening:** the existing "Score file" input and drop zone; no `accept` filter (DESIGN_SYSTEM.md §6), so `.mhd.json`, `.mhd` and `.json` are offered like every file. Content decides (`openLocalFile`): `isMhdContentCandidate` → `parseDocument` (every id kept, extensions and velocity kept), otherwise `importScore` exactly as before (a new document id). A JSON object that is not a valid MusicHub document is refused by the reader and never passed to the importer. The parsed document goes through the same load path as every score (`PlaybackController.load`, track view, mixer, navigation, the other downloads).
 - **Before reading:** a file above `MHD_MAX_FILE_BYTES` whose first 64 KiB show a JSON object is refused with the reader's own size message ("The file is larger than 50 MB and cannot be opened.") without reading the rest; other large files go to the importer as before.
@@ -587,7 +597,8 @@ The document keeps its id, every element id, every extension (own `"__proto__"` 
 
 **Limitations:**
 
-- Duplicate member names follow `JSON.parse` (the last one wins); the writer never writes them, so they appear only in hand-made files. Rejecting them needs a custom JSON parser (not done; owner decision if wanted).
+- Duplicate member names, unsafe extension integers and nesting deeper than 512 are refused (S-1, S-5, S-6; until 2026-12-16 they were accepted — last value wins, rounding, an engine-dependent depth — see docs/audits/2026-12-16-mhd-v1-stability-readiness.md). A non-integer number literal is still read as the nearest double (e.g. `0.1000000000000000055511151231257827` reads as `0.1`), as every IEEE-754 JSON reader does.
+- The JSON Schema (`json-schema/mhd-v1.schema.json`) does not express invariants 21 and 22, like the other cross-field rules; `validateDocument` and `parseDocument` are authoritative.
 - 50 MB is read as 50 × 10⁶ bytes (SI), the stricter reading, so that every written file is within the API's limit whichever reading the server uses; API.md does not define the byte count.
 - MHD v1 has no migration step, so `appliedSteps` is always `[]`; the step mechanics are covered by `migrate`'s own tests with synthetic steps.
 - Nothing is saved (A24): Studio downloads files; there is no persistence, autosave or server sync. Gzip (`.mhd.json.gz`, server storage) is not read or written here.
@@ -800,7 +811,7 @@ type Diagnostic = {
 
 | Export | Phase | Implementation |
 |---|---|---|
-| `.mhd.json` | 1 (not offered to users before the owner declares MHD v1 stable, §3.4) | native |
+| `.mhd.json` | 1 (`serializeDocument`, §3.4b; downloaded by *Download MusicHub file* and *Save as copy* on the unlinked, not-indexed development route `/studio/local`; no linked or deployed page offers it, and MHD v1 is not declared stable, A24) | native |
 | Guitar Pro `.gp` | 1 (`exportGp7`, §4.4; `/studio/local` download, local) | `Gp7Exporter` |
 | MIDI `.mid` | 1 (`exportMidi`, §4.5; local; no UI download yet, a separate follow-up) | own SMF writer; notes from NoteEvents (alphaTab's generator, A50) |
 | alphaTex `.atex` | 1 (`exportAlphaTex`, §4.6; `/studio/local` download, local) | `AlphaTexExporter`, verified by `AlphaTexImporter` |

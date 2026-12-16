@@ -142,7 +142,7 @@ type Revision = { number: number; parentNumber: number | null; author: UserSumma
 | Method & path | Description |
 |---|---|
 | GET `/compositions/{id}/document` | Head document. Response headers `ETag: "<revision>"`, `X-Schema-Version`. Body: MHD JSON (gzip transfer). `?revision=n` for a specific one (owner only). |
-| PUT `/compositions/{id}/document` | **Requires** `If-Match: "<baseRevision>"`. Body `{ document: MhdDocument, derived: DerivedMeta, kind: 'autosave'\|'manual' }`; `Content-Encoding: gzip` accepted; limits 10 MB compressed, 50 MB decompressed. Optional header `X-Client-Id`. Query `?force=true` writes on top of the head despite a conflict. |
+| PUT `/compositions/{id}/document` | **Requires** `If-Match: "<baseRevision>"`. Body `{ document: MhdDocument, derived: DerivedMeta, kind: 'autosave'\|'manual' }`; `Content-Encoding: gzip` accepted; limits 10 MB compressed, 50 MB decompressed — **50 000 000 bytes** decompressed (decimal megabytes, not 50 MiB = 52 428 800 bytes; owner decision S-2, ADR-0002 A57), the same count as the client's MHD writer and reader (MUSIC_ENGINE.md §3.4b). The document must also meet the MHD file rules: no duplicate member names, nesting depth at most 512, extension integers within ±(2^53 − 1). Optional header `X-Client-Id`. Query `?force=true` writes on top of the head despite a conflict. |
 | GET `/compositions/{id}/revisions?cursor=` | `Revision[]` |
 | PATCH `/compositions/{id}/revisions/{n}` | `{ name }` — name a version |
 | POST `/compositions/{id}/revisions/{n}/restore` | Creates new head revision with content of `n` |

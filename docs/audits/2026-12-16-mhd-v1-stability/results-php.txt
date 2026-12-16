@@ -1,0 +1,15 @@
+duplicate member, last differs       assoc ok {"a":2} ;; object ok {"a":2}
+duplicate schemaVersion 2 then 1     assoc ok {"format":"musichub","schemaVersion":1} ;; object ok {"format":"musichub","schemaVersion":1}
+escaped spelling of the same name    assoc ok {"a":2} ;; object ok {"a":2}
+__proto__ member                     assoc ok {"__proto__":{"x":1},"y":2} ;; object ok {"__proto__":{"x":1},"y":2}
+UTF-8 byte order mark                assoc error: Syntax error ;; object error: Syntax error
+invalid UTF-8 byte in a string       assoc error: Malformed UTF-8 characters, possibly incorrectly encoded ;; object error: Malformed UTF-8 characters, possibly incorrectly encoded
+lone surrogate escape                assoc error: Single unpaired UTF-16 surrogate in unicode escape ;; object error: Single unpaired UTF-16 surrogate in unicode escape
+integer minus zero                   assoc ok {"n":0} ;; object ok {"n":0}
+float minus zero                     assoc ok {"n":-0} | flags {"n":-0.0} ;; object ok {"n":-0} | flags {"n":-0.0}
+integer above 2^53                   assoc ok {"n":9007199254740993} ;; object ok {"n":9007199254740993}
+float with zero fraction             assoc ok {"n":1} | flags {"n":1.0} ;; object ok {"n":1} | flags {"n":1.0}
+number overflow                      assoc ok encode-failed ;; object ok encode-failed
+empty object value                   assoc ok {"e":[],"l":[]} ;; object ok {"e":{},"l":[]}
+slash and non-ASCII text             assoc ok {"t":"a\/b \u00e9 \ud834\udd1e"} | flags {"t":"a/b é 𝄞"} ;; object ok {"t":"a\/b \u00e9 \ud834\udd1e"} | flags {"t":"a/b é 𝄞"}
+nesting depth 600                    assoc error: Maximum stack depth exceeded ;; object error: Maximum stack depth exceeded

@@ -5,6 +5,7 @@ import { migrate, type MigrationErrorCode } from '../migrations/index.js';
 import type { MhdDocument } from '../schema/document.js';
 import type { ValidationIssue } from '../validate/issues.js';
 import { MHD_MAX_FILE_BYTES, startsWithUtf8Bom } from './format.js';
+import { scanStructure } from './structure.js';
 import { decodeUtf8, utf8ByteLength } from './utf8.js';
 
 export type ParseErrorCode =
@@ -12,6 +13,8 @@ export type ParseErrorCode =
   | 'empty-file'
   | 'invalid-encoding'
   | 'invalid-json'
+  | 'too-deep'
+  | 'duplicate-member'
   | 'read-failed'
   | MigrationErrorCode;
 
@@ -42,6 +45,9 @@ const MESSAGES: Record<Exclude<ParseErrorCode, MigrationErrorCode>, string> = {
   'empty-file': 'The file is empty.',
   'invalid-encoding': 'The file is not valid UTF-8 text.',
   'invalid-json': 'The file is not valid JSON.',
+  'too-deep': 'The file is nested more than 512 levels deep and cannot be opened.',
+  'duplicate-member':
+    'The file names the same field twice in one object, so it cannot be read unambiguously.',
   'read-failed': 'The file could not be read.',
 };
 
@@ -72,8 +78,12 @@ function textTooLarge(text: string): boolean | undefined {
  * 2. strict UTF-8 decoding (bytes) or a well-formedness check (text): a malformed sequence or a
  *    lone surrogate → `invalid-encoding`; one leading byte order mark is ignored;
  * 3. nothing but JSON whitespace → `empty-file`;
- * 4. `JSON.parse` → `invalid-json` on a syntax error;
- * 5. `migrate()` — the single loading path: `not-an-mhd-document` (not an object with
+ * 4. structure, in one pass before parsing (`scanStructure`): nesting deeper than
+ *    `MHD_MAX_NESTING_DEPTH` (512, as PHP counts it) → `too-deep` (owner decision S-6);
+ * 5. `JSON.parse` → `invalid-json` on a syntax error;
+ * 6. a member name repeated in one object, at any depth and however it is escaped →
+ *    `duplicate-member` (owner decision S-1; reported only for otherwise valid JSON);
+ * 7. `migrate()` — the single loading path: `not-an-mhd-document` (not an object with
  *    `format: "musichub"`), `invalid-schema-version`, `unsupported-schema-version` (newer file),
  *    `migration-failed`, `invalid-document` (validator errors) — and its validated document.
  *
@@ -100,12 +110,16 @@ export function parseDocument(input: string | Uint8Array): ParseResult {
     for (let i = 0; i < text.length && blank; i++) blank = isJsonWhitespace(text.charCodeAt(i));
     if (blank) return failure('empty-file');
 
+    const structure = scanStructure(text);
+    if (structure.tooDeep) return failure('too-deep');
+
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch {
       return failure('invalid-json');
     }
+    if (structure.duplicate !== null) return failure('duplicate-member');
 
     const migrated = migrate(json);
     if (!migrated.ok) return { ok: false, error: migrated.error };

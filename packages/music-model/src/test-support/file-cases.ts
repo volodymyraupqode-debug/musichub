@@ -79,7 +79,19 @@ const KEYS = [
   '',
   'constructor',
 ];
-const NUMBERS = [0, 1, -1, 0.5, -0.25, 1e21, 1e-7, 123456789.125, Number.MAX_SAFE_INTEGER];
+// Every number is a valid extension value: finite, and an integer only within ±(2^53 − 1) (S-5).
+const NUMBERS = [
+  0,
+  1,
+  -1,
+  0.5,
+  -0.25,
+  1.5e-300,
+  1e-7,
+  123456789.125,
+  Number.MAX_SAFE_INTEGER,
+  -Number.MAX_SAFE_INTEGER,
+];
 
 /** Random JSON data for an extension value. */
 export function randomJson(rand: () => number, depth = 0): unknown {

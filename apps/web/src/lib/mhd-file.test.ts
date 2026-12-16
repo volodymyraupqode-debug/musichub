@@ -151,11 +151,31 @@ describe('openLocalFile: content decides the reader', () => {
       text('{"format":"musichub"}'),
       'The document has no valid schema version.',
     ],
+    [
+      'a duplicate member name (S-1)',
+      text('{"format":"musichub","format":"musichub","schemaVersion":1}'),
+      'The file names the same field twice in one object, so it cannot be read unambiguously.',
+    ],
+    [
+      'nesting deeper than 512 (S-6)',
+      text(`{"a":${'['.repeat(600)}${']'.repeat(600)}}`),
+      'The file is nested more than 512 levels deep and cannot be opened.',
+    ],
   ])('refuses %s with the reader message', (_name, bytes, message) => {
     const opened = openLocalFile(bytes);
     expect(opened.ok).toBe(false);
     expect(!opened.ok && opened.kind).toBe('mhd');
     expect(!opened.ok && opened.error).toBe(message);
+  });
+
+  it('refuses an unsafe integer in an extension (S-5) with the issue as a note', () => {
+    const doc = { ...fixtureDoc('guitar-basic'), extensions: { 'acme.n': 1 } };
+    const raw = JSON.stringify(doc).replace('"acme.n":1', '"acme.n":9007199254740993');
+    const opened = openLocalFile(text(raw));
+    expect(opened.ok).toBe(false);
+    if (opened.ok) return;
+    expect(opened.error).toBe('The document is not a valid MusicHub document.');
+    expect(opened.messages.some((m) => m.startsWith('error extension-number-unsafe'))).toBe(true);
   });
 
   it('says that a newer schema version is not supported, with both versions', () => {

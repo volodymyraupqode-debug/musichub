@@ -1,4 +1,5 @@
 import { MHD_SCHEMA_VERSION } from '../constants.js';
+import { MHD_MAX_OPEN_CONTAINERS } from '../file/structure.js';
 import {
   DRUM_TECHNIQUES,
   KEYBOARD_FAMILIES,
@@ -42,6 +43,22 @@ export function validateDocument(input: unknown): ValidationResult {
   const tooNew = checkSchemaVersion(input);
   if (tooNew) return { valid: false, issues: [tooNew] };
 
+  // Before the schema: its JSON checks are recursive, so a deeper input must not reach them.
+  if (nestedTooDeep(input)) {
+    return {
+      valid: false,
+      issues: [
+        {
+          code: ISSUE_CODES.nestingTooDeep,
+          path: [],
+          message:
+            'The document is nested more than 512 levels deep (at most 511 arrays and objects inside each other)',
+          severity: 'error',
+        },
+      ],
+    };
+  }
+
   const parsed = MhdDocumentSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((issue): ValidationIssue => ({
@@ -60,6 +77,38 @@ export function validateDocument(input: unknown): ValidationResult {
     issues: issues.list,
     document: parsed.data,
   };
+}
+
+/**
+ * True when `input` nests more than `MHD_MAX_OPEN_CONTAINERS` arrays and objects (owner decision
+ * S-6: depth 512 as PHP's `json_decode` counts it). Iterative and depth-first, so it needs no stack
+ * and stops at the first path that is too deep. Cycles are not followed.
+ */
+function nestedTooDeep(input: unknown): boolean {
+  if (typeof input !== 'object' || input === null) return false;
+  // Depth-first with enter/exit entries; `open` holds the current path's containers, so a cycle
+  // is not followed (the schema reports it as a value that is not JSON).
+  const open = new Set<object>();
+  const pending: { value: object; level: number; exit: boolean }[] = [
+    { value: input, level: 1, exit: false },
+  ];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    if (next.exit) {
+      open.delete(next.value);
+      continue;
+    }
+    if (open.has(next.value)) continue;
+    if (next.level > MHD_MAX_OPEN_CONTAINERS) return true;
+    open.add(next.value);
+    pending.push({ value: next.value, level: next.level, exit: true });
+    const items: unknown[] = Array.isArray(next.value) ? next.value : Object.values(next.value);
+    for (const item of items) {
+      if (typeof item === 'object' && item !== null) {
+        pending.push({ value: item, level: next.level + 1, exit: false });
+      }
+    }
+  }
+  return false;
 }
 
 function checkSchemaVersion(input: unknown): ValidationIssue | undefined {
@@ -161,14 +210,47 @@ function checkText(doc: MhdDocument, issues: Collector): void {
 }
 
 /** The `musichub.` namespace is reserved for MusicHub (owner decision M12); v1 defines no key in it. */
+/** At most this many unsafe extension numbers are reported (the document is refused anyway). */
+const MAX_UNSAFE_NUMBER_ISSUES = 20;
+
 function checkExtensions(doc: MhdDocument, issues: Collector): void {
-  for (const key of Object.keys(doc.extensions ?? {})) {
+  let unsafe = 0;
+  for (const [key, value] of Object.entries(doc.extensions ?? {})) {
     if (key.startsWith('musichub.')) {
       issues.error(
         ISSUE_CODES.extensionNamespaceReserved,
         ['extensions', key],
         'Extension keys starting with "musichub." are reserved for MusicHub; use your own vendor prefix',
       );
+    }
+    // Owner decision S-5: integers outside ±(2^53 − 1) cannot be kept exactly by IEEE-754 JSON
+    // readers (JavaScript rounds them; PHP keeps them), so they are refused, not rounded.
+    // Iterative; each entry links to its parent, so a path is built only for a reported number.
+    type Entry = { value: unknown; key: string | number; parent: Entry | null };
+    const pending: Entry[] = [{ value, key, parent: null }];
+    for (let next = pending.pop(); next; next = pending.pop()) {
+      const item = next.value;
+      if (typeof item === 'number') {
+        if (Number.isInteger(item) && !Number.isSafeInteger(item)) {
+          unsafe++;
+          if (unsafe <= MAX_UNSAFE_NUMBER_ISSUES) {
+            const path: (string | number)[] = [];
+            for (let at: Entry | null = next; at; at = at.parent) path.unshift(at.key);
+            issues.error(
+              ISSUE_CODES.extensionNumberUnsafe,
+              ['extensions', ...path],
+              'Extension numbers must not be integers outside ±(2^53 − 1); store such values as strings',
+            );
+          }
+        }
+      } else if (Array.isArray(item)) {
+        const parent = next;
+        item.forEach((child: unknown, index) => pending.push({ value: child, key: index, parent }));
+      } else if (typeof item === 'object' && item !== null) {
+        for (const [name, child] of Object.entries(item)) {
+          pending.push({ value: child, key: name, parent: next });
+        }
+      }
     }
   }
 }

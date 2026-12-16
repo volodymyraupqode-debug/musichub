@@ -13,6 +13,7 @@ export {
   hasMhdFileExtension,
   isMhdContentCandidate,
 } from './format.js';
+export { MHD_MAX_NESTING_DEPTH } from './structure.js';
 export { parseDocument, type ParseError, type ParseErrorCode, type ParseResult } from './parse.js';
 export {
   serializeDocument,

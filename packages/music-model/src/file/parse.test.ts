@@ -268,9 +268,10 @@ describe('parseDocument: identity and preservation (M10, M12, M9)', () => {
     expect(document(parseDocument(canonical(nfd))).meta.title).toBe('Cafe\u0301');
   });
 
-  it('keeps the last of duplicate JSON member names (JSON.parse; not a canonical file)', () => {
+  it('refuses duplicate JSON member names (owner decision S-1; more in duplicate-members.test.ts)', () => {
     const text = canonical(fixture('guitar-basic')).replace('"meta":{', '"meta":{"title":"First",');
-    expect(document(parseDocument(text)).meta.title).toBe(fixture('guitar-basic').meta.title);
+    const result = parseDocument(text);
+    expect(!result.ok && result.error.code).toBe('duplicate-member');
   });
 });
 

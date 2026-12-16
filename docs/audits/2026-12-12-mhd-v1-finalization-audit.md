@@ -618,3 +618,12 @@ Deviations and limits, recorded:
 - Remaining before the MHD export deliverable is complete: the owner's MHD v1 stability declaration
   (A24), CI on the branch, and checks in Google Chrome, Firefox release and Safari (Playwright's
   Chromium, Firefox and WebKit only so far).
+
+## 13. Follow-up: MHD v1 stability readiness (2026-12-16)
+
+The decision package for the MHD v1 stability declaration is `docs/audits/2026-12-16-mhd-v1-stability-readiness.md` (baseline `d8e9899`). It verifies
+the implemented contract item by item, compares the duplicate-member policies with a JS/PHP probe
+and a rejection prototype, pins the size limit as 50 000 000 bytes (not 50 MiB) in the
+documentation, and adds two open questions (extension integers outside ±(2^53 − 1); a maximum
+nesting depth). It carries the remaining M-decisions' implementation choices (A56) forward as S-1 to S-4. The findings above are unchanged; MHD v1
+is not declared stable.

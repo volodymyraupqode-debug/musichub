@@ -1,0 +1,16 @@
+ok   no duplicate
+ok   top level -> "a"
+ok   nested object -> "t"
+ok   object in array -> "x"
+ok   escaped spelling -> "a"
+ok   braces and quotes inside strings
+ok   same name at different depths
+ok   __proto__ twice -> "__proto__"
+ok   value equal to a name
+ok   surrogate pair escape -> "𝄞"
+
+input 49.0 MB (532608 small objects)
+JSON.parse          477 ms
+duplicate scan      795 ms
+
+all scanner cases ok

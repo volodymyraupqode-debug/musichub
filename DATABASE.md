@@ -127,7 +127,7 @@ Indexes: `(owner_id, updated_at DESC)`, `(visibility, published_at DESC) WHERE v
 | storage_key | text NOT NULL | `documents/{composition_id}/{number}.mhd.json.gz` |
 | sha256 | char(64) NOT NULL | dedupe / integrity |
 | size_bytes | integer NOT NULL | compressed size; max 10 MB |
-| size_uncompressed | integer NOT NULL | max 50 MB |
+| size_uncompressed | integer NOT NULL | max 50 000 000 bytes (50 MB decimal, not 50 MiB = 52 428 800; owner decision S-2, ADR-0002 A57) |
 | name | text NULL | user-named version (never pruned) |
 | client_id | text NULL | device/session id that produced it |
 | created_at | timestamptz | |
