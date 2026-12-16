@@ -13,7 +13,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:e2e": "turbo run test:e2e",
+    "test:e2e": "NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1 turbo run test:e2e",
     "codegen": "turbo run codegen",
     "depcruise": "depcruise apps packages spikes --config .dependency-cruiser.cjs",
     "format": "prettier --write .",

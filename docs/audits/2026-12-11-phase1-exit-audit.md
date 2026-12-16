@@ -223,3 +223,11 @@ content (ids kept), downloads the open document as a canonical `.mhd.json` and o
 it is not complete until the branch is merged and the owner declares MHD v1 stable (A24). Nothing is
 saved. External browser, Guitar Pro and listening checks and the A10/D1 decision are unchanged, and
 Phase 1 remains **not ready**.
+
+## 14. Superseded status: final readiness audit (2026-12-15)
+
+The Studio MHD integration is merged (PR #75). The consolidated status of every exit criterion and
+deliverable now lives in `docs/audits/2026-12-15-phase1-final-readiness-audit.md` (baseline
+`3a107ca`); the sections above are kept as history. In short: the MHD export row of §2 is implemented
+and merged, pending the owner's MHD v1 declaration; Phase 1 remains **not ready** (one confirmed
+Studio recovery defect, external validation, owner decisions).

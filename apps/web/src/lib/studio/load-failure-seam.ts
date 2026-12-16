@@ -1,10 +1,16 @@
-// Test seam for a failed player load in `/studio/local` (Playwright only; MUSIC_ENGINE.md §3.4b
-// *Studio*). Inert unless the page sets `window.__MUSICHUB_TEST_LOAD_FAILURE__` before the app runs
-// (`addInitScript`), as the S3 benchmark does with `__MUSICHUB_PERF__`. When set, a load of a
-// document whose title matches runs normally through the real controller — the player really
-// switches to the new score — and is then reported as failed with the given reason, so the
-// Studio's rollback (a real reload of the previous document) is exercised deterministically. A
-// real render or player failure cannot be produced on demand in a browser.
+// Test seam for the player load in `/studio/local` (Playwright only; MUSIC_ENGINE.md §3.4b
+// *Studio*). Compiled in only when the app is built with `NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1` (the
+// Playwright build: root `pnpm test:e2e`, the CI e2e job); a production build contains neither the
+// check nor the property name (`scripts/check-test-hooks.mjs`). In a test build it is inert unless
+// the page sets `window.__MUSICHUB_TEST_LOADS__` (`addInitScript` or `page.evaluate`).
+//
+// Every load runs through the real controller first — the player really switches to the document.
+// Then, for a document whose title is listed:
+// - `gate[title]`: the result is held until the test resolves that promise (a slow load on
+//   demand, for stale-completion tests without sleeps);
+// - `fail[title]`: the result is reported as failed with that reason.
+// A real render or player failure cannot be produced on demand in a browser. The app installs no
+// controls of its own: it only reads what the test provides.
 import type {
   PlaybackController,
   PlaybackLoadFailure,
@@ -12,31 +18,43 @@ import type {
 } from '@musichub/music-engine';
 import type { MhdDocument } from '@musichub/music-model';
 
-export type SimulatedLoadFailure = { title: string; reason: PlaybackLoadFailure };
+export type TestLoadControls = {
+  /** Document title → the failure reason reported after the real load. */
+  fail?: Record<string, PlaybackLoadFailure>;
+  /** Document title → a promise the result waits for after the real load. */
+  gate?: Record<string, Promise<unknown>>;
+};
 
 declare global {
   interface Window {
-    __MUSICHUB_TEST_LOAD_FAILURE__?: SimulatedLoadFailure;
+    __MUSICHUB_TEST_LOADS__?: TestLoadControls;
   }
 }
 
-function simulated(document: MhdDocument): SimulatedLoadFailure | undefined {
+function controls(): TestLoadControls | undefined {
+  // Build-time gate (the literal is inlined by Next.js, next.config.ts): a production build folds
+  // this to `return undefined` and drops the window property and its name.
+  if (process.env.NEXT_PUBLIC_MUSICHUB_TEST_HOOKS !== '1') return undefined;
   if (typeof window === 'undefined') return undefined;
-  const seam = window.__MUSICHUB_TEST_LOAD_FAILURE__;
-  return seam && seam.title === document.meta.title ? seam : undefined;
+  return window.__MUSICHUB_TEST_LOADS__;
 }
 
-/** `controller.load(document)`, unless the test seam reports this document's load as failed. */
+/** `controller.load(document)`, then the test seam's gate and simulated failure, if any. */
 export async function loadDocument(
   controller: Pick<PlaybackController, 'load'>,
   document: MhdDocument,
 ): Promise<PlaybackLoadResult> {
   const result = await controller.load(document);
-  const failure = simulated(document);
-  if (!result.ok || !failure) return result;
+  const seam = controls();
+  if (!seam) return result;
+  const title = document.meta.title;
+  const gate = seam.gate?.[title];
+  if (gate) await gate;
+  const reason = seam.fail?.[title];
+  if (!result.ok || !reason) return result;
   return {
     ok: false,
-    reason: failure.reason,
+    reason,
     detail: 'Simulated by the test seam.',
     diagnostics: [],
     issues: [],

@@ -211,6 +211,18 @@ describe('restoreSession after a failed load of another document', () => {
     expect(fake.calls).toEqual(['load prev']); // nothing applied to a failed player
   });
 
+  it('a superseded restore re-applies nothing after its reload', async () => {
+    const { fake, session } = await openedWithSession();
+    const restored = await restoreSession(
+      fake.player,
+      session,
+      (d) => fake.player.controller.load(d),
+      () => false,
+    );
+    expect(restored).toEqual({ ok: false, stale: true });
+    expect(fake.calls).toEqual(['load prev']);
+  });
+
   it('names what could not be re-applied', async () => {
     const { fake, session } = await openedWithSession();
     fake.player.setTrackView = () => false;

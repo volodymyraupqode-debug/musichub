@@ -268,6 +268,12 @@ body {
 }
 
 /* The Guitar Pro download and its result (an Alert from @musichub/ui). */
+/* No committed score (idle, failed, reading after a failure): the player's content is hidden but
+   keeps its layout box, so alphaTab's next render has its width (local-viewer.tsx). */
+.studio-score-scroll[data-empty='true'] {
+  visibility: hidden;
+}
+
 .studio-export {
   display: flex;
   flex-direction: column;

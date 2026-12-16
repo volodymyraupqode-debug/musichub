@@ -36,6 +36,9 @@ jobs:
       - name: Lint, typecheck, unit tests, build
         # @musichub/ui's tests run in real browsers: they run in the e2e job, which installs them.
         run: pnpm turbo run lint typecheck build && pnpm turbo run test --filter='!@musichub/ui'
+      - name: No test hooks in the production build
+        # This job builds without NEXT_PUBLIC_MUSICHUB_TEST_HOOKS: the Studio test hooks must be absent.
+        run: pnpm --filter @musichub/web check:test-hooks absent
       - name: Package boundaries
         run: pnpm depcruise
 
@@ -160,6 +163,8 @@ jobs:
         env:
           E2E_EXPECT_API: unavailable
           API_INTERNAL_URL: http://127.0.0.1:9
+          # The Playwright build compiles in the Studio test hooks (never a production build).
+          NEXT_PUBLIC_MUSICHUB_TEST_HOOKS: '1'
       # Spike S1 (S2-04): alphaTab under Turbopack. Chromium is shared with the web smoke above.
       - run: pnpm --filter @musichub/spike-s1-turbopack exec playwright install --with-deps webkit
       - name: Playwright smoke for spike S1 (Chromium and WebKit)

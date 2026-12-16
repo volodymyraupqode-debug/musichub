@@ -66,6 +66,7 @@ import {
   type ViewerStatus,
 } from '@/lib/studio-status';
 import { loadDocument } from '@/lib/studio/load-failure-seam';
+import { createReplacementCoordinator, type Ticket } from '@/lib/studio/replacement';
 import { captureSession, restoreSession, type StudioSession } from '@/lib/studio/session';
 import { StudioLoop, StudioTimeline } from './studio-timeline';
 import { StudioTracks, type TrackRow } from './studio-tracks';
@@ -121,12 +122,16 @@ export function LocalViewer() {
    */
   const loopEndRef = useRef<number | null>(null);
   const playback = useRef<BrowserPlayback | null>(null);
-  const request = useRef(0);
-  /**
-   * Bumped by every file being read and every new request: a file read that finishes after a later
-   * file, a new composition or an unmount is ignored.
-   */
-  const fileRequest = useRef(0);
+  /** Who owns the Studio: the newest replacement attempt and the committed fallback. */
+  const [replacement] = useState(() => createReplacementCoordinator<StudioSession>());
+  /** The shown score's Studio state, mirrored after each render (read by `captureOpenSession`). */
+  const latest = useRef<{
+    fileName: string | null;
+    messages: string[];
+    trackView: TrackView | null;
+    loopDraft: LoopDraft;
+    loopMessage: string | null;
+  }>({ fileName: null, messages: [], trackView: null, loopDraft: EMPTY_LOOP, loopMessage: null });
   /** The last playback state seen by the timer, and whether a score is ready (read by the timer). */
   const lastPlayback = useRef<PlaybackClockState>('stopped');
   const readyRef = useRef(false);
@@ -217,7 +222,8 @@ export function LocalViewer() {
   }, []);
 
   useEffect(() => {
-    if (!perfEnabled()) return;
+    // Test builds only (NEXT_PUBLIC_MUSICHUB_TEST_HOOKS=1, inlined): a production build drops it.
+    if (process.env.NEXT_PUBLIC_MUSICHUB_TEST_HOOKS !== '1' || !perfEnabled()) return;
     const probe = createLoadPaintProbe({ clock: browserClock });
     perf.current = probe;
     const uninstall = installPerfBridge(probe, (doc, name) => showDocumentRef.current(doc, name));
@@ -229,7 +235,6 @@ export function LocalViewer() {
   }, []);
 
   useEffect(() => {
-    const requests = request; // the counter object, not a rendered node
     const timer = window.setInterval(() => {
       const output = clockState.current;
       if (!output) return;
@@ -261,17 +266,15 @@ export function LocalViewer() {
       window.clearInterval(timer);
       for (const url of urls) URL.revokeObjectURL(url);
       urls.clear();
-      requests.current++; // a pending open() result is ignored after unmount
+      replacement.invalidateAll(); // every pending attempt is stale after unmount
       const instance = playback.current;
       playback.current = null;
       instance?.dispose();
     };
-  }, []);
+  }, [replacement]);
 
-  /** A new request: clears what the previous file showed; returns its id. */
-  const beginRequest = (name: string, next: ViewerStatus): number => {
-    const id = ++request.current;
-    fileRequest.current++;
+  /** Clears what the Studio showed for the previous score: its document, session and notes. */
+  const resetView = (name: string, next: ViewerStatus) => {
     setStatus(next);
     setFileName(name);
     setSettled(null);
@@ -290,27 +293,24 @@ export function LocalViewer() {
     setLoopDraft(EMPTY_LOOP);
     setLoopMessage(null);
     loopEndRef.current = null;
-    return id;
   };
 
   /**
    * Opens a local file, through the file input or dropped on the studio. Content decides which
    * reader (`openLocalFile`: a MusicHub file keeps its ids, any other score is imported with a new
-   * document id); the name and media type do not. The file is read and decoded completely before
-   * anything is replaced: while a score is ready, any file that cannot be read, imported or
-   * validated (a MusicHub file the reader refuses, a Guitar Pro, MusicXML, Capella or alphaTex file
-   * the importer refuses, a file the browser cannot read) leaves it open, playable and
-   * downloadable with its session state, and only the danger Alert reports the file. Without a
-   * ready score every failure shows the failed state, as before.
+   * document id); the name and media type do not. One replacement attempt (`replacement`, latest
+   * request wins): the file is read and decoded completely before the player is touched; while the
+   * committed score is shown, a file that cannot be read, imported or validated changes nothing but
+   * the danger Alert. Every step after an `await` first checks that the attempt is still the newest.
    */
   const open = async (file: File | undefined) => {
     if (!file) return;
-    const keep = readyRef.current && openedDocument.current !== null;
-    let id = keep ? request.current : beginRequest(file.name, 'importing');
-    const token = ++fileRequest.current;
-    if (keep) {
+    const ticket = replacement.begin();
+    if (replacement.clean) {
       setError(null);
       setExportResult(null);
+    } else {
+      resetView(file.name, 'importing');
     }
     let opened: OpenedFile | null = null;
     let bytes: Uint8Array | null = null;
@@ -323,7 +323,7 @@ export function LocalViewer() {
     } catch {
       opened = { ok: false, kind: 'import', error: FILE_UNREADABLE, messages: [] };
     }
-    if (token !== fileRequest.current || id !== request.current) return; // superseded or unmounted
+    if (!replacement.isCurrent(ticket)) return; // a newer attempt owns the Studio
     const run = perf.current?.begin(`file:${file.name}`) ?? null;
     run?.mark('import-start');
     opened ??= bytes ? openLocalFile(bytes) : null;
@@ -331,48 +331,36 @@ export function LocalViewer() {
     if (!opened) return;
     if (!opened.ok) {
       run?.loadResolved(false, 'import-failed');
-      if (keep) {
-        // A file that cannot be read, imported or validated never replaces the open score: the
-        // score, its transport, track view, mixer, loop and notes stay as they are.
-        setError(`${opened.error} ${SCORE_KEPT}`);
-        return;
-      }
-      setMessages(opened.messages);
-      setStatus('failed');
-      setError(opened.error);
+      await fail(ticket, opened.error, opened.messages);
       return;
     }
-    // The open score stays recoverable until the new one is ready (transactional replacement).
-    const previous = captureOpenSession();
-    if (keep) id = beginRequest(file.name, 'loading');
-    setMessages(opened.messages);
-    await show(opened.document, id, run, previous);
+    await load(ticket, opened.document, file.name, run, opened.messages);
   };
 
   /**
-   * The open score's document and session, captured before a new document is handed to the
-   * player, or null when no score is ready. Restored by `show` if the player's load of the new
-   * document fails.
+   * The committed score's document and session for the fallback (`replacement.beforePlayerLoad`
+   * calls this while the player still holds it), or null when nothing is committed.
    */
   const captureOpenSession = (): StudioSession | null => {
     const instance = playback.current;
     const doc = openedDocument.current;
-    if (!readyRef.current || !instance || !doc || !trackView) return null;
+    const shown = latest.current;
+    if (!instance || !doc || !shown.trackView) return null;
     return captureSession(instance, {
       document: doc,
-      fileName,
-      messages,
+      fileName: shown.fileName,
+      messages: shown.messages,
       navigation: navigationRef.current,
-      trackView,
-      loopDraft: loop,
-      loopMessage,
+      trackView: shown.trackView,
+      loopDraft: shown.loopDraft,
+      loopMessage: shown.loopMessage,
     });
   };
 
   /**
    * Creates a new composition from a template (music-model's `createDocumentFromTemplate`, which
-   * validates it) and opens it like a file: the same load path, nothing saved or uploaded. Returns
-   * the error for the dialog, or null when the document is opening.
+   * validates it) and opens it like a file: the same replacement attempt and load path, nothing
+   * saved or uploaded. Returns the error for the dialog, or null when the document is opening.
    */
   const createComposition = (templateId: string, options: TemplateOptions): CreateError | null => {
     const created = createDocumentFromTemplate(templateId, options);
@@ -382,80 +370,118 @@ export function LocalViewer() {
         : { message: created.error.message };
     }
     const doc = created.document;
-    const previous = captureOpenSession();
-    const id = beginRequest(doc.meta.title, 'loading');
-    void show(doc, id, null, previous);
+    void load(replacement.begin(), doc, doc.meta.title, null, []);
     return null;
   };
 
-  /**
-   * Loads an imported document into the PlaybackController (creating it on first use) and shows
-   * its state: the application's load path, also used by the benchmark bridge. The new document
-   * becomes the open score only when the player's load succeeds; until then the Studio shows
-   * "Opening…" with its controls disabled. If the load fails and `previous` holds the score that
-   * was open, that score is loaded again with its session (`restoreSession`) instead of leaving
-   * the Studio without a score.
-   */
-  const show = async (
-    doc: MhdDocument,
-    id: number,
-    run: LoadPaintRun | null,
-    previous: StudioSession | null = null,
-  ) => {
-    setTracks(doc.tracks.map((track) => track.name));
-    let instance = playback.current;
-    if (!instance) {
-      const element = container.current;
-      if (!element) {
-        run?.loadResolved(false, 'no-container');
-        return;
-      }
-      try {
-        instance = createBrowserPlayback({
-          container: element,
-          assetBaseUrl: ALPHATAB_ASSET_BASE_URL,
-          notation: NOTATION,
-        });
-      } catch {
-        // The engine's own message is not shown: it can be browser-specific.
-        run?.loadResolved(false, 'playback-unavailable');
-        setStatus('failed');
-        setError(PLAYBACK_UNAVAILABLE);
-        return;
-      }
-      playback.current = instance;
-      instance.controller.onAudioChange(setAudio);
-      instance.setScrollOffset(stickyHeight.current);
-      run?.mark('playback-created');
-      if (perf.current) {
-        const created = instance;
-        created.onRender((progress) =>
-          perf.current?.render(progress, () => created.viewportRendered()),
-        );
-      }
+  /** The browser player, created on first use; null (with the failed state) when unavailable. */
+  const ensurePlayer = (run: LoadPaintRun | null): BrowserPlayback | null => {
+    if (playback.current) return playback.current;
+    const element = container.current;
+    if (!element) {
+      run?.loadResolved(false, 'no-container');
+      return null;
     }
-    setStatus('loading');
+    let instance: BrowserPlayback;
+    try {
+      instance = createBrowserPlayback({
+        container: element,
+        assetBaseUrl: ALPHATAB_ASSET_BASE_URL,
+        notation: NOTATION,
+      });
+    } catch {
+      // The engine's own message is not shown: it can be browser-specific.
+      run?.loadResolved(false, 'playback-unavailable');
+      return null;
+    }
+    playback.current = instance;
+    instance.controller.onAudioChange(setAudio);
+    instance.setScrollOffset(stickyHeight.current);
+    run?.mark('playback-created');
+    if (perf.current) {
+      instance.onRender((progress) =>
+        perf.current?.render(progress, () => instance.viewportRendered()),
+      );
+    }
+    return instance;
+  };
+
+  /**
+   * Hands a decoded, valid document to the player: the Studio's load path for files, new
+   * compositions and the benchmark bridge. Before the player is touched the committed score's
+   * session becomes the fallback (`replacement.beforePlayerLoad`); the Studio shows "Opening…" with
+   * its controls disabled until the load ends. Success commits the document exactly once; failure
+   * restores the fallback (`fail`). A stale attempt stops without touching anything.
+   */
+  const load = async (
+    ticket: Ticket,
+    doc: MhdDocument,
+    name: string,
+    run: LoadPaintRun | null,
+    notes: string[],
+  ) => {
+    if (!replacement.isCurrent(ticket)) return;
+    const instance = ensurePlayer(run);
+    if (!instance) {
+      if (!replacement.isCurrent(ticket)) return;
+      if (replacement.clean) {
+        setError(`${PLAYBACK_UNAVAILABLE} ${SCORE_KEPT}`);
+      } else {
+        replacement.lost(ticket);
+        resetView(name, 'failed');
+        setError(PLAYBACK_UNAVAILABLE);
+      }
+      return;
+    }
+    if (!replacement.beforePlayerLoad(ticket, captureOpenSession)) return;
+    resetView(name, 'loading');
+    setMessages(notes);
+    setTracks(doc.tracks.map((track) => track.name));
     run?.mark('load-start');
     const result = await loadDocument(instance.controller, doc);
-    if (id !== request.current) return; // a later file, or unmounted
+    if (!replacement.isCurrent(ticket)) return; // superseded: the newer attempt owns the player
     run?.loadResolved(result.ok, result.ok ? undefined : result.reason);
     if (result.ok) {
+      replacement.commit(ticket);
       setMessages((shown) => [...shown, ...result.diagnostics.map(describeDiagnostic)]);
       perfReady.current = run;
-      commitReady(instance, doc, id, null);
-    } else if (previous) {
-      await restore(instance, previous, loadFailureMessage(result.reason));
-    } else {
-      setStatus('failed');
-      setError(loadFailureMessage(result.reason));
+      commitReady(instance, doc, ticket, null);
+      return;
     }
+    await fail(ticket, loadFailureMessage(result.reason), notes);
+  };
+
+  /**
+   * A failed attempt (read, import, validation or player load). The coordinator decides: the
+   * committed score still in the player stays as it is (`keep`); a player that was touched gets
+   * the fallback back (`restore`); with nothing committed the Studio shows the failed state and
+   * hides the player's content (`fail`).
+   */
+  const fail = async (ticket: Ticket, message: string, notes: string[]) => {
+    const action = replacement.onFailure(ticket);
+    if (!action) return;
+    if (action.kind === 'keep') {
+      setError(`${message} ${SCORE_KEPT}`);
+      return;
+    }
+    if (action.kind === 'restore') {
+      const instance = playback.current;
+      if (instance) {
+        await restore(ticket, instance, action.fallback, message);
+        return;
+      }
+    }
+    replacement.lost(ticket);
+    setMessages(notes);
+    setStatus('failed');
+    setError(message);
   };
 
   /** Makes `doc` the open score: the ready state, its navigation, track view, speed and mix. */
   const commitReady = (
     instance: BrowserPlayback,
     doc: MhdDocument,
-    id: number,
+    ticket: Ticket,
     restored: StudioSession | null,
   ) => {
     lastPlayback.current = instance.controller.clock.now().state;
@@ -469,7 +495,7 @@ export function LocalViewer() {
     if (!known) {
       const diagnostics = instance.controller.diagnostics;
       whenIdle(() => {
-        if (id !== request.current) return;
+        if (!replacement.isCurrent(ticket)) return;
         const navigation = navigationOf(doc, diagnostics);
         navigationRef.current = navigation;
         setStudio((current) => (current?.doc === doc ? { doc, navigation } : current));
@@ -485,32 +511,44 @@ export function LocalViewer() {
     });
     setSpeedState(instance.controller.speed);
     setMixes(mixOf(instance, doc));
-    setReadyRequest(id);
+    setReadyRequest(ticket.generation);
     setStatus('ready');
   };
 
   /**
-   * The player could not load the new document: the previous score is loaded again with its
-   * session (track view, mix, speed, loop, position; layout, zoom, master volume, metronome and
-   * count-in are kept by the player). The danger Alert names the failure and the restore. If the
-   * previous score cannot be loaded either, the Studio shows the failed state.
+   * Reloads the fallback (the last committed score) with its session: track view, mix, speed,
+   * loop and position; layout, zoom, master volume, metronome and count-in are kept by the player.
+   * The danger Alert names the failure and the restore. If the fallback cannot be reloaded either,
+   * nothing is committed: the failed state names both failures and the player's content is hidden.
+   * A newer attempt during the reload makes this one stale; it inherits the same fallback.
    */
-  const restore = async (instance: BrowserPlayback, previous: StudioSession, failure: string) => {
-    const id = beginRequest(previous.fileName ?? previous.document.meta.title, 'loading');
+  const restore = async (
+    ticket: Ticket,
+    instance: BrowserPlayback,
+    previous: StudioSession,
+    failure: string,
+  ) => {
+    resetView(previous.fileName ?? previous.document.meta.title, 'loading');
     setTracks(previous.document.tracks.map((track) => track.name));
-    const restored = await restoreSession(instance, previous, (d) =>
-      loadDocument(instance.controller, d),
+    const restored = await restoreSession(
+      instance,
+      previous,
+      (d) => loadDocument(instance.controller, d),
+      () => replacement.isCurrent(ticket),
     );
-    if (id !== request.current) return;
+    if (!replacement.isCurrent(ticket) || 'stale' in restored) return;
     if (!restored.ok) {
+      replacement.lost(ticket);
+      setTracks([]);
       setStatus('failed');
       setError(
         `${failure} The previous score could not be loaded again: ${loadFailureMessage(restored.load.reason)}`,
       );
       return;
     }
+    replacement.restored(ticket);
     setMessages([...previous.messages]);
-    commitReady(instance, previous.document, id, previous);
+    commitReady(instance, previous.document, ticket, previous);
     setLoopDraft(previous.loopDraft);
     setLoopMessage(previous.loopMessage);
     loopEndRef.current =
@@ -521,14 +559,17 @@ export function LocalViewer() {
       restored.unrestored.length > 0 ? ` Not restored: ${restored.unrestored.join(', ')}.` : '';
     setError(`${failure} ${SCORE_RESTORED}${missing}`);
   };
-  // The benchmark bridge loads a document through `show` (the latest one, after each render).
+  // The benchmark bridge loads a document through the same replacement path (the latest closure).
   useEffect(() => {
     showDocumentRef.current = (doc, name) => {
-      const id = beginRequest(name, 'loading');
       const run = perf.current?.begin(name) ?? null;
-      void show(doc, id, run);
+      void load(replacement.begin(), doc, name, run, []);
       return run;
     };
+  });
+  // The committed score's Studio state, for `captureOpenSession` after an `await`.
+  useEffect(() => {
+    latest.current = { fileName, messages, trackView, loopDraft: loop, loopMessage };
   });
 
   const controller = () => playback.current?.controller;
@@ -846,7 +887,15 @@ export function LocalViewer() {
           {/* The notation paper is light in both app themes (T4): the token stylesheet's light
               values apply inside it, so the cursor and selection use the light accent on the
               paper. The scroller lets the horizontal layout scroll sideways. */}
-          <div className="studio-score-scroll" data-layout={layout}>
+          {/* Without a committed or loading score (idle, reading a file after a failure, failed) the
+              player's content is not a score the Studio has open: it is hidden (not removed, so
+              alphaTab keeps its layout width) and out of the accessibility tree. */}
+          <div
+            className="studio-score-scroll"
+            data-layout={layout}
+            data-empty={status === 'ready' || status === 'loading' ? undefined : 'true'}
+            aria-hidden={status === 'ready' || status === 'loading' ? undefined : true}
+          >
             <div ref={container} data-testid="score" className="score-paper" data-theme="light" />
           </div>
           <div className="studio-export">
