@@ -165,7 +165,7 @@ MHD sanity limits, independent of any engine (engine limits are handled by the a
 | Transposition | ±48 semitones |
 | MIDI | program 0–127, bank 0–16383, pitch 0–127, velocity 1–127 |
 | Text | title 1–200; other meta fields 1–200; notes 1–10 000 (UTF-16 code units, as JavaScript counts them) |
-| Serialized document | at most 50 MB uncompressed JSON (owner decision M13; the API limit, API.md): `MHD_MAX_FILE_BYTES` = 50 000 000 bytes of UTF-8. Enforced by `serializeDocument` and `parseDocument` (before decoding), not by `validateDocument`; no limit on beats or notes |
+| Serialized document | at most 50 MB uncompressed JSON (owner decision M13; the API limit, API.md): `MHD_MAX_FILE_BYTES` = 50 000 000 bytes of UTF-8 (decimal megabytes; not 50 MiB = 52 428 800 bytes). Enforced by `serializeDocument` and `parseDocument` (before decoding), not by `validateDocument`; no limit on beats or notes |
 
 ## Files: canonical writer and reader
 
