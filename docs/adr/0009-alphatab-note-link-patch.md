@@ -4,8 +4,11 @@
   and D-3* (2026-12-17) authorised, in this order of preference, a supported configuration, a
   narrow integration change, or "a minimal, isolated, documented and tested alphaTab patch"; the
   first two are not possible (below), so this ADR records the third. Implemented on
-  `phase1/closure-decisions`, not merged. The MPL-2.0 obligations are met in the build (below);
-  their legal review is part of the existing `/legal/notices` legal-review gate.
+  `phase1/closure-decisions`, not merged. The build publishes the modification as described below,
+  **intended** to meet MPL-2.0's conditions for modified files; whether it does is not established
+  here — that is for the owner's legal review of `/legal/notices` (or qualified counsel), which must
+  cover this modification. *Review note (final adversarial review, 2026-12-17): the patch content
+  was checked by the review; the owner has not reviewed the patch text itself.*
 - **Date:** 2026-12-17
 - **Deciders:** project owner
 - **Spec sections:** AGENT_RULES.md §4 rules 5 and 7; PROJECT_SPEC.md §7 (alphaTab licence);
@@ -62,14 +65,18 @@ Render Score behaviour and is excluded by the owner.
    behaviour other than making the links above; MHD, its schema and serialisation, the Render Score
    adapter (`toAlphaTab`, `linkSlurs`) and every owner decision are unchanged. A46 stays in force
    (the GP7 export still removes slurs) until the owner revisits it.
-4. **MPL-2.0 (AGENT_RULES §4 rules 5 and 7; PROJECT_SPEC.md §7).** The modified files stay under
-   MPL-2.0 with alphaTab's licence header. The asset copy (`musichub-copy-alphatab-assets`) also
+4. **MPL-2.0 (AGENT_RULES §4 rules 5 and 7; PROJECT_SPEC.md §7).** The modified files keep
+   alphaTab's MPL-2.0 licence header and are offered under MPL-2.0 like the rest of alphaTab. The
+   application ships only `alphaTab.core.mjs` (in its script bundle and as a served asset);
+   `alphaTab.js` (CommonJS) is patched identically for Node consumers in this repository but is
+   not part of the web build. The asset copy (`musichub-copy-alphatab-assets`) also
    copies the patch as `/alphatab/1.9.0/MUSICHUB-MODIFICATIONS.patch`; the modified
    `alphaTab.core.mjs` is served unminified at `/alphatab/1.9.0/alphaTab.core.mjs`; `/legal/notices`
    states that alphaTab is modified, what is modified, shows the patch in full and names where the
-   modified source is served. This replaces "Used unmodified". It is the repository's "documented,
-   published fork" in the sense of rule 5: the published unit is the patch on top of the published
-   1.9.0 package. The legal review of `/legal/notices` (already required before any build is shown
+   modified source is served. This replaces "Used unmodified". It is meant as the repository's
+   "documented, published fork" in the sense of rule 5 (the published unit is the patch on top of
+   the published 1.9.0 package); "published" here means served with the application, not a
+   separate public repository — whether that suffices is part of the legal review. The legal review of `/legal/notices` (already required before any build is shown
    to users) must include this modification.
 5. **Upstream.** The fix belongs upstream (alphaTab, MPL-2.0). Reporting it is owner work (no issue
    is filed from this repository by an agent); when an alphaTab release links note references
@@ -77,7 +84,22 @@ Render Score behaviour and is excluded by the owner.
 
 ## Maintenance
 
-- **Upgrading alphaTab** (ADR-0004 pins 1.9.0): pnpm refuses a patch that no longer applies. Before
+- **Identifying upstream.** The unmodified package is `@coderline/alphatab@1.9.0` from the npm
+  registry, pinned in `pnpm-lock.yaml` by its tarball's sha512 `integrity`; its
+  `dist/alphaTab.core.mjs` has the SHA-256 `UPSTREAM_CORE_SHA256`
+  (`7d5e9412…cf588e`, `src/test-support/upstream-alphatab.ts`), checked whenever the tests rebuild
+  it by reversing the patch. The patched file's SHA-256 is `229f504d…ed65d17` (2026-12-17); a clean
+  `pnpm install --frozen-lockfile` reproduces it (verified in a fresh worktree).
+- **Where the patched code runs (verified 2026-12-17 on a production build).** alphaTab's render
+  and synthesizer workers are Turbopack worker bootstraps that load the page's alphaTab chunk (the
+  only chunk with alphaTab's core, patched); the audio worklet loads the served
+  `/alphatab/1.9.0/alphaTab.mjs` → `alphaTab.core.mjs` (byte-identical to the installed patched
+  file). Turbopack also emits verbatim copies of alphaTab's `alphaTab.worker.mjs` and
+  `alphaTab.worklet.mjs` entry stubs under `/_next/static/media/` (1.5 KB, no core, they import
+  a `./alphaTab.core.mjs` that is not there); no request for them was observed. No unpatched core
+  is part of the build.
+- **Upgrading alphaTab** (ADR-0004 pins 1.9.0): with pnpm's defaults a patch that does not apply,
+  or a `patchedDependencies` entry that matches no installed package, fails the install. Before
   an upgrade, check whether `Note.chain` still links only from the end side
   (`src/render/score-transfer.test.ts` and the A46 guard show it); if it does, regenerate the patch
   with `pnpm patch @coderline/alphatab@<version>` and the same two changes; if not, remove the

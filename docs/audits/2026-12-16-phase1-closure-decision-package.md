@@ -490,6 +490,8 @@ was fire-and-forget, and alphaTab's render errors (its worker's `alphaTab.error`
 - *Limitations:* a render alphaTab skips (container width 0) keeps the load `loading` until a newer
   load or dispose (no timeout, as before); a lazily drawn part of an earlier Score that fails while
   a newer load waits is attributed to the newer one (loud `render-failed`, not silent).
+  *Status (final review, §17): the first is resolved by the render gate; the second remains,
+  narrowed and documented.*
 
 ### 16.4 Tests added or changed
 
@@ -534,3 +536,139 @@ Removing the patch makes 7 reconstruction tests fail (checked by reversing it in
   unchanged; the affected specs then passed 81/81 and the full rerun above passed.
 - Load averages of 74–85 during the e2e runs and 15–28 during turbo (12 cores); no failure was
   attributed to load.
+
+## 17. Final adversarial review of the branch (2026-12-17)
+
+Owner task *Final Adversarial Review — Phase 1 Closure Branch*. Branch `phase1/closure-decisions`,
+base `main` = `origin/main` = `d494b16`, seven commits ahead at the start, clean, no upstream; nothing
+pushed. §1–§16 are kept as written. (Naming note: "D-2" in the 2026-12-15 readiness audit is an
+unrelated documentation item; here D-2/D-3 are the browser defects of §15.)
+
+### 17.1 D-2 patch — verified
+
+- **Scope:** the patch changes only `Note.chain` (deferred links) and `Score.finish` (unresolved
+  links throw) in `alphaTab.core.mjs` and `alphaTab.js`. Links whose start is already visited are
+  made exactly as before, so every input that worked in 1.9.0 behaves identically; only inputs that
+  threw before take the new path.
+- **No link read too early:** during `finish` nothing reads a slur link (only drawing does). A
+  deferred **tie** with a bend would still throw on `tieOrigin.hasBend` (as before the patch); MHD
+  cannot produce a backward tie, hammer-on or slide (their start is always the previous note of the
+  same voice), so only slurs take the deferred path in MusicHub.
+- **Missing references:** name-based note-id bags are filled only by the two deserialisers
+  (`JsonConverter`, the worker's binary decoder), both ending in `Score.finish`, so the unresolved
+  check always runs; the error names up to five ids.
+- **Reproducibility:** a fresh worktree with `pnpm install --frozen-lockfile` reproduces the patched
+  `alphaTab.core.mjs` (SHA-256 `229f504d…`); upstream is pinned by the lockfile's sha512 integrity
+  and `UPSTREAM_CORE_SHA256` (`7d5e9412…`, byte-identical to the file pnpm downloaded); the D-2 tests
+  pass from the clean install (115/115).
+- **What runs in production (measured on a production build):** both alphaTab workers are Turbopack
+  worker bootstraps loading the page's alphaTab chunk — the only chunk with alphaTab's core, and it
+  holds the patch; the audio worklet loads the served `alphaTab.mjs` → `alphaTab.core.mjs`,
+  byte-identical to the installed patched file. Turbopack also emits alphaTab's 1.5 KB
+  `alphaTab.worker.mjs`/`alphaTab.worklet.mjs` entry stubs under `/_next/static/media/` (no core; they
+  import a `./alphaTab.core.mjs` that is not there); none was requested. No unpatched core is shipped.
+- **Fixed — A46 guard could pass on a setup artefact:** its published-build half asserted only
+  `TypeError`, which a mismatch between the two builds could also raise. It now also requires the
+  message to name `slurDestination` and adds a control (the published build exports the forward-only
+  document). Expectations otherwise unchanged; A46 unchanged.
+
+### 17.2 D-3 — error ownership (fixed) and zero width (fixed)
+
+Traced in alphaTab 1.9.0's dist: worker errors carry no request identity; the only identity-bearing
+answer is the finished render (`boundsLookup` names the Score). Ownership therefore rests on the
+worker channel's in-order delivery **and** on exactly one answer per send. Two alphaTab behaviours
+broke the second condition:
+
+- *Font deferral:* before the music fonts load, `AlphaTabApiBase.render` does not send; on
+  `canRenderChanged` it re-sends the **current** Score once per deferred call. The Studio creates the
+  API on the first open, so the first load usually takes this path; two quick loads sent B twice and
+  A never.
+- *Zero width:* the worker skips a render at width 0 with no event and no error. A skipped Score
+  stayed first in the unanswered list, so a **newer** load's genuine error was taken for the skipped
+  one — swallowed, the newer load stuck in `loading` (verified as a defect by analysis; unreachable
+  in the Studio's own layout).
+
+**Fix (render gate, public alphaTab API only):** a Score is sent only when alphaTab renders it at once
+— `uiFacade.canRender` and `container.width > 0`; otherwise the latest wanted render waits (render
+stage `waiting`, `waitingFor` `fonts`/`size`) and alphaTab's `canRenderChanged` and container `resize`
+(ResizeObserver) events release it; no timer. Every send now has exactly one in-order answer. The
+controller is also no longer `ready` while a load is pending (before, `play()`/`seek()` could act on
+the previous document during the new wait window; the contract already said `false` while loading).
+
+**Interleavings now covered by deterministic tests** (`create-browser-playback.test.ts`):
+A rendering, B opens, A drawn late → B unaffected; A fails late → B unaffected; A, B, C with C drawn
+first and A/B answering after → only C loads, the late errors reported; A and B fail in order then C
+drawn → C loads; A and B fail then C fails → C fails with its own message; A fails then B succeeds;
+fonts not loaded with two loads → one send of B, B's error fails B; zero width → nothing sent, stage
+`waiting: size`, a width sends once; a newer load while the first waits for a width → only the newer
+Score is sent; the newer load's genuine error after an earlier width wait is not swallowed; Play and
+seek refused while a load waits; dispose while waiting sends nothing and detaches every listener.
+Rollback while another open is in progress is the Studio coordinator's latest-request-wins path,
+covered by `studio-local-replacement.spec.ts` and `studio-local-render-reliability.spec.ts`
+(overtaken failing load).
+
+**Browser:** `studio-local-render-reliability.spec.ts` adds a real zero-width case (score area
+`display: none`): no render is sent and nothing reports ready while hidden; when shown, exactly one
+send and "ready" with notation already drawn. A mutation check confirmed the test fails without the
+width condition (1 send instead of 0).
+
+**Remaining limitation (non-blocking, documented in MUSIC_ENGINE.md §5):** a lazily drawn part of
+the **previous** Score has no request this module sees; if its drawing fails while a newer load
+waits for its first answer, the error is taken as the newer load's: that load fails loudly with
+`render-failed`, the Studio restores the committed score and *Try again* works. Never silent, never
+applied to the committed score; it needs a drawing error in the previous score (none known). Closing
+it would need request identity on alphaTab's worker errors (an upstream change) or observing
+alphaTab-internal placeholder state. alphaTab's own resize renders and `render()` report no worker
+errors at all in 1.9.0 (uncaught in the worker) — an alphaTab limitation, unchanged.
+
+### 17.3 Studio recovery and accessibility
+
+- *Try again* is outside the danger Alert (the Alert's exact texts are unchanged), described by it
+  (`aria-describedby`), and reloads the in-memory document of the failed attempt (no file is read
+  again); any new open or composition clears it.
+- **Fixed:** activating *Try again* removed the focused button and dropped keyboard focus to the
+  page; focus now moves to the *Score file* input first. Covered by a keyboard e2e test.
+- Loading, ready and failed are distinct in the polite status line; failures are announced by the
+  Alert (`role="alert"`); without a committed score the notation area is hidden and out of the
+  accessibility tree. No screen reader was used; no WCAG claim.
+
+### 17.4 ADR-0009, rules and notices
+
+- **Fixed:** ADR-0009 stated "the MPL-2.0 obligations are met" — a legal conclusion; it now says the
+  publication is *intended* to meet them, that "published" means served with the application, and
+  that the owner's legal review (or counsel) decides. It records how upstream is identified and
+  where the patched code runs.
+- **Fixed:** `/legal/notices` named only `alphaTab.core.mjs`; it now names both patched files, says
+  which one this application uses, that the diff is against the published 1.9.0 package, and that
+  the modified files are provided under MPL-2.0 (no compliance claim).
+- AGENT_RULES §4 rules 5 and 7 and PROJECT_SPEC §7 name ADR-0009 as the only approved modification
+  and require an ADR for any other; no other text claims alphaTab is used unmodified.
+- **For the owner / counsel:** whether serving the patch and the unminified modified file with the
+  application meets MPL-2.0 §3.2 for the minified bundle; whether a separate public source location
+  is wanted; the notice wording.
+
+### 17.5 Validation (after the fixes)
+
+| Check | Result |
+|---|---|
+| clean worktree `pnpm install --frozen-lockfile` | passes; patched core SHA-256 `229f504d…` reproduced; D-2 tests 115/115 there |
+| `pnpm format:check`, `git diff --check` | clean |
+| `pnpm depcruise` | no violations (464 modules, 1 507 dependencies) |
+| `pnpm turbo run lint typecheck test build --force --concurrency=4` | **36/36 tasks, 0 cached** |
+| music-model / music-engine | 925 passed / 2 716 passed, 7 skipped |
+| web / ui / design-tokens / api-client | 125 / 61 / 50 / 2 passed |
+| spikes S2 / S6 | 677 passed, 4 skipped / 32 passed |
+| production build `check:test-hooks absent` / test build `present` | absent (107 files) / present (109 files) |
+| `CI=1 pnpm test:e2e` (Chromium, Firefox, WebKit; retries 1) | web **429 passed, 3 skipped, 0 failed, 0 flaky, 0 retries**; S1 spike 2 passed |
+| focused: E1 fixtures / attribution (incl. dark) / render reliability / notices / rollback / replacement | 54 / 12 / 21 / 3 / 9 / 27 passed |
+| PHP `composer lint` | Pint passed, Larastan 0 errors |
+
+Load averages reached 181 during the e2e run (12 cores); no failure occurred. Playwright's engines
+are not Google Chrome, a Firefox release or Safari.
+
+### 17.6 Still open (unchanged by this review)
+
+External E1 runs in Google Chrome, a Firefox release and Safari; the listening check; the legal
+review of `/legal/notices` including the alphaTab modification; the MHD v1 stability decision; CI on
+the closing commit; the owner's Phase 1 declaration; optionally, revisiting A46 and reporting the
+alphaTab defect upstream. MHD v1 is **not** declared stable; Phase 1 is **not** declared complete.

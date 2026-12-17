@@ -372,3 +372,11 @@ automated part now passes for all 18 fixtures; the Google Chrome, Firefox releas
 the listening check, the legal review (which must now cover the alphaTab modification), the MHD v1
 decision, CI on the closing commit and the owner's declaration remain. Phase 1 is **not** complete;
 MHD v1 is **not** declared stable.
+
+*Update (2026-12-17, final adversarial review, closure decision package §17):* render readiness
+hardened (a render gate so every worker answer has an owner; zero-width containers keep a load
+`loading` until measurable; the controller is not ready while a load is pending), the A46 guard
+tightened, *Try again* keeps keyboard focus, and the ADR-0009 and `/legal/notices` wording no longer
+states a legal conclusion. One non-blocking limitation remains documented (an error of a lazily drawn
+part of the previous score during a newer load fails that load loudly). Phase 1 is **not** complete;
+MHD v1 is **not** declared stable.
