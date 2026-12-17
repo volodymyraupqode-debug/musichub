@@ -55,7 +55,12 @@ test('lists alphaTab 1.9.0, Bravura and SONiVOX with their complete notice texts
     'MusicHub’s modification of alphaTab (MUSICHUB-MODIFICATIONS.patch)',
   ]);
   // The modification is stated (ADR-0009): the patch in full, the modified source served.
-  await expect(page.getByTestId('notice-alphatab')).toContainText('MusicHub modifies one part');
+  await expect(page.getByTestId('notice-alphatab')).toContainText(
+    'This application uses a modified alphaTab',
+  );
+  await expect(page.getByTestId('notice-alphatab')).toContainText(
+    'as a difference from the published alphaTab 1.9.0 package',
+  );
   await expect(page.getByTestId('notice-text-MUSICHUB-MODIFICATIONS.patch')).toContainText(
     'diff --git a/dist/alphaTab.core.mjs b/dist/alphaTab.core.mjs',
   );

@@ -80,8 +80,7 @@ const SECTIONS: Section[] = [
     id: 'alphatab',
     title: `alphaTab ${ALPHATAB_VERSION}`,
     licence: 'Mozilla Public License 2.0 (MPL-2.0)',
-    description:
-      'Music notation rendering, file import and audio playback in the score viewer. MusicHub modifies one part of alphaTab: two functions of alphaTab.core.mjs (Note.chain and Score.finish), so that a note link — a slur, tie, hammer-on or slide — is made whichever of its two notes is read first. The complete modification is shown below; the modified file is served in its source form at the address given with it. The modified file stays under the MPL-2.0. alphaTab draws a “♪ alphaTab.net” attribution on rendered scores; MusicHub keeps it visible as alphaTab renders it.',
+    description: `Music notation rendering, file import and audio playback in the score viewer. This application uses a modified alphaTab: MusicHub changed two functions (Note.chain and Score.finish) in alphaTab’s JavaScript files (alphaTab.core.mjs, used by this application, and alphaTab.js), so that a note link — a slur, tie, hammer-on or slide — is made whichever of its two notes is read first. The complete modification is shown below, as a difference from the published alphaTab ${ALPHATAB_VERSION} package; the modified alphaTab.core.mjs is served in its source form at the address given with it. The modified files are provided under the MPL-2.0, like the rest of alphaTab. alphaTab draws a “♪ alphaTab.net” attribution on rendered scores; MusicHub keeps it visible as alphaTab renders it.`,
     texts: [
       { file: 'LICENSE', heading: 'alphaTab LICENSE', href: `${ALPHATAB_ASSET_BASE_URL}LICENSE` },
       {
