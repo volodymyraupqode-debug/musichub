@@ -46,7 +46,19 @@ function setup(
   });
   const play = () => (api.playerState = Playing);
   const pause = () => (api.playerState = Paused);
-  return { handler, calls, settings, play, pause };
+  return { handler, calls, settings, play, pause, api };
+}
+
+/** As `setup`, with a container top that the test changes between calls (the page's layout moving). */
+function setupWithTop(top: () => number, innerHeight: number) {
+  const base = setup({ innerHeight });
+  const calls: Call[] = base.calls;
+  const handler = new LoadStableScrollHandler(
+    base.api,
+    { getBoundingClientRect: () => ({ top: top() }) },
+    { innerHeight },
+  );
+  return { handler, calls, play: base.play };
 }
 
 describe('LoadStableScrollHandler: while playing (alphaTab continuous rule)', () => {
@@ -118,6 +130,30 @@ describe('LoadStableScrollHandler: not playing (after a render, e.g. a load)', (
     expect(calls).toEqual([]);
   });
 
+  it('the window at Play decides, not the layout of the render: a system moved into view since is shown', () => {
+    // The Studio removes a hint above the score when it becomes ready, after alphaTab rendered: the
+    // render measured the first system below the window, Play finds it partly in the window.
+    let top = 600; // container top during the render: the system (visual top 630) is below 600
+    const { handler, calls, play } = setupWithTop(() => top, 600);
+    handler.onBeatCursorUpdating(beat(20));
+    top = 540; // the layout above the score shrank by 60 px: the system starts at 570
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+    handler.onBeatCursorUpdating(beat(200)); // the next system: followed as always
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a system still out of the window at Play is scrolled to (the render verdict was right)', () => {
+    let top = 600;
+    const { handler, calls, play } = setupWithTop(() => top, 600);
+    handler.onBeatCursorUpdating(beat(20)); // visual top 630: below the window
+    top = 640; // the layout above grew: still below (670)
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toHaveLength(1);
+  });
+
   it('a system out of the window is scrolled to when Play starts', () => {
     const { handler, calls, settings, play } = setup({ containerTop: 900, innerHeight: 720 });
     handler.onBeatCursorUpdating(beat(20));
@@ -178,6 +214,22 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
     expect(calls).toEqual([]);
     handler.onBeatCursorUpdating(beat(400));
     expect(calls).toHaveLength(1);
+  });
+
+  it('after scrollToCursor scrolled during a load, Play does not scroll again to a system now in the window', () => {
+    // Firefox: alphaTab's post-load scrollToCursor ran while the Studio still showed its hint above
+    // the score, so the system looked below the window and the page was scrolled; once ready, the
+    // layout moved the system into the window. Play must not correct the scroll by the shift.
+    let top = 600;
+    const { handler, calls, play } = setupWithTop(() => top, 600);
+    handler.forceScrollTo(beat(20)); // visual top 630: below the window, scrolled
+    expect(calls).toHaveLength(1);
+    top = 100; // the page scrolled and the layout shrank: the system is in the window
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toHaveLength(1);
+    handler.onBeatCursorUpdating(beat(200)); // the next system: followed
+    expect(calls).toHaveLength(2);
   });
 
   it('after scrolling to a system out of the window, the next playing update scrolls again (as the default)', () => {

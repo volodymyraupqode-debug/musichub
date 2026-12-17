@@ -19,7 +19,10 @@
 // only when the cursor's system is entirely out of the window; a system in the window counts as
 // shown there too, whatever the order of the two calls after a load. (A "fully visible" rule was not
 // enough: the first system of a score near the bottom of the window is borderline, and the
-// render can finish before the page's own layout above the score has settled.) Manual scrolling is never touched. With
+// render can finish before the page's own layout above the score has settled.) For the same
+// reason a system found out of the window before Play is checked again at Play: the Studio's
+// layout above the score shrinks when the score becomes ready, after alphaTab rendered, so the
+// earlier verdict can be stale. Manual scrolling is never touched. With
 // `ScrollMode.Off` it does nothing. In the horizontal layout (Studio view mode) it follows the
 // cursor bar by bar like the default continuous handler, inside the score's own horizontal
 // scroller when the page has one (`horizontalScroller`), otherwise in alphaTab's scroll element.
@@ -49,6 +52,14 @@ type BeatBounds = alphaTab.rendering.BeatBounds;
 
 export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
   private lastScroll = -1;
+  /**
+   * The last decision before Play found the cursor's system out of the window: a render update that
+   * did not scroll, or `forceScrollTo` that scrolled towards it. Either was judged with the layout
+   * of that moment, and the page above the score can change before Play (the Studio removes a hint
+   * when the score becomes ready, after alphaTab rendered). So the first playing update checks the
+   * window again and scrolls only if the system is still out of it.
+   */
+  private recheckAtPlay = false;
 
   constructor(
     private readonly api: ScrollApi,
@@ -71,17 +82,23 @@ export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
 
   /**
    * Playing: alphaTab's continuous rule, once per system. Not playing (after a render, e.g. a
-   * load): never scroll; a system partly or fully in the window counts as shown.
+   * load): never scroll; a system partly or fully in the window counts as shown. A system found out
+   * of the window then is checked again by the window at Play: it is scrolled to only if it is
+   * still out of the window.
    */
   onBeatCursorUpdating(startBeat: BeatBounds): void {
     if (this.mode === alphaTab.ScrollMode.Off) return;
     const key = this.key(startBeat);
     if (this.api.playerState !== alphaTab.synth.PlayerState.Playing && !this.horizontal) {
-      this.lastScroll = this.outOfView(startBeat) ? -1 : key;
+      this.recheckAtPlay = this.outOfView(startBeat);
+      this.lastScroll = this.recheckAtPlay ? -1 : key;
       return;
     }
+    const recheck = this.recheckAtPlay && !this.horizontal;
+    this.recheckAtPlay = false;
     if (key === this.lastScroll) return;
     this.lastScroll = key;
+    if (recheck && !this.outOfView(startBeat)) return;
     this.scroll(startBeat);
   }
 
@@ -100,12 +117,15 @@ export class LoadStableScrollHandler implements alphaTab.IScrollHandler {
   forceScrollTo(currentBeatBounds: BeatBounds): void {
     if (this.mode === alphaTab.ScrollMode.Off) return;
     if (!this.horizontal && !this.outOfView(currentBeatBounds)) {
+      this.recheckAtPlay = false;
       this.lastScroll = this.key(currentBeatBounds);
       return;
     }
     this.scroll(currentBeatBounds);
-    // As alphaTab's default after a scroll: the next playback update scrolls again.
+    // As alphaTab's default after a scroll: the next playback update scrolls again, unless the
+    // system is in the window by then (the scroll arrived, or the layout moved it there).
     this.lastScroll = -1;
+    this.recheckAtPlay = !this.horizontal;
   }
 
   /** No part of the beat's system is inside the window. */
