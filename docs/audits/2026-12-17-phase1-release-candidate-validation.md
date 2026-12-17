@@ -292,6 +292,27 @@ until CI is green on the closing commit.** The next steps are owner actions: re-
 download the run's Playwright artifact (uploaded by the job) for the trace, then open a fix task if
 the failure is real.
 
+**Root cause found (2026-12-17, investigation on `phase1/studio-scroll-stale-layout`, commit
+`2605edf`, not merged):** a **product defect** in the engine's load-stable scroll handler, not a
+CI-only flake. The Studio shows a hint above the score until the score is ready. alphaTab renders
+the score, and the handler judges whether the first system is in the window, before the hint goes,
+when the score is about 30 px lower. At 1280 × 600 the first system's top is at 540–564 px in the
+Playwright engines, only 36–60 px into the window, so slightly different font metrics (CI's Linux
+runner) put it below the window at the render. Play then scrolled the page by ≈ 450 px although
+the system was in view. Evidence:
+- A viewport sweep reproduces it deterministically: at 1280 × 560 the system is in the window at
+  ready, yet Play scrolls by 445 px (WebKit) and 449 px (Chromium), 3 of 3 runs.
+- A browser test that sizes the window from the measured layout fails without the fix in all three
+  engines (445, 449 and 466 px; CI showed 466 px).
+
+The fix: a system found out of the window before Play is checked again at Play. It has regression
+tests in Node and in the browser. The full CI-mode e2e suite passes locally on that branch (web 432
+passed, 3 skipped, 0 failed, 0 retries). Remaining: in Firefox, alphaTab's post-load
+`scrollToCursor` can still scroll the page during a load in such borderline window heights (the
+Studio's layout shift is unchanged; a design question). **G7 stays not met** until the fix is merged
+and CI is green on the closing commit; the CI artifact was not accessible (download needs GitHub
+authentication).
+
 **Checked again for this package (2026-12-17):** a fresh production build of `apps/web`
 (`pnpm turbo run build --filter=@musichub/web --force`, 7/7 tasks) with `check:test-hooks absent`
 passing (107 files). The artifact facts of the legal package §4 come from it.
@@ -347,3 +368,4 @@ the procedure that was used.
 | Date | Gate | Record |
 |---|---|---|
 | 2026-12-17 | G7 | CI run 50050459130 for `94fd7bc`: JS green, PHP green, **E2E failed** (WebKit `studio-local-scroll.spec.ts:122`, 1 of 432; not reproduced locally in 25 runs; §5). G7 not met |
+| 2026-12-17 | G7 | Root cause of that failure found: a stale-layout decision in the scroll handler (product defect), fixed with regression tests on `phase1/studio-scroll-stale-layout` (`2605edf`, not merged; §5). G7 still not met |
