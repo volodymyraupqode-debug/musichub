@@ -871,7 +871,11 @@ amendment does **not** declare MHD v1 stable or Phase 1 complete.
   ready (**D-3**); both are open, the test is marked as an expected failure, and the fix needs an
   owner decision because it changes the Render Score behaviour of A21's cross-staff and cross-voice
   slurs (closure decision package §15). The external runs in Google Chrome, a Firefox release and
-  Safari remain an E1 gate.
+  Safari remain an E1 gate. *Update (2026-12-17): both fixed without changing A21 — the owner's task
+  excluded removing slurs and authorised a minimal alphaTab patch: ADR-0009 (note links independent
+  of traversal order) for D-2, render readiness and render-error propagation for D-3 (MUSIC_ENGINE.md
+  §5 *Render readiness*); the expected-failure marker is removed (closure decision package §16). A46
+  is unchanged.*
 - **OQ2 / E2a:** if Guitar Pro 7/8 cannot be accessed, MuseScore 4.7.8 plus the internal alphaTab
   round trip are accepted as **supporting** Phase 1 evidence. MusicHub makes **no Guitar Pro
   compatibility claim** (PROJECT_SPEC.md §2.1's GP7/GP8 target stays a target). Direct Guitar Pro

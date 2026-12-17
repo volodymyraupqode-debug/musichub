@@ -360,3 +360,15 @@ mute/solo, playback); the legal review of `/legal/notices` (required before any 
 users — the owner decides whether it gates the Phase 1 declaration); the MHD v1 decision or the
 owner's statement that Phase 1 closes without it; CI green on the closing commit; the owner's
 declaration.
+
+*Update (2026-12-17, closure decision package §16; the table above is kept as recorded):* **D-2 and
+D-3 are fixed** on `phase1/closure-decisions` (not merged). D-2: MusicHub's one approved alphaTab
+modification (ADR-0009, a published pnpm patch of `Note.chain`/`Score.finish`) links note
+references independently of traversal order, so `notation-semantics.mhd.json` is drawn in
+Playwright Chromium, Firefox and WebKit with its slurs; the A21 Render Score and the A46 decision are
+unchanged. D-3: a load is ready only when the Score is drawn and the player is ready; render-worker
+errors fail the load (`render-failed`), the Studio restores or hides, and offers *Try again*. E1's
+automated part now passes for all 18 fixtures; the Google Chrome, Firefox release and Safari runs,
+the listening check, the legal review (which must now cover the alphaTab modification), the MHD v1
+decision, CI on the closing commit and the owner's declaration remain. Phase 1 is **not** complete;
+MHD v1 is **not** declared stable.

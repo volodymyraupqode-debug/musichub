@@ -341,6 +341,11 @@ Recorded in ADR-0002 Amendment 24 (A58); implemented on `phase1/closure-decision
 | MHD v1 stability | not declared; separate decision | open (owner) |
 | Phase 1 | not complete until every gate is satisfied | open |
 
+*Update (2026-12-17, §16; the table above is kept as it was recorded):* D-2 and D-3 are **fixed** on
+this branch — every E1 fixture, `notation-semantics.mhd.json` included, now opens, is drawn and
+plays in Playwright Chromium, Firefox and WebKit, and the `test.fail` marker is removed. The external
+E1 runs are unchanged by this and still required.
+
 **Still required before Phase 1 can be declared complete:** the E1 runs in Google Chrome, a Firefox
 release and Safari on the 18 fixtures; the listening check with real audio (A18 sustain pedal,
 mute/solo, playback); the legal review of `/legal/notices` (required before any build is shown to
@@ -349,6 +354,10 @@ owner's statement that Phase 1 closes without it; CI green on the closing commit
 declaration.
 
 ## 15. New defects found by the E1 browser coverage (2026-12-17)
+
+*Status: both defects are fixed — §16 (2026-12-17). This section is kept as it was written; its
+"candidate fix" and "owner decision D-SLUR" were superseded by the owner's task, which excluded
+removing valid slurs and authorised a minimal alphaTab patch.*
 
 **D-2 — a valid MHD fixture is not drawn in the browser (blocking E1).** Opening
 `packages/music-model/fixtures/v1/notation-semantics.mhd.json` in `/studio/local` draws nothing in
@@ -396,3 +405,132 @@ SVG wait is shorter than the test timeout so that the failure is an assertion, n
 fixture does not render in any browser), and D-3 is a correctness defect of the Studio. Both are
 blocking; the recommended fix is one cohesive task (D-2 option (a), D-3 error surfacing, the five
 test updates, a browser regression without `test.fail`).
+
+## 16. D-2 and D-3 fixed: browser render reliability (2026-12-17)
+
+Owner task *Browser Render Pipeline Reliability — Fix D-2 and D-3* (2026-12-17), on
+`phase1/closure-decisions`, not merged and not pushed. Nothing here changes MHD, its schema or
+serialisation, the Render Score adapter, the A21/A46 decisions or any other owner decision; MHD v1
+is **not** declared stable and Phase 1 is **not** declared complete.
+
+### 16.1 D-2 — root cause (verified)
+
+Confirmed in Node through alphaTab's public `JsonConverter` (the same `Score.finish` →
+`Note.chain` path the worker runs after its binary decode): `toAlphaTab(notation-semantics)` →
+`scoreToJsObject` → `jsObjectToScore` throws `Cannot set properties of undefined (setting
+'slurDestination')`. alphaTab 1.9.0 links every note reference (hammer-on, tie, slur, slide) from its
+**end** note, looking the start up among the notes visited so far (track → staff → bar → voice →
+beat → note), and registers a note only when it starts a link. A slur ending on an earlier staff or
+in an earlier voice of its bar is visited end-first and throws. The browser worker always rebuilds
+the Score; Node rendering never does — hence "every Node test passes, no browser draws it". The A21
+slurs document had the same property (its cross-staff slur), unnoticed for the same reason.
+
+### 16.2 D-2 — fix (ADR-0009)
+
+Evaluated in the owner's order:
+
+1. *Supported configuration:* none. `core.useWorkers: false` avoids the worker rebuild but moves all
+   rendering to the main thread (ADR-0004, S3 budget) and leaves `JsonConverter` (GP7 `_cloneScore`)
+   broken — an architecture change, not a fix.
+2. *Narrow integration change:* none that keeps the slurs. The link is made inside alphaTab from ids
+   alphaTab writes; the order is structural. The only MusicHub-side change is to drop such slurs
+   (the reverted prototype), which the owner excluded.
+3. *Minimal alphaTab patch* — chosen. `patches/@coderline__alphatab@1.9.0.patch` through pnpm's
+   `patchedDependencies` (hash-pinned in the lockfile), changing only `Note.chain` and
+   `Score.finish` in `dist/alphaTab.core.mjs` and `dist/alphaTab.js`: a link whose start is not yet
+   visited is queued and made when the start registers; after all tracks, a link still waiting
+   throws (`alphaTab: N note link(s) refer to notes that do not exist (ids …)`). Links in traversal
+   order are made exactly as before; a dangling destination id is still ignored.
+
+**Why A21/A46 are preserved:** the Render Score is unchanged — every A21 slur, cross-voice and
+cross-staff included, is still built and linked by `linkSlurs`; no golden, intent test or guard
+changed its expectation. The fix lives where the defect is (alphaTab's reconstruction). A46 (the GP7
+export removes slurs) is unchanged; its guard now runs against **both** builds: the published
+alphaTab 1.9.0 (rebuilt in the test by reversing the patch, SHA-256-checked against the file pnpm
+downloaded) must still crash — the reason for A46 — and MusicHub's patched build must not.
+
+**MPL-2.0:** the modification is published with the app: the asset copy serves the patch as
+`/alphatab/1.9.0/MUSICHUB-MODIFICATIONS.patch`, the modified `alphaTab.core.mjs` is served
+unminified, and `/legal/notices` says alphaTab is modified, what changed, and shows the patch in
+full ("Used unmodified" removed). AGENT_RULES §4 rules 5 and 7 and PROJECT_SPEC §7 now name ADR-0009
+as the one approved modification. The `/legal/notices` legal review must include it.
+
+**Maintenance:** ADR-0009 *Maintenance* and `patches/README.md` — pnpm refuses a patch that no
+longer applies; regenerate it with `pnpm patch` for a new version or drop it when upstream links
+independently of order (to be reported upstream by the owner).
+
+**Bundle check (verified):** the Turbopack chunk that holds alphaTab's worker entry
+(`"alphaTab.initialize"`) contains the patched code, and `public/alphatab/1.9.0/alphaTab.core.mjs`
+(the audio worklet's copy) is the patched file.
+
+### 16.3 D-3 — root cause and readiness lifecycle
+
+*Root cause:* `PlaybackController.load` resolved when the player was ready; the renderer's drawing
+was fire-and-forget, and alphaTab's render errors (its worker's `alphaTab.error`) reached only
+`api.error`, which the load did not observe. So a load could be "ready" with nothing drawn.
+
+*Fix — two separate readinesses, both required:*
+
+- **Contract** (`ScoreRenderer`, no alphaTab type): a renderer that draws asynchronously returns a
+  promise that resolves once drawn and rejects when drawing fails; the controller is `ready` (and
+  `load` resolves `ok`) only when the Score is drawn **and** the player is ready, in either order.
+  A rejection fails the load with `render-failed` and the renderer's message.
+- **Browser renderer** (`createBrowserPlayback`): resolves when alphaTab's `postRenderFinished`
+  names this Score (through the public `boundsLookup`) **and** every on-screen part of the layout
+  shows its drawing (alphaTab draws visible parts just after the layout); rejects on
+  `api.renderer.error`, which carries the worker's own error across the real worker boundary. Each
+  Score sent to the worker waits for its answer in order, so an error is attributed to the oldest
+  unanswered Score: an overtaken load's error never fails a newer load. Errors outside a load are
+  reported as the new render stage `failed` (never dropped); the Studio shows them.
+- **Studio:** a `render-failed` load goes through the existing transactional path — the committed
+  score is restored ("… The previous score was restored."), or, with none, the failed state with the
+  player's content hidden and out of the accessibility tree (no stale notation). A **Try again**
+  button after the danger Alert (described by it; the Alert's text is unchanged) loads the same
+  document as a new attempt (latest request wins); another file opens normally.
+- *Limitations:* a render alphaTab skips (container width 0) keeps the load `loading` until a newer
+  load or dispose (no timeout, as before); a lazily drawn part of an earlier Score that fails while
+  a newer load waits is attributed to the newer one (loud `render-failed`, not silent).
+
+### 16.4 Tests added or changed
+
+| Test | What it shows |
+|---|---|
+| `music-engine/src/render/score-transfer.test.ts` (new, 40) | same-voice slur; cross-voice and cross-staff slurs whose start is visited later; mixed and chained order; the A21 slurs document; every Render Score input (synthetic, 4 MHD, 14 MusicXML) survives reconstruction with every slur and tie link; a missing start refuses the Score with a named error; a dangling destination is ignored as before; the published build still throws (D-2 pinned) |
+| `music-engine/src/browser/create-browser-playback.test.ts` (+11) | ready needs drawing and player, in either order; laid out ≠ drawn (on-screen parts); an earlier Score's finish does not ready a load; worker error → `render-failed` with the worker's message and stage `failed`; recovery; latest load wins; an overtaken load's error does not fail the newer one; a lazily drawn part's error fails a waiting load; a post-ready error is reported only; a main-thread throw fails the load |
+| `music-engine/src/export/gp7.test.ts` (A46 guard) | published 1.9.0 still crashes; patched build does not; the export still writes no slur |
+| `music-engine/src/browser/copy-alphatab-assets.test.ts` (+2) | the patch is served byte for byte; the served core is the patched file; a missing patch fails before writing |
+| `apps/web/e2e/studio-local-render-reliability.spec.ts` (new, 5 × 3 engines) | `notation-semantics` opens, "ready" is reported with notation already in the page, its slurs are drawn (at least one path per slur more than without them), Play/Pause/Stop; a real worker failure (score bytes corrupted on the way to the worker) shows the failure, hides notation, never reports ready, and *Try again* recovers; another file opens after a failure; a committed score is restored intact and plays; an overtaken failing load changes nothing |
+| `apps/web/e2e/studio-local-import-fixtures.spec.ts` | `test.fail` removed: all 18 E1 fixtures pass |
+| `apps/web/e2e/legal-notices.spec.ts` | the modification is stated, the patch shown and served, the served core patched |
+
+Removing the patch makes 7 reconstruction tests fail (checked by reversing it in the installed copy).
+
+### 16.5 Validation
+
+| Check | Result |
+|---|---|
+| `pnpm format:check`, `git diff --check` | clean (`.gitattributes` marks `patches/*.patch` `-whitespace`: a unified diff's context lines of tab-indented code start with a space) |
+| `pnpm install --frozen-lockfile` | passes with the patch (lockfile pins its hash) |
+| `pnpm depcruise` | no violations (464 modules, 1 507 dependencies) |
+| `pnpm turbo run lint typecheck test build --force --concurrency=4` | **36/36 tasks, 0 cached** |
+| music-model / music-engine | 925 passed / 2 706 passed, 7 skipped |
+| web / ui / design-tokens / api-client | 125 / 61 / 50 / 2 passed |
+| spikes S2 / S6 | 677 passed, 4 skipped / 32 passed |
+| production build: `check:test-hooks absent` | absent (107 files scanned) |
+| test build: `check:test-hooks present` | present (109 files scanned) |
+| `CI=1 pnpm test:e2e` (Chromium, Firefox, WebKit; retries 1 as in CI) | web: **423 passed, 3 skipped, 0 failed, 0 flaky, 0 retries**; S1 spike: 2 passed |
+| PHP `composer lint` | Pint passed, Larastan 0 errors |
+
+**Failures on the way (all fixed; none is machine saturation except where stated):**
+
+- First full turbo run: 35/36 — `score-transfer.test.ts` *published alphaTab … cross-voice* exceeded
+  Vitest's 5 s while importing the 2.6 MB published module inside the test (load average ≈ 24;
+  1.2 s alone). A test-design defect of the new test, not of the product: the import moved to a
+  `beforeAll` hook with its own limit in both files that use it; no existing timeout changed.
+- First full e2e run: 405 passed, **18 failed** (6 tests × 3 engines, deterministic): the new
+  *Try again* button was inside the danger Alert, so the Alert's exact text, asserted by six
+  existing rollback and replacement tests, gained "Try again". A product defect of this change: the
+  button moved after the Alert (described by it), the Alert text is as before, the six tests are
+  unchanged; the affected specs then passed 81/81 and the full rerun above passed.
+- Load averages of 74–85 during the e2e runs and 15–28 during turbo (12 cores); no failure was
+  attributed to load.
