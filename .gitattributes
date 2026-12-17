@@ -1,0 +1,3 @@
+# A unified diff keeps its context lines byte for byte; alphaTab indents with tabs, so a context
+# line is a space followed by tabs. Not a whitespace error (ADR-0009).
+patches/*.patch -whitespace

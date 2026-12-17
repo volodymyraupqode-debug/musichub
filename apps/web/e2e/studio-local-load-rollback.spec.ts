@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { loopWholeScore } from './support/endless-playback';
 import { waitForScoreSettled } from './support/score-settled';
 
 // Transactional score replacement in `/studio/local` (MUSIC_ENGINE.md §3.4b *Studio*): when the
@@ -8,8 +9,9 @@ import { waitForScoreSettled } from './support/score-settled';
 // — and the Studio never reports the new file as ready. The failure is simulated deterministically
 // through the test seam `window.__MUSICHUB_TEST_LOADS__` (apps/web/src/lib/studio/
 // load-failure-seam.ts): the real controller loads the new document, the seam then reports the load
-// as failed, and the Studio's rollback reloads the previous document for real. A real render or
-// player failure cannot be produced on demand. Playwright Chromium, Firefox and WebKit only (WebKit
+// as failed, and the Studio's rollback reloads the previous document for real. A real player
+// failure cannot be produced on demand (a real render failure: studio-local-render-reliability
+// .spec.ts). Playwright Chromium, Firefox and WebKit only (WebKit
 // is not Safari).
 const GP7_BAND = path.resolve(
   import.meta.dirname,
@@ -108,6 +110,9 @@ test('a failed player load restores the previous score and its whole session', a
     .click();
   await page.getByTestId('layout-horizontal').check();
   await page.getByTestId('zoom-in').click();
+  // The score lasts 4 s: loop it (an enabled loop is part of the restored session), so it cannot
+  // end before Pause under load.
+  await loopWholeScore(page, 2);
   await button(page, 'Play').click();
   await expect
     .poll(async () => Number(await clock(page).getAttribute('data-ms')), { timeout: 15_000 })
@@ -122,12 +127,6 @@ test('a failed player load restores the previous score and its whole session', a
     })
     .toBe(true);
   await page.getByTestId('speed').selectOption({ label: '50 %' });
-  await page.getByTestId('loop-a').fill('1');
-  await page.getByTestId('loop-b').fill('2');
-  // Loop points set, not turned on (turning it on would move the player to the loop's start).
-  await expect(page.getByTestId('loop-message')).toHaveText(
-    'Loop points set. Turn the loop on to repeat them.',
-  );
   const before = await snapshot(page, second);
   expect(before.mute).toBe('true');
   expect(before.shown).toEqual([true, false, ...names.slice(2).map(() => true)]); // second, first (hidden), rest

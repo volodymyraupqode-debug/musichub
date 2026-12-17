@@ -43,13 +43,49 @@ export type RenderEventsTarget = {
   readonly postRenderFinished: { on(listener: () => void): () => void };
   readonly renderer: {
     readonly partialRenderFinished: { on(listener: (result: { id: string }) => void): () => void };
+    /**
+     * A render failed (alphaTab 1.9.0, verified in its dist): the render worker's own errors
+     * (`alphaTab.error`, e.g. a Score it cannot rebuild) and the main thread's. Player errors are
+     * not reported here (they reach `AlphaTabApi.error` only).
+     */
+    readonly error: { on(listener: (error: Error) => void): () => void };
+  };
+  /**
+   * The bounds of the last finished render (public since 1.5.0). In 1.9.0 it is set before
+   * `postRenderFinished` and its bars are the bars of the Score that render drew — the only
+   * public way to tell which `renderScore` a finished render belongs to.
+   */
+  readonly boundsLookup: {
+    readonly staffSystems: readonly {
+      readonly bars: readonly { readonly bars: readonly { readonly bar: alphaTab.model.Bar }[] }[];
+    }[];
+  } | null;
+};
+
+/**
+ * When alphaTab can render at once (public API since 0.9.4, behaviour verified in 1.9.0's dist):
+ * `AlphaTabApiBase.render` sends a Score to the render worker only once the music fonts are loaded
+ * (`uiFacade.canRender`; otherwise it re-sends the *current* Score on `canRenderChanged`, one send
+ * per deferred call), and the worker skips a render at width 0 without any answer (no event, no
+ * error) until alphaTab's own resize render. `container.width` is the element's `offsetWidth`;
+ * `container.resize` is alphaTab's ResizeObserver event.
+ */
+export type RenderGateTarget = {
+  readonly uiFacade: {
+    readonly canRender: boolean;
+    readonly canRenderChanged: { on(listener: () => void): () => void };
+  };
+  readonly container: {
+    readonly width: number;
+    readonly resize: { on(listener: () => void): () => void };
   };
 };
 
 /** The part of `AlphaTabApi` this module uses. */
 export type BrowserApi = ControllerTarget &
   RenderTarget &
-  RenderEventsTarget & {
+  RenderEventsTarget &
+  RenderGateTarget & {
     /** Applies changed `settings` (same player mode: no player or MIDI change, verified in 1.9.0). */
     updateSettings(): void;
     /** Renders the shown Score again with its current tracks (no MIDI). */
@@ -97,6 +133,32 @@ export function viewportRendered(container: HTMLElement, viewport: Viewport): bo
   // No part on screen: nothing of the score is presented, so the viewport is not "rendered".
   if (onScreen.length === 0) return false;
   return onScreen.every((part) => part.renderedResultId === part.layoutResultId);
+}
+
+/** The Score the last finished render drew, from its bounds (see `RenderEventsTarget`). */
+function drawnScore(api: RenderEventsTarget): alphaTab.model.Score | undefined {
+  return api.boundsLookup?.staffSystems[0]?.bars[0]?.bars[0]?.bar.staff.track.score;
+}
+
+/**
+ * Whether every on-screen part of the current layout shows its drawing; true when no part is on
+ * screen (the page is scrolled away from the score: alphaTab draws a part when it comes into view)
+ * and when the container has no parts at all. Render readiness (D-3) uses it after the layout.
+ */
+export function onScreenPartsDrawn(container: HTMLElement, viewport: Viewport): boolean {
+  const parts = placeholders(container).filter((part) => part.layoutResultId !== undefined);
+  const { width, height } = viewport();
+  return parts.every((part) => {
+    const box = part.getBoundingClientRect();
+    const onScreen =
+      box.width > 0 &&
+      box.height > 0 &&
+      box.bottom > 0 &&
+      box.right > 0 &&
+      box.top < height &&
+      box.left < width;
+    return !onScreen || part.renderedResultId === part.layoutResultId;
+  });
 }
 
 /** Whether a partial render result is the drawing of a part of the current layout. */
@@ -181,9 +243,16 @@ export function createBrowserPlaybackWith(
   const renderListeners = new Set<(progress: RenderProgress) => void>();
   let generation = 0;
   let selfStarted = false;
-  const emit = (stage: RenderStage) => {
+  const emit = (stage: RenderStage, error?: string, waitingFor?: 'fonts' | 'size') => {
     if (renderListeners.size === 0) return;
-    const progress: RenderProgress = { generation, stage, selfStarted, time: dependencies.time() };
+    const progress: RenderProgress = {
+      generation,
+      stage,
+      selfStarted,
+      time: dependencies.time(),
+      ...(error === undefined ? {} : { error }),
+      ...(waitingFor === undefined ? {} : { waitingFor }),
+    };
     for (const listener of [...renderListeners]) {
       try {
         listener(progress);
@@ -213,10 +282,73 @@ export function createBrowserPlaybackWith(
   const renderShown = () => {
     if (!shown || disposed) return;
     pendingView = true;
-    api.renderScore(renderScoreOf(shown.request.score), indexesOf());
+    requestSend();
   };
   let pendingRequest = false;
+  // The render of the latest load (D-3, MUSIC_ENGINE.md §5 *Render readiness*): the controller's
+  // load is ready only once alphaTab has drawn this Score — its layout finished (the bounds name
+  // this Score) and every part of it on screen shows its drawing (alphaTab draws visible parts
+  // just after the layout) — and fails when the render fails. A later load replaces it (the
+  // earlier load is superseded in the controller already).
+  let loadRender:
+    | {
+        score: alphaTab.model.Score;
+        laidOut: boolean;
+        resolve: () => void;
+        reject: (error: Error) => void;
+      }
+    | undefined;
+  // The Scores sent to the render worker and not answered yet, oldest first. The worker handles
+  // its messages in order and answers each `renderScore` with a finished render (whose bounds name
+  // the Score) or an error, so an error belongs to the oldest unanswered Score: the error of an
+  // earlier load that a newer one overtook never fails the newer load.
+  const unanswered: alphaTab.model.Score[] = [];
+  const sendScore = (score: alphaTab.model.Score, trackIndexes: number[]) => {
+    unanswered.push(score);
+    api.renderScore(score, trackIndexes);
+  };
+  // The render gate (D-3): the shown Score is sent only when alphaTab renders it at once — fonts
+  // loaded and the container measurable — so every send gets exactly one answer from the worker
+  // (a finished render naming the Score, or an error) and `unanswered` stays exact. Until then the
+  // latest wanted render waits (stage `waiting`, with what it waits for); alphaTab's public
+  // `canRenderChanged` and container `resize` events release it. No timer.
+  let sendWanted = false;
+  const renderable = () => api.uiFacade.canRender && api.container.width > 0;
+  const flushSend = () => {
+    if (!sendWanted || disposed || !shown || !renderable()) return;
+    sendWanted = false;
+    const score = renderScoreOf(shown.request.score);
+    try {
+      sendScore(score, indexesOf());
+    } catch (error) {
+      if (unanswered.at(-1) === score) unanswered.pop();
+      const failure = renderFailure(error);
+      const waiting = loadRender;
+      if (waiting?.score === score) {
+        loadRender = undefined;
+        waiting.reject(failure);
+      }
+      emit('failed', failure.message);
+    }
+  };
+  const requestSend = () => {
+    sendWanted = true;
+    if (renderable()) flushSend();
+    else emit('waiting', undefined, api.uiFacade.canRender ? 'size' : 'fonts');
+  };
+  const settleLoadRender = () => {
+    const waiting = loadRender;
+    if (!waiting?.laidOut || !onScreenPartsDrawn(options.container, viewport)) return;
+    loadRender = undefined;
+    waiting.resolve();
+  };
+  const renderFailure = (error: unknown): Error =>
+    new Error(
+      `alphaTab could not draw the score: ${error instanceof Error ? error.message : String(error)}`,
+    );
   const offRenderEvents = [
+    api.uiFacade.canRenderChanged.on(flushSend),
+    api.container.resize.on(flushSend),
     api.renderStarted.on((resize) => {
       selfStarted = !pendingRequest && (resize || pendingView);
       pendingRequest = false;
@@ -228,8 +360,30 @@ export function createBrowserPlaybackWith(
       if (renderListeners.size > 0 && committed(options.container, result.id)) {
         emit('partial-committed');
       }
+      settleLoadRender();
     }),
-    api.postRenderFinished.on(() => emit('finished')),
+    api.postRenderFinished.on(() => {
+      const drawn = drawnScore(api);
+      const answered = drawn === undefined ? -1 : unanswered.indexOf(drawn);
+      if (answered >= 0) unanswered.splice(0, answered + 1);
+      if (loadRender && drawn === loadRender.score) loadRender.laidOut = true;
+      emit('finished');
+      settleLoadRender();
+    }),
+    api.renderer.error.on((error) => {
+      // The error of the load's own Score fails that load; any other (an overtaken load, a view
+      // change, a resize, a lazily drawn part) is reported to the render listeners. Never dropped.
+      const failure = renderFailure(error);
+      const owner = unanswered.shift();
+      const waiting = loadRender;
+      // With every Score answered, the error is a part drawn after the layout (lazy drawing): it
+      // fails a load still waiting for its on-screen parts.
+      if (waiting && (owner === waiting.score || (owner === undefined && waiting.laidOut))) {
+        loadRender = undefined;
+        waiting.reject(failure);
+      }
+      emit('failed', failure.message);
+    }),
   ];
   let controller: PlaybackController;
   try {
@@ -252,7 +406,12 @@ export function createBrowserPlaybackWith(
           }
           viewDocument = request.documentId;
           shown = { request, ids };
-          api.renderScore(renderScoreOf(request.score), indexesOf());
+          const score = renderScoreOf(request.score);
+          loadRender?.reject(new Error('A later load replaced this render'));
+          return new Promise<void>((resolve, reject) => {
+            loadRender = { score, laidOut: false, resolve, reject };
+            requestSend(); // a send failure rejects through `loadRender`
+          });
         },
       },
       time: dependencies.time,
@@ -331,6 +490,7 @@ export function createBrowserPlaybackWith(
       if (disposed) return;
       disposed = true;
       renderListeners.clear();
+      loadRender = undefined; // the controller's dispose fails the pending load
       for (const off of offRenderEvents) off();
       // Both steps always run; the first failure is reported after the API is destroyed.
       try {

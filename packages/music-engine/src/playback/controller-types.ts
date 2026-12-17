@@ -26,7 +26,11 @@ export type RenderRequest = {
 /**
  * Renders a Render Score (owner decision 1, ADR-0002 A30). The controller never renders itself;
  * the Phase 1 renderer renders every track, and a later render controller can replace it without
- * changing the controller's contract. Throwing or rejecting fails the load.
+ * changing the controller's contract. Throwing or rejecting fails the load (`render-failed`).
+ *
+ * Render readiness (D-3): a renderer that draws asynchronously returns a promise that resolves
+ * once the Score is drawn and rejects when drawing fails. The load is `ready` only when the
+ * renderer has drawn the Score and the player is ready; returning nothing means drawn on return.
  */
 export interface ScoreRenderer {
   render(request: RenderRequest): void | Promise<void>;
@@ -34,7 +38,7 @@ export interface ScoreRenderer {
 
 /**
  * The controller's load state; the transport state is the clock's (`clock.now().state`).
- * `ready` (ADR-0008): the document is rendered, the player has its time line (the silenced Render
+ * `ready` (ADR-0008): the document is rendered (the renderer's promise resolved, D-3), the player has its time line (the silenced Render
  * MIDI: seeking and the score end work) and Play can be accepted. It does not mean that the
  * Playback MIDI is loaded: the first Play builds and loads it.
  */

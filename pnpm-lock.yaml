@@ -255,6 +255,9 @@ catalogs:
       specifier: 4.6.7
       version: 4.6.7
 
+patchedDependencies:
+  '@coderline/alphatab@1.9.0': 38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a
+
 importers:
 
   .:
@@ -417,7 +420,7 @@ importers:
     dependencies:
       '@coderline/alphatab':
         specifier: 'catalog:'
-        version: 1.9.0
+        version: 1.9.0(patch_hash=38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a)
       '@musichub/music-model':
         specifier: workspace:*
         version: link:../music-model
@@ -537,7 +540,7 @@ importers:
     dependencies:
       '@coderline/alphatab':
         specifier: 'catalog:'
-        version: 1.9.0
+        version: 1.9.0(patch_hash=38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a)
       next:
         specifier: 'catalog:'
         version: 16.4.6(@babel/core@7.29.13(supports-color@10.2.2))(@playwright/test@1.65.1)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -577,7 +580,7 @@ importers:
     dependencies:
       '@coderline/alphatab':
         specifier: 'catalog:'
-        version: 1.9.0
+        version: 1.9.0(patch_hash=38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a)
       '@musichub/music-model':
         specifier: workspace:*
         version: link:../../packages/music-model
@@ -608,7 +611,7 @@ importers:
     dependencies:
       '@coderline/alphatab':
         specifier: 'catalog:'
-        version: 1.9.0
+        version: 1.9.0(patch_hash=38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a)
     devDependencies:
       '@musichub/config':
         specifier: workspace:*
@@ -3997,7 +4000,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@coderline/alphatab@1.9.0': {}
+  '@coderline/alphatab@1.9.0(patch_hash=38c25057a68da254699700f58da0fc20aabb508247a199aaa5dcc5f83bb7595a)': {}
 
   '@emnapi/core@1.11.0':
     dependencies:

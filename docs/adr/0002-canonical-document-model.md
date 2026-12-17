@@ -113,7 +113,7 @@ The decision above is unchanged. Until this amendment the status read "Accepted 
 
 - `packages/music-engine` (Phase 1) implements A1–A5 with the full diagnostics contract (A2) and the regression suite (A1), including tests for the two A defects found in review: the missing registration of articulation id 59, and alternate endings 33+, which Strategy A silently corrupts through 32-bit shifts (MHD keeps endings 1–99; the adapter must report them, never truncate or corrupt them).
 - To verify in Phase 1: conversion and rendering in the browser render worker; audible playback; GP7 and MIDI exports opened in third-party applications; timeline parity with alphaTab (grace timing, tuplet tick truncation; spike S5).
-- Unresolved owner decisions that may affect the adapter: the open questions of A5, left-hand fingering numbering, alternate endings above 8 (drawn without numbers), half-open hi-hat on GM 42 vs 46 and rimshot on GM 40, note velocity in alphaTab playback. *Left-hand fingering numbering answered by Amendment 20 (A49); half-open hi-hat by A12; rimshot on GM 40 is still open.*
+- Unresolved owner decisions that may affect the adapter: the open questions of A5, left-hand fingering numbering, alternate endings above 8 (drawn without numbers), half-open hi-hat on GM 42 vs 46 and rimshot on GM 40, note velocity in alphaTab playback. *Left-hand fingering numbering answered by Amendment 20 (A49); half-open hi-hat by A12; rimshot on GM 40 by A58 (2026-12-17: keep GM 40, the mark is lost and reported).*
 
 ## Amendment 2 (2026-11-24): Playback Score substitution (spike S7, S2-07)
 
@@ -840,7 +840,57 @@ readiness audit (`docs/audits/2026-12-16-mhd-v1-stability-readiness.md` §9). Th
   (invariant 22, `nesting-too-deep`).
 - **Versioning:** no `schemaVersion` bump. MHD v1 is pre-stability (A24) and no user document has
   been saved; the rules only refuse files that the earlier reader accepted ambiguously or lossily.
-- **Implementation status:** branch `phase1/mhd-v1-format-decisions`, not merged (MUSIC_ENGINE.md
+- **Implementation status:** branch `phase1/mhd-v1-format-decisions`; merged, PR #77 (MUSIC_ENGINE.md
   §3.3 invariants 21–22, §3.4b). The canonical form, the schema, the JSON Schema and every golden are
   unchanged; one seeded test input (`1e21` in generated extension data) was replaced because it is
   no longer valid MHD.
+
+## Amendment 24 (2026-12-17): Phase 1 closure decisions
+
+The original decision, Amendments 1–23 and A1–A57 are unchanged except where A58 settles A6, A10
+and the Phase 1 verification questions. On 2026-12-17 the owner decided the questions of the Phase
+1 closure decision package (`docs/audits/2026-12-16-phase1-closure-decision-package.md` §12). This
+amendment does **not** declare MHD v1 stable or Phase 1 complete.
+
+### A58. Phase 1 closure decisions (approved)
+
+- **A10 / D1:** the A29 exception is accepted. The timeline-parity criterion (E3, "Timeline parity
+  tests (S5) pass") is closed with that exception: documents with a repeat end after an earlier
+  repeat end and no own repeat start play in alphaTab's order with the playback warning, while the
+  timeline, NoteEvents and the MIDI export follow MHD invariant 7 (A37). MHD semantics, the Render
+  Score and the Playback Score are unchanged. **A10 moves to Phase 3** (with the editor's
+  RenderScheduler and timeline work, where cursor and audio can be kept in sync without a synthetic
+  repeat sign).
+- **E1 fixtures:** the E1 list is the 14 legally usable MusicXML import fixtures
+  (`packages/music-engine/fixtures/import/musicxml/`, mx01–mx14) and the 4 MHD v1 fixtures
+  (`packages/music-model/fixtures/v1/`). Browser coverage for the 13 MusicXML fixtures that had none
+  is added (`apps/web/e2e/studio-local-import-fixtures.spec.ts`, all 14 opened, rendered and played
+  in Playwright Chromium, Firefox and WebKit), together with the 4 MHD fixtures. That coverage found
+  **defect D-2**: `notation-semantics.mhd.json` is not drawn in any browser engine (alphaTab 1.9.0's
+  render worker throws on a slur whose end it links before its start), while the Studio reports it
+  ready (**D-3**); both are open, the test is marked as an expected failure, and the fix needs an
+  owner decision because it changes the Render Score behaviour of A21's cross-staff and cross-voice
+  slurs (closure decision package §15). The external runs in Google Chrome, a Firefox release and
+  Safari remain an E1 gate. *Update (2026-12-17): both fixed without changing A21 — the owner's task
+  excluded removing slurs and authorised a minimal alphaTab patch: ADR-0009 (note links independent
+  of traversal order) for D-2, render readiness and render-error propagation for D-3 (MUSIC_ENGINE.md
+  §5 *Render readiness*); the expected-failure marker is removed (closure decision package §16). A46
+  is unchanged.*
+- **OQ2 / E2a:** if Guitar Pro 7/8 cannot be accessed, MuseScore 4.7.8 plus the internal alphaTab
+  round trip are accepted as **supporting** Phase 1 evidence. MusicHub makes **no Guitar Pro
+  compatibility claim** (PROJECT_SPEC.md §2.1's GP7/GP8 target stays a target). Direct Guitar Pro
+  verification moves to **Phase 7**. No Guitar Pro access is recorded in this repository, so the
+  fallback applies until a check is recorded.
+- **E2b:** the two existing MIDI readers (Apple AudioToolbox, exact; MuseScore 4.7.8, application
+  import; both re-run on the current fixtures 2026-12-16) are sufficient for Phase 1. A DAW import is
+  optional.
+- **Dark-theme attribution:** the requirement means the app's dark theme with the light notation
+  paper of T4 (no runtime `applyTheme`). The check is added to `apps/web/e2e/attribution.spec.ts`
+  (dark theme set before the score opens; the mark drawn, unclipped, uncovered, staff-line token,
+  ≥ 3:1 on the paper; screenshot attached).
+- **A6 rimshot on GM 40:** the current behaviour is kept: GM 40 is played, rendered and exported;
+  the rim-shot notation mark is lost and reported (`unsupported`/warning, `note.drumTechnique`);
+  re-import gives a plain 40. No mapping to articulation 91 (it would change the instrument).
+- **MHD v1:** not declared stable; a separate owner decision (S-4).
+- **Phase 1:** not complete until every mandatory automated, external, legal and owner-decision gate
+  is satisfied (closure decision package §11, as amended here).

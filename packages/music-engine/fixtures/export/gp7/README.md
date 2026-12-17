@@ -85,6 +85,13 @@ Each `.mscx` was compared with the source document of its fixture (the inventory
 
 Not a defect: left-hand finger 0, tenuto with an accent, the half-open hi-hat on GM 42, rim shot on GM 40 and the mute of a muted and soloed track are left out as the export reports (MUSIC_ENGINE.md §4.4).
 
+## Status of Guitar Pro verification (owner decision 2026-12-17, ADR-0002 A58)
+
+No Guitar Pro check is recorded. For Phase 1, MuseScore 4.7.8 (manual check 2026-12-09; every
+current file re-opened 2026-12-16) and alphaTab's internal round trip are **supporting** evidence
+only; MusicHub makes **no Guitar Pro compatibility claim**. The direct check below moves to
+Phase 7 (before v1.0).
+
 ## Manual check (owner, Guitar Pro 7 or 8)
 
 Open each `.gp` file and record the application, its version, the operating system and the result per line.

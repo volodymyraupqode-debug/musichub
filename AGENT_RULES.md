@@ -38,9 +38,9 @@
 2. **Do not assume capabilities.** Before using any alphaTab API, check MUSIC_ENGINE.md §2. If it's marked ⚠️ or missing, verify it in the official docs/source and update the audit table with the evidence. If it's ❌, do not try to work around by patching alphaTab.
 3. Never persist alphaTab objects, alphaTab JSON (`JsonConverter`) or alphaTab runtime IDs. Persist only MHD.
 4. Never mutate an alphaTab `Score` after it has been rendered; build a fresh one through `toAlphaTab()` and call `finish()`.
-5. Do not modify, vendor or monkey-patch alphaTab source (MPL‑2.0 obligations). Needed fixes go upstream or through a documented, published fork (ADR required).
+5. Do not modify, vendor or monkey-patch alphaTab source (MPL‑2.0 obligations). Needed fixes go upstream or through a documented, published fork (ADR required). *The one approved modification is ADR-0009 (2026-12-17): a pnpm patch of alphaTab 1.9.0's `Note.chain` and `Score.finish` (`patches/`, published as `/alphatab/1.9.0/MUSICHUB-MODIFICATIONS.patch` and stated on `/legal/notices`). Any other change needs its own ADR; change that patch only as ADR-0009 *Maintenance* describes.*
 6. Keep the "♪ alphaTab.net" attribution exactly as alphaTab renders it (PROJECT_SPEC §7, Q9). Never remove, hide, crop, cover, clip or restyle it away (CSS, overlays, container sizes, SVG/canvas post-processing), on any platform. Changing its placement requires written maintainer permission recorded in `docs/legal/alphatab-attribution.md` plus an ADR; agents never make that change on their own.
-7. MPL‑2.0: keep alphaTab license headers; list alphaTab (and Bravura, SONiVOX) in the third-party notices; any modified alphaTab file must be published under MPL‑2.0 (only via an approved fork ADR).
+7. MPL‑2.0: keep alphaTab license headers; list alphaTab (and Bravura, SONiVOX) in the third-party notices; any modified alphaTab file must be published under MPL‑2.0 (only via an approved fork ADR; ADR-0009 is the only one).
 8. Next.js integration follows the documented Turbopack setup (ARCHITECTURE.md §4); do not add the webpack plugin unless the ADR switches to `--webpack`.
 
 ## 5. Music model rules

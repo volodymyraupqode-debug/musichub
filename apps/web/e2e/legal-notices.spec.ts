@@ -39,14 +39,34 @@ test('lists alphaTab 1.9.0, Bravura and SONiVOX with their complete notice texts
   );
 
   // The complete files, character for character, each in its own block; LICENSE.header separate.
-  for (const name of ['LICENSE', 'LICENSE.header', 'font/Bravura-OFL.txt', 'soundfont/LICENSE']) {
+  for (const name of [
+    'LICENSE',
+    'LICENSE.header',
+    'MUSICHUB-MODIFICATIONS.patch',
+    'font/Bravura-OFL.txt',
+    'soundfont/LICENSE',
+  ]) {
     const text = await page.getByTestId(`notice-text-${name}`).evaluate((pre) => pre.textContent);
     expect(text, name).toBe(file(name));
   }
   await expect(page.getByTestId('notice-alphatab').getByRole('heading', { level: 3 })).toHaveText([
     'alphaTab LICENSE',
     'alphaTab LICENSE.header (integrated libraries and attribution)',
+    'MusicHub’s modification of alphaTab (MUSICHUB-MODIFICATIONS.patch)',
   ]);
+  // The modification is stated (ADR-0009): the patch in full, the modified source served.
+  await expect(page.getByTestId('notice-alphatab')).toContainText(
+    'This application uses a modified alphaTab',
+  );
+  await expect(page.getByTestId('notice-alphatab')).toContainText(
+    'as a difference from the published alphaTab 1.9.0 package',
+  );
+  await expect(page.getByTestId('notice-text-MUSICHUB-MODIFICATIONS.patch')).toContainText(
+    'diff --git a/dist/alphaTab.core.mjs b/dist/alphaTab.core.mjs',
+  );
+  const core = await page.request.get('/alphatab/1.9.0/alphaTab.core.mjs');
+  expect(core.status()).toBe(200);
+  expect(await core.text()).toContain('MusicHub patch (D-2');
   await expect(page.getByTestId('notice-text-LICENSE')).toContainText(
     'Copyright © 2025, Daniel Kuschny and Contributors',
   );
@@ -89,7 +109,13 @@ test('lists alphaTab 1.9.0, Bravura and SONiVOX with their complete notice texts
   );
 
   // The linked source files are served.
-  for (const name of ['LICENSE', 'LICENSE.header', 'font/Bravura-OFL.txt', 'soundfont/LICENSE']) {
+  for (const name of [
+    'LICENSE',
+    'LICENSE.header',
+    'MUSICHUB-MODIFICATIONS.patch',
+    'font/Bravura-OFL.txt',
+    'soundfont/LICENSE',
+  ]) {
     const served = await page.request.get(`/alphatab/1.9.0/${name}`);
     expect(served.status(), name).toBe(200);
   }

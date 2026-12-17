@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 type NoticeFile =
   | 'LICENSE'
   | 'LICENSE.header'
+  | 'MUSICHUB-MODIFICATIONS.patch'
   | 'font/Bravura-OFL.txt'
   | 'soundfont/LICENSE'
   | 'licenses/LICENSE-2.0.txt';
@@ -36,6 +37,11 @@ function notice(file: NoticeFile): string {
         return readFileSync(path.join(cwd, 'public/alphatab/1.9.0/LICENSE'), 'utf8');
       case 'LICENSE.header':
         return readFileSync(path.join(cwd, 'public/alphatab/1.9.0/LICENSE.header'), 'utf8');
+      case 'MUSICHUB-MODIFICATIONS.patch':
+        return readFileSync(
+          path.join(cwd, 'public/alphatab/1.9.0/MUSICHUB-MODIFICATIONS.patch'),
+          'utf8',
+        );
       case 'font/Bravura-OFL.txt':
         return readFileSync(path.join(cwd, 'public/alphatab/1.9.0/font/Bravura-OFL.txt'), 'utf8');
       case 'soundfont/LICENSE':
@@ -74,8 +80,7 @@ const SECTIONS: Section[] = [
     id: 'alphatab',
     title: `alphaTab ${ALPHATAB_VERSION}`,
     licence: 'Mozilla Public License 2.0 (MPL-2.0)',
-    description:
-      'Music notation rendering, file import and audio playback in the score viewer. Used unmodified. alphaTab draws a “♪ alphaTab.net” attribution on rendered scores; MusicHub keeps it visible as alphaTab renders it.',
+    description: `Music notation rendering, file import and audio playback in the score viewer. This application uses a modified alphaTab: MusicHub changed two functions (Note.chain and Score.finish) in alphaTab’s JavaScript files (alphaTab.core.mjs, used by this application, and alphaTab.js), so that a note link — a slur, tie, hammer-on or slide — is made whichever of its two notes is read first. The complete modification is shown below, as a difference from the published alphaTab ${ALPHATAB_VERSION} package; the modified alphaTab.core.mjs is served in its source form at the address given with it. The modified files are provided under the MPL-2.0, like the rest of alphaTab. alphaTab draws a “♪ alphaTab.net” attribution on rendered scores; MusicHub keeps it visible as alphaTab renders it.`,
     texts: [
       { file: 'LICENSE', heading: 'alphaTab LICENSE', href: `${ALPHATAB_ASSET_BASE_URL}LICENSE` },
       {
@@ -83,6 +88,12 @@ const SECTIONS: Section[] = [
         href: `${ALPHATAB_ASSET_BASE_URL}LICENSE.header`,
         heading: 'alphaTab LICENSE.header (integrated libraries and attribution)',
         note: 'Reproduced exactly as shipped in the alphaTab package, including its build-template placeholders.',
+      },
+      {
+        file: 'MUSICHUB-MODIFICATIONS.patch',
+        href: `${ALPHATAB_ASSET_BASE_URL}MUSICHUB-MODIFICATIONS.patch`,
+        heading: 'MusicHub’s modification of alphaTab (MUSICHUB-MODIFICATIONS.patch)',
+        note: `A unified diff against the published alphaTab ${ALPHATAB_VERSION} package. The modified source file is served unminified at ${ALPHATAB_ASSET_BASE_URL}alphaTab.core.mjs; the same modified code is part of this application's script bundle.`,
       },
     ],
   },

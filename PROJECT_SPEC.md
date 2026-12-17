@@ -4,6 +4,8 @@
 > Product name: **MusicHub** (approved 2026‑11‑21, Q1 resolved). The earlier working name "Guitar Studio" is retired.
 > Documentation language: English. The root `*.md` files are the source of truth. If two of them disagree, fix the docs before writing code.
 >
+> **Changelog v0.2.15:** §7: alphaTab is modified once, through the published pnpm patch of ADR-0009 (D-2: note links independent of traversal order); `/legal/notices` states it and shows the patch. The legal review must cover it.
+>
 > **Changelog v0.2.14:** §2.1: the MIDI file export row names `exportMidi` (MUSIC_ENGINE.md §4.5; ADR-0002 Amendment 21, proposed): an own SMF writer with the notes from NoteEvents, instead of the file from alphaTab's MIDI generator.
 >
 > **Changelog v0.2.13:** §7: the alphaTab attribution's colour may follow alphaTab's public `display.resources.staffLineColor` setting (owner decision 2026-12-03, Option D): shape, size, geometry and placement stay alphaTab's; ≥ 3:1 against the notation paper; no post-processing, overlays, clipping, replacement or per-bar styling of the attribution-bearing bar. All other attribution rules unchanged.
@@ -78,7 +80,7 @@
 |---|---|---|
 | Guitar Pro 3–5 (`.gp3 .gp4 .gp5`) | ✅ | ❌ |
 | Guitar Pro 6 (`.gpx`) | ✅ | ❌ |
-| Guitar Pro 7/8 (`.gp`) | ✅ | ✅ (`Gp7Exporter`; opens in GP7/GP8 only, not in GP5/6) |
+| Guitar Pro 7/8 (`.gp`) | ✅ | ✅ (`Gp7Exporter`; target: opens in GP7/GP8 only, not in GP5/6 — **not yet verified in Guitar Pro**; no compatibility claim until the Phase 7 check, ADR-0002 A58) |
 | MusicXML (`.xml .musicxml .mxl`) | ✅ | ❌ not in v1 (Q3 resolved: post‑v1; alphaTab has no exporter) |
 | Capella (`.capx`) | ✅ | ❌ |
 | alphaTex (text) | ✅ | ✅ |
@@ -216,7 +218,7 @@ Items from the v0.2 proposal that the Q2 decision did not cover. All are approve
 
 ## 7. Legal & licensing constraints
 
-- **alphaTab is MPL‑2.0** (file-level copyleft). It is compatible with a closed-source commercial product if alphaTab files are used unmodified (or modified files are published) and the license notice ships with the app (third-party notices page). Rule: no patching of alphaTab internals (AGENT_RULES.md §4).
+- **alphaTab is MPL‑2.0** (file-level copyleft). It is compatible with a closed-source commercial product if alphaTab files are used unmodified (or modified files are published) and the license notice ships with the app (third-party notices page). Rule: no patching of alphaTab internals (AGENT_RULES.md §4), except the one approved, published modification of ADR-0009 (2026-12-17; note links in `Note.chain`/`Score.finish`, defect D-2).
 - **alphaTab attribution: kept (Q9 resolved 2026‑11‑21).** alphaTab draws a small "♪ alphaTab.net" mark above the first system on scores with more than 10 bars or more than 2 rendered tracks, and there is no setting to turn it off. MusicHub treats it as a binding usage condition: the README states that removing or hiding it requires maintainer permission. (The alphaTab docs note that MPL‑2.0 itself has no UI-credit clause; we comply with the maintainers' terms regardless.) Rules:
   - The default mark stays exactly as alphaTab renders it, in every theme, layout and platform (web, `ScoreView` on mobile, public pages). Its shape, size, geometry and placement are always alphaTab's own.
   - **Colour exception (owner decision 2026-12-03, Option D).** alphaTab 1.9.0 paints the mark and the staff lines of the bar that carries it as one path in that bar's staff-line colour and offers no separate attribution colour. The mark's colour may therefore change, but **only** through alphaTab's public `display.resources.staffLineColor` setting, and it must keep **at least 3:1** contrast against the notation paper. Not allowed: post-processing of the SVG/canvas, custom overlays, clipping, a replacement or redrawn attribution, and per-bar styling (`BarStyle` staff-line colours) aimed at the attribution-bearing bar. Any other change still needs the written permission below.
@@ -225,7 +227,7 @@ Items from the v0.2 proposal that the Q2 decision did not cover. All are approve
   - The default rendering may change only after **explicit written permission**. That permission is stored in `docs/legal/alphatab-attribution.md` and referenced by an ADR.
 - **MPL‑2.0 obligations for alphaTab:**
   - Ship alphaTab's license text and copyright notice in the third-party notices (web `/legal/notices` page, mobile "About → Licenses", and in the distributed bundles where license comments are kept).
-  - Use alphaTab files unmodified. If an MPL-covered file is ever modified (fork), its source must be made available under MPL‑2.0, the modification documented, and an ADR written (AGENT_RULES §4).
+  - Use alphaTab files unmodified. If an MPL-covered file is ever modified (fork), its source must be made available under MPL‑2.0, the modification documented, and an ADR written (AGENT_RULES §4). *ADR-0009 (2026-12-17) is such a modification: `alphaTab.core.mjs` and `alphaTab.js` patched through pnpm; the patch is served at `/alphatab/1.9.0/MUSICHUB-MODIFICATIONS.patch` and shown on `/legal/notices`, the modified `alphaTab.core.mjs` is served unminified; the legal review of `/legal/notices` must cover it.*
   - Our own code that only calls alphaTab is not affected (MPL is file-level copyleft).
   - Do not remove the license headers that alphaTab includes.
 - **Future license change:** alphaTab 1.9.0 release notes announce a possible move to CPAL‑1.0, which would make attribution a license condition and adds network-use terms. Pin 1.9.0; legal review before any upgrade.

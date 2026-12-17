@@ -940,6 +940,23 @@ describe('PlaybackController: audio start (MUSIC_ENGINE.md §5 *Audio start*)', 
     expect(audioOf(s).state).toBe('idle');
   });
 
+  it('the score ends before a Pause (traced in the browser, 2026-12-16): the clock stays stopped; Pause changes nothing; Play starts a new attempt', async () => {
+    const s = setup();
+    await loaded(s, melodicTracksDocument(1));
+    await play(s, 0);
+    stateEvent(s, 10, 1);
+    audioAt(s, 200, 0);
+    expect(s.controller.clock.now().state).toBe('playing');
+    stateEvent(s, 2200, 0, true); // alphaTab's own stop at the end of the score
+    expect(s.controller.clock.now().state).toBe('stopped');
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+    s.controller.pause(); // the user's Pause arrives after the end
+    expect(s.controller.clock.now().state).toBe('stopped');
+    expect(audioOf(s)).toEqual({ state: 'idle', attempt: 1, code: null });
+    expect(s.controller.play()).toBe(true);
+    expect(audioOf(s)).toEqual({ state: 'starting', attempt: 2, code: null });
+  });
+
   it('a new document while starting: idle; the old deadline and old positions change nothing', async () => {
     const s = setup();
     await loaded(s, melodicTracksDocument(1));
@@ -1158,6 +1175,22 @@ describe('PlaybackController: lazy Playback MIDI (ADR-0008)', () => {
       expect(count(s, 'loadMidiForScore')).toBe(1);
     },
   );
+
+  it('Pause in the startup window: the late preparation neither starts the player nor changes the clock; the next Play starts once', async () => {
+    const { s } = await ready();
+    const before = s.controller.clock.now().state;
+    s.controller.play();
+    s.advance(s.now()); // the preparation's MIDI load is on its way
+    s.controller.pause();
+    expect(audio(s)).toMatchObject({ state: 'idle', attempt: 1 });
+    await s.prepare(); // its completion arrives after the Pause
+    expect(count(s, 'play')).toBe(0);
+    expect(s.controller.clock.now().state).toBe(before);
+    expect(audio(s)).toMatchObject({ state: 'idle', attempt: 1 });
+    expect(s.controller.play()).toBe(true);
+    expect(count(s, 'play')).toBe(1);
+    expect(audio(s)).toMatchObject({ state: 'starting', attempt: 2 });
+  });
 
   it('Stop while preparing: the player is not started and continues from 0', async () => {
     const { s } = await ready();

@@ -136,7 +136,16 @@ export type ControllerTarget = Omit<HookTarget, 'player'> &
     loadMidiForScore(): void;
   };
 
-type LoadEntry = { doc: MhdDocument; score: alphaTab.model.Score; playback: PlaybackBuild };
+type LoadEntry = {
+  doc: MhdDocument;
+  score: alphaTab.model.Score;
+  playback: PlaybackBuild;
+  /**
+   * The renderer has drawn this Score (render readiness, D-3): set when `render` returned
+   * without a promise, or when its promise resolved. The player's readiness is separate.
+   */
+  rendered: boolean;
+};
 type Pending = { entry: LoadEntry; finish: (result: PlaybackLoadResult) => void };
 
 /** Why a first-Play preparation did not load the Playback MIDI (ADR-0008). */
@@ -399,8 +408,18 @@ export function createPlaybackController(options: {
     afterChannelState: applyChannels,
     deferred: () => !wantPlayback,
   });
+  // Not while a load is pending: the renderer may not have handed the new Score to alphaTab yet
+  // (the browser renderer waits until alphaTab can render, D-3), so the player still has the
+  // previous document; Play, seek and the loop must not act on it.
   const ready = () =>
-    !disposed && !failed && current !== undefined && midiOk && settled() && api.isReadyForPlayback;
+    !disposed &&
+    pending === undefined &&
+    !failed &&
+    current !== undefined &&
+    current.rendered &&
+    midiOk &&
+    settled() &&
+    api.isReadyForPlayback;
 
   /** Master volume, metronome and count-in on alphaTab's player (kept by it across loads too). */
   const applyOptions = () => {
@@ -594,7 +613,8 @@ export function createPlaybackController(options: {
       fail('playback-failed', hook.state.failures.at(-1) ?? 'The Playback MIDI could not be built');
       return;
     }
-    if (!api.isReadyForPlayback) return;
+    // Render readiness and player readiness are separate (D-3): both are needed.
+    if (!api.isReadyForPlayback || !current.rendered) return;
     failed = false;
     pending.finish({ ok: true, documentId: current.doc.id, diagnostics: [...diagnostics()] });
   };
@@ -701,7 +721,7 @@ export function createPlaybackController(options: {
       if (failed) return 'failed';
       if (!current) return 'empty';
       if (!midiOk) return 'failed';
-      return settled() && api.isReadyForPlayback ? 'ready' : 'loading';
+      return settled() && api.isReadyForPlayback && current.rendered ? 'ready' : 'loading';
     },
     get diagnostics() {
       return diagnostics();
@@ -756,7 +776,7 @@ export function createPlaybackController(options: {
         });
       }
       pending?.finish({ ok: false, reason: 'superseded', diagnostics: [], issues: [] });
-      const entry: LoadEntry = { doc: document, score: render.score, playback };
+      const entry: LoadEntry = { doc: document, score: render.score, playback, rendered: false };
       // Only the loaded and the newest Render Score have a build; older ones fail closed.
       builds = new WeakMap(current ? [[current.score, current]] : []);
       builds.set(render.score, entry);
@@ -782,7 +802,17 @@ export function createPlaybackController(options: {
             document,
             score: renderScoreHandle(render.score),
           });
-          if (rendering instanceof Promise) rendering.catch(renderFailed);
+          if (rendering instanceof Promise) {
+            rendering.then(() => {
+              entry.rendered = true;
+              // Drawn after the player answered: the load ends now (otherwise the player's
+              // answer ends it, as before; `finishIfReady` waits for that answer).
+              if (pending === self) finishIfReady();
+            }, renderFailed);
+          } else {
+            entry.rendered = true;
+            finishIfReady(); // the player may have answered during `render`
+          }
         } catch (error) {
           renderFailed(error);
         }

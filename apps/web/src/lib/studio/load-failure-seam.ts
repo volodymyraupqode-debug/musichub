@@ -9,8 +9,9 @@
 // - `gate[title]`: the result is held until the test resolves that promise (a slow load on
 //   demand, for stale-completion tests without sleeps);
 // - `fail[title]`: the result is reported as failed with that reason.
-// A real render or player failure cannot be produced on demand in a browser. The app installs no
-// controls of its own: it only reads what the test provides.
+// A real player failure cannot be produced on demand in a browser (a real render failure can: the
+// render-reliability spec corrupts what the page posts to alphaTab's render worker, without any
+// hook here). The app installs no controls of its own: it only reads what the test provides.
 import type {
   PlaybackController,
   PlaybackLoadFailure,

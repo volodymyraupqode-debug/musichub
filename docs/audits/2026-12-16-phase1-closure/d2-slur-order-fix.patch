@@ -1,0 +1,61 @@
+diff --git a/packages/music-engine/src/render/tracks.ts b/packages/music-engine/src/render/tracks.ts
+index 59f2c01..e473cb2 100644
+--- a/packages/music-engine/src/render/tracks.ts
++++ b/packages/music-engine/src/render/tracks.ts
+@@ -101,10 +101,37 @@ export function buildTrack(
+   });
+ }
+ 
++/**
++ * A note's place in the order alphaTab 1.9.0 links slurs when it rebuilds a serialized Score (its
++ * render worker in the browser: `Note.chain` visits staves, then bars, voices, beats and notes, and
++ * finds a slur's start only among notes it has already visited).
++ */
++function chainOrder(note: alphaTab.model.Note): number[] {
++  const beat = note.beat;
++  const voice = beat.voice;
++  const bar = voice.bar;
++  return [bar.staff.index, bar.index, voice.index, beat.index, note.index];
++}
++
++/** True when `a` comes before `b` in alphaTab's linking order. */
++function linkedBefore(a: alphaTab.model.Note, b: alphaTab.model.Note): boolean {
++  const x = chainOrder(a);
++  const y = chainOrder(b);
++  for (let i = 0; i < x.length; i++) {
++    const d = (x[i] ?? 0) - (y[i] ?? 0);
++    if (d !== 0) return d < 0;
++  }
++  return false;
++}
++
+ /**
+  * A21: alphaTab holds one slur origin and one slur destination per note. Slurs are linked in
+  * `Track.slurs` order; a slur whose start already starts a slur, or whose end already ends one,
+- * cannot be held and is reported.
++ * cannot be held and is reported. A slur whose end alphaTab would link before its start — an end on
++ * an earlier staff, or in an earlier voice of the same bar — cannot be held either: alphaTab's
++ * browser render worker fails on it (`Note.chain`: the start is not found yet; found 2026-12-17 by
++ * the E1 browser coverage, `notation-semantics.mhd.json`). It is left out and reported; the MHD
++ * document keeps it.
+  */
+ export function linkSlurs(mhd: Track, trackIndex: number, context: RenderContext): void {
+   for (const slur of mhd.slurs ?? []) {
+@@ -132,6 +159,17 @@ export function linkSlurs(mhd: Track, trackIndex: number, context: RenderContext
+       });
+       continue;
+     }
++    if (!linkedBefore(from, to)) {
++      context.unsupported({
++        feature: 'track.slurs',
++        aspect: 'notation',
++        mhdIds: ids,
++        location: { track: trackIndex },
++        detail:
++          'alphaTab cannot draw a slur that ends on an earlier staff or in an earlier voice than it starts; it is not shown',
++      });
++      continue;
++    }
+     from.slurDestination = to;
+     to.slurOrigin = from;
+     to.isSlurDestination = true;

@@ -55,7 +55,14 @@ function fakeApi() {
     renderStarted: new EmitterOfT<boolean>(),
     renderFinished: new EmitterOfT<unknown>(),
     postRenderFinished: new Emitter(),
-    renderer: { partialRenderFinished: new EmitterOfT<{ id: string }>() },
+    renderer: {
+      partialRenderFinished: new EmitterOfT<{ id: string }>(),
+      error: new EmitterOfT<Error>(),
+    },
+    boundsLookup: null as BrowserApi['boundsLookup'],
+    // The render gate's inputs (fonts loaded, container width); tests change them.
+    uiFacade: { canRender: true as boolean, canRenderChanged: new Emitter() },
+    container: { width: 900, resize: new Emitter() },
     isReadyForPlayback: true,
     tickPosition: 0,
     timePosition: 0,
@@ -96,7 +103,15 @@ function fakeApi() {
       if (state.destroyThrows) throw new Error('destroy failed');
     },
   } satisfies BrowserApi;
+  /** The render worker's answer: `score` (default: the API's) is drawn. */
+  const draw = (score = api.score) => {
+    const bar = score?.tracks[0]?.staves[0]?.bars[0];
+    api.boundsLookup = bar ? { staffSystems: [{ bars: [{ bars: [{ bar }] }] }] } : null;
+    api.postRenderFinished.trigger();
+  };
+  /** The workers' answers to a load: the score is drawn, the player has its MIDI. */
   const deliver = () => {
+    draw();
     api.midiLoaded.trigger({
       currentTime: 0,
       currentTick: 0,
@@ -117,8 +132,11 @@ function fakeApi() {
     api.renderStarted.size +
     api.renderFinished.size +
     api.postRenderFinished.size +
-    api.renderer.partialRenderFinished.size;
-  return { api, calls, rendered, state, deliver, listeners };
+    api.renderer.partialRenderFinished.size +
+    api.renderer.error.size +
+    api.uiFacade.canRenderChanged.size +
+    api.container.resize.size;
+  return { api, calls, rendered, state, draw, deliver, listeners };
 }
 
 /**
@@ -548,6 +566,355 @@ describe('render progress (S3 browser benchmark; observation only)', () => {
     expect(s.playback.viewportRendered()).toBe(false);
     Object.assign(parts[0] ?? {}, { top: 700 });
     expect(s.playback.viewportRendered()).toBe(true);
+  });
+});
+
+describe('render readiness and render errors (D-3)', () => {
+  /** Lets the controller see a settled promise. */
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const answerPlayer = (s: ReturnType<typeof setup>) => {
+    s.api.midiLoaded.trigger({
+      currentTime: 0,
+      currentTick: 0,
+      endTime: 2000,
+      endTick: 3840,
+      isSeek: false,
+      originalTempo: 120,
+      modifiedTempo: 120,
+    });
+    s.api.playerReady.trigger();
+  };
+
+  it('the player being ready is not enough: the load is ready once the score is drawn', async () => {
+    const s = setup();
+    let settled: unknown;
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((r) => {
+      settled = r;
+    });
+    answerPlayer(s);
+    await flush();
+    expect(settled).toBeUndefined();
+    expect(s.playback.controller.status).toBe('loading');
+    expect(s.playback.controller.play()).toBe(false);
+    s.draw();
+    await flush();
+    expect(settled).toMatchObject({ ok: true });
+    expect(s.playback.controller.status).toBe('ready');
+  });
+
+  it('laid out is not drawn: the load waits until every on-screen part shows its drawing', async () => {
+    const { container, parts } = surface();
+    const s = setup(container);
+    let settled: unknown;
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((r) => {
+      settled = r;
+    });
+    answerPlayer(s);
+    parts.push(
+      { layoutResultId: 'a', top: 0, height: 300 },
+      { layoutResultId: 'b', top: 300, height: 300 },
+      { layoutResultId: 'c', top: 2000, height: 300 }, // below the 800 px viewport: drawn later
+    );
+    s.draw();
+    await flush();
+    expect(settled).toBeUndefined();
+    parts[0] = { ...parts[0], top: 0, height: 300, renderedResultId: 'a' };
+    s.api.renderer.partialRenderFinished.trigger({ id: 'a' });
+    await flush();
+    expect(settled).toBeUndefined();
+    parts[1] = { ...parts[1], top: 300, height: 300, renderedResultId: 'b' };
+    s.api.renderer.partialRenderFinished.trigger({ id: 'b' });
+    await flush();
+    expect(settled).toMatchObject({ ok: true });
+  });
+
+  it('drawn before the player answers: the load waits for the player, as before', async () => {
+    const s = setup();
+    let settled: unknown;
+    void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((r) => {
+      settled = r;
+    });
+    s.draw();
+    await flush();
+    expect(settled).toBeUndefined();
+    answerPlayer(s);
+    await flush();
+    expect(settled).toMatchObject({ ok: true });
+  });
+
+  it('a finished render of another Score (an earlier view render) does not make the load ready', async () => {
+    const s = setup();
+    const first = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    s.deliver();
+    expect(await first).toMatchObject({ ok: true });
+    const earlier = s.api.score;
+    let settled: unknown;
+    void s.playback.controller.load(importFixture('mx01-notes-rests.musicxml')).then((r) => {
+      settled = r;
+    });
+    answerPlayer(s);
+    s.draw(earlier); // the worker finishes the render it was busy with first
+    await flush();
+    expect(settled).toBeUndefined();
+    s.draw();
+    await flush();
+    expect(settled).toMatchObject({ ok: true });
+  });
+
+  it('a render worker error fails the load with render-failed and the worker’s message', async () => {
+    const s = setup();
+    const seen: string[] = [];
+    s.playback.onRender((p) => seen.push(`${p.stage}${p.error ? `: ${p.error}` : ''}`));
+    const load = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    answerPlayer(s);
+    s.api.renderer.error.trigger(
+      new TypeError("Cannot set properties of undefined (setting 'slurDestination')"),
+    );
+    const result = await load;
+    expect(result).toMatchObject({ ok: false, reason: 'render-failed' });
+    expect(!result.ok && result.detail).toBe(
+      "The renderer failed: alphaTab could not draw the score: Cannot set properties of undefined (setting 'slurDestination')",
+    );
+    expect(s.playback.controller.status).toBe('failed');
+    expect(s.playback.controller.play()).toBe(false);
+    expect(seen.at(-1)).toBe(
+      "failed: alphaTab could not draw the score: Cannot set properties of undefined (setting 'slurDestination')",
+    );
+  });
+
+  it('the worker error of an overtaken load does not fail the newer load', async () => {
+    const s = setup();
+    const seen: string[] = [];
+    s.playback.onRender((p) => seen.push(p.stage));
+    const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+    expect(await a).toMatchObject({ ok: false, reason: 'superseded' });
+    s.api.renderer.error.trigger(new Error('the first score could not be rebuilt')); // A's answer
+    answerPlayer(s);
+    answerPlayer(s);
+    s.draw();
+    expect(await b).toMatchObject({ ok: true });
+    expect(seen).toContain('failed'); // reported, not dropped
+  });
+
+  it('a part drawn after the layout that fails fails a load still waiting for it', async () => {
+    const { container, parts } = surface();
+    const s = setup(container);
+    const load = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    answerPlayer(s);
+    parts.push({ layoutResultId: 'a', top: 0, height: 300 });
+    s.draw();
+    s.api.renderer.error.trigger(new Error('part a failed'));
+    expect(await load).toMatchObject({ ok: false, reason: 'render-failed' });
+  });
+
+  it('after a failed render the next load succeeds (recovery)', async () => {
+    const s = setup();
+    const failing = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    answerPlayer(s); // the player loaded its MIDI; only the drawing failed
+    s.api.renderer.error.trigger(new Error('worker failed'));
+    expect(await failing).toMatchObject({ ok: false, reason: 'render-failed' });
+    const next = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+    s.deliver();
+    expect(await next).toMatchObject({ ok: true });
+    expect(s.playback.controller.status).toBe('ready');
+  });
+
+  it('latest load wins: the earlier one is superseded, its drawing never readies the later one', async () => {
+    const s = setup();
+    const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    const scoreA = s.api.score;
+    const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+    expect(await a).toMatchObject({ ok: false, reason: 'superseded' });
+    answerPlayer(s); // the answer to A's MIDI load
+    answerPlayer(s); // the answer to B's
+    s.draw(scoreA);
+    await flush();
+    expect(s.playback.controller.status).toBe('loading');
+    s.draw();
+    expect(await b).toMatchObject({ ok: true });
+  });
+
+  it('a render error with no load waiting (a view change) is reported, the loaded score stays ready', async () => {
+    const s = setup();
+    const seen: string[] = [];
+    s.playback.onRender((p) => seen.push(`${p.stage}${p.error ? `: ${p.error}` : ''}`));
+    const load = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    s.deliver();
+    expect(await load).toMatchObject({ ok: true });
+    s.api.renderer.error.trigger(new Error('lazy part failed'));
+    expect(seen.at(-1)).toBe('failed: alphaTab could not draw the score: lazy part failed');
+    expect(s.playback.controller.status).toBe('ready');
+  });
+
+  describe('interleavings: every answer goes to the Score it belongs to (final review)', () => {
+    const mx = () => importFixture('mx09-multiple-parts.musicxml');
+    const mx1 = () => importFixture('mx01-notes-rests.musicxml');
+
+    it('A, B and C in a row; C is drawn first, then A and B fail late: only C loads, nothing else fails', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(p.stage));
+      const a = s.playback.controller.load(mx());
+      const scoreA = s.api.score;
+      const b = s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      expect(await b).toMatchObject({ reason: 'superseded' });
+      answerPlayer(s);
+      answerPlayer(s);
+      answerPlayer(s);
+      s.draw(); // C
+      expect(await c).toMatchObject({ ok: true });
+      s.draw(scoreA); // A late: changes nothing
+      s.api.renderer.error.trigger(new Error('A failed late'));
+      s.api.renderer.error.trigger(new Error('B failed late'));
+      expect(s.playback.controller.status).toBe('ready');
+      expect(seen.filter((stage) => stage === 'failed')).toHaveLength(2); // reported, not dropped
+    });
+
+    it('A, B and C; A and B fail in order, then C is drawn: C loads', async () => {
+      const s = setup();
+      void s.playback.controller.load(mx());
+      void s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      s.api.renderer.error.trigger(new Error('A'));
+      s.api.renderer.error.trigger(new Error('B'));
+      answerPlayer(s);
+      answerPlayer(s);
+      answerPlayer(s);
+      s.draw();
+      expect(await c).toMatchObject({ ok: true });
+    });
+
+    it('A, B and C; A and B fail, then C fails: C fails with its own error', async () => {
+      const s = setup();
+      void s.playback.controller.load(mx());
+      void s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      s.api.renderer.error.trigger(new Error('A'));
+      s.api.renderer.error.trigger(new Error('B'));
+      s.api.renderer.error.trigger(new Error('C'));
+      expect(await c).toMatchObject({
+        ok: false,
+        reason: 'render-failed',
+        detail: 'The renderer failed: alphaTab could not draw the score: C',
+      });
+    });
+
+    it('known limit: an error from a part of the loaded Score drawn while the next load waits fails that load (loudly)', async () => {
+      // alphaTab's worker errors carry no identity; a lazily drawn part has no request this
+      // module sees. Such an error before B's first answer is taken as B's: B fails with
+      // render-failed (the Studio then restores A). Never silent, never applied to A.
+      const s = setup();
+      const a = s.playback.controller.load(mx());
+      s.deliver();
+      expect(await a).toMatchObject({ ok: true });
+      const b = s.playback.controller.load(mx1());
+      s.api.renderer.error.trigger(new Error('a part of A'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+  });
+
+  describe('render gate: fonts and a measurable container (zero width)', () => {
+    it('width 0: nothing is sent, the load stays loading (stage waiting: size); a width sends it once', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(`${p.stage}${p.waitingFor ? `:${p.waitingFor}` : ''}`));
+      s.api.container.width = 0;
+      const box: { value?: unknown } = {};
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((v) => {
+        box.value = v;
+      });
+      expect(s.rendered).toHaveLength(0);
+      expect(seen).toEqual(['requested', 'waiting:size']);
+      expect(s.playback.controller.status).toBe('loading');
+      s.api.container.resize.trigger(); // a resize that is still 0 wide changes nothing
+      expect(s.rendered).toHaveLength(0);
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.deliver();
+      await flush();
+      expect(box.value).toMatchObject({ ok: true });
+    });
+
+    it('a newer load while the first waits for a width: only the newer Score is ever sent', async () => {
+      const s = setup();
+      s.api.container.width = 0;
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.deliver();
+      expect(await b).toMatchObject({ ok: true });
+    });
+
+    it('a genuine error of the newer load is not swallowed after an earlier load waited for a width', async () => {
+      const s = setup();
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.api.container.width = 900;
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(s.rendered).toHaveLength(1); // only B was sent
+      s.api.renderer.error.trigger(new Error('B cannot be rebuilt'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+
+    it('fonts not loaded: two loads send only the latest, once, when the fonts are ready; its error fails it', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(`${p.stage}${p.waitingFor ? `:${p.waitingFor}` : ''}`));
+      s.api.uiFacade.canRender = false;
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      expect(seen).toContain('waiting:fonts');
+      s.api.uiFacade.canRender = true;
+      s.api.uiFacade.canRenderChanged.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.api.renderer.error.trigger(new Error('B cannot be rebuilt'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+
+    it('while a load waits, Play and seek do not act on the previous document', async () => {
+      const s = setup();
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.deliver();
+      expect(await a).toMatchObject({ ok: true });
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(s.playback.controller.status).toBe('loading');
+      expect(s.playback.controller.play()).toBe(false);
+      expect(s.playback.controller.seek(0)).toBe(false);
+      expect(s.calls).not.toContain('play');
+    });
+
+    it('dispose while waiting sends nothing later and detaches the gate listeners', () => {
+      const s = setup();
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.playback.dispose();
+      expect(s.listeners()).toBe(0);
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(0);
+    });
+  });
+
+  it('renderScore throwing on the main thread fails the load the same way', async () => {
+    const s = setup();
+    s.api.renderScore = () => {
+      throw new Error('main thread failed');
+    };
+    const result = await s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'render-failed',
+      detail: 'The renderer failed: alphaTab could not draw the score: main thread failed',
+    });
   });
 });
 
