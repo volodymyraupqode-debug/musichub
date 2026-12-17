@@ -672,3 +672,9 @@ External E1 runs in Google Chrome, a Firefox release and Safari; the listening c
 review of `/legal/notices` including the alphaTab modification; the MHD v1 stability decision; CI on
 the closing commit; the owner's Phase 1 declaration; optionally, revisiting A46 and reporting the
 alphaTab defect upstream. MHD v1 is **not** declared stable; Phase 1 is **not** declared complete.
+
+*Update (2026-12-17, after the merge; §1–§17 are kept as recorded):* this branch is merged into
+`main` (PR #78, merge commit `94fd7bc`, tree identical to `821e1b2`), so "not merged" in §14, §16
+and §17 describes the state at the time of writing. The remaining gates, their procedures and
+the decision packets are in `docs/audits/2026-12-17-phase1-release-candidate-validation.md`, which
+supersedes §11, §14's "still required" list and §17.6 as the current status.

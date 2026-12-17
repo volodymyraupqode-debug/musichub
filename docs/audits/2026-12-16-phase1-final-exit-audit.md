@@ -380,3 +380,9 @@ tightened, *Try again* keeps keyboard focus, and the ADR-0009 and `/legal/notice
 states a legal conclusion. One non-blocking limitation remains documented (an error of a lazily drawn
 part of the previous score during a newer load fails that load loudly). Phase 1 is **not** complete;
 MHD v1 is **not** declared stable.
+
+*Update (2026-12-17, after the merge; the text above is kept as recorded):* `phase1/closure-decisions`
+is merged into `main` (PR #78, merge commit `94fd7bc`, tree identical to the reviewed `821e1b2`). The
+current, authoritative status of the remaining gates is the Phase 1 release-candidate validation
+package, `docs/audits/2026-12-17-phase1-release-candidate-validation.md`. Phase 1 is **not**
+complete; MHD v1 is **not** declared stable.

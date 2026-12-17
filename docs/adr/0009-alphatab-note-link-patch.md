@@ -4,11 +4,14 @@
   and D-3* (2026-12-17) authorised, in this order of preference, a supported configuration, a
   narrow integration change, or "a minimal, isolated, documented and tested alphaTab patch"; the
   first two are not possible (below), so this ADR records the third. Implemented on
-  `phase1/closure-decisions`, not merged. The build publishes the modification as described below,
+  `phase1/closure-decisions`; merged (PR #78, `94fd7bc`). The build publishes the modification as described below,
   **intended** to meet MPL-2.0's conditions for modified files; whether it does is not established
   here — that is for the owner's legal review of `/legal/notices` (or qualified counsel), which must
   cover this modification. *Review note (final adversarial review, 2026-12-17): the patch content
-  was checked by the review; the owner has not reviewed the patch text itself.*
+  was checked by the review; the owner has not reviewed the patch text itself.* *Legal review
+  (2026-12-17): not performed; the facts and open questions for it are in
+  `docs/audits/2026-12-17-phase1-rc/alphatab-legal-review-package.md` (it also records that the
+  minified production chunk carries no alphaTab licence header, question L-4).*
 - **Date:** 2026-12-17
 - **Deciders:** project owner
 - **Spec sections:** AGENT_RULES.md §4 rules 5 and 7; PROJECT_SPEC.md §7 (alphaTab licence);
