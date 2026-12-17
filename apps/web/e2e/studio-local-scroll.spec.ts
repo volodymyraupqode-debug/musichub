@@ -151,6 +151,67 @@ test('playback follows the cursor; pausing with the cursor in view does not move
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
 });
 
+test('Play does not move the page when the first system is in the window, although the render saw it below the window', async ({
+  page,
+}) => {
+  // The Studio shows a hint above the score until the score is ready; alphaTab renders (and the
+  // scroll handler judges the first system) before that, so the system is drawn lower than where it
+  // is when the user presses Play. Here the window is sized so that the first system is below it
+  // while the hint is shown and partly in it once the score is ready (CI failure of 2026-12-17:
+  // WebKit scrolled the page by 466 px at Play). Play must judge the window as it is then.
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { loadingTop: number | null };
+    w.loadingTop = null;
+    new MutationObserver(() => {
+      const status = document.querySelector('[data-testid=viewer-status]');
+      const score = document.querySelector('[data-testid=score]');
+      if (w.loadingTop === null && status?.getAttribute('data-state') === 'loading' && score) {
+        w.loadingTop = score.getBoundingClientRect().top + window.scrollY;
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  });
+  await open(page, LONG);
+  await cursorPlaced(page);
+  const geometry = await page.evaluate(() => {
+    const score = document.querySelector('[data-testid=score]');
+    const system = document.querySelector('.at-cursor-bar');
+    return {
+      loadingTop: (window as unknown as { loadingTop: number | null }).loadingTop,
+      readyTop: score?.getBoundingClientRect().top ?? null,
+      system: system?.getBoundingClientRect().top ?? null,
+      scrollY: window.scrollY,
+    };
+  });
+  expect(geometry.scrollY).toBe(0);
+  if (geometry.loadingTop === null) throw new Error('the loading state was not observed');
+  if (geometry.readyTop === null || geometry.system === null) throw new Error('not rendered');
+  const shift = geometry.loadingTop - geometry.readyTop;
+  expect(shift, 'the layout above the score changes when the score becomes ready').toBeGreaterThan(
+    1,
+  );
+  // Below the window while loading (system + shift ≥ height), partly in it once ready.
+  const height = Math.round(geometry.system + Math.min(shift / 2, 15));
+  await page.setViewportSize({ width: 1280, height });
+  await open(page, LONG);
+  await cursorPlaced(page);
+  await scrollSettled(page);
+  const before = await scrollY(page);
+  const systemInWindow = await page.evaluate(() => {
+    const r = document.querySelector('.at-cursor-bar')?.getBoundingClientRect();
+    return r !== undefined && r.top < window.innerHeight && r.bottom > 0;
+  });
+  expect(systemInWindow).toBe(true);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.getByTestId('clock-state')).toHaveAttribute('data-state', 'playing');
+  await frames(page, 20);
+  expect(await scrollY(page)).toBe(before);
+  // Following is unchanged: the page moves when the cursor reaches the next system.
+  await expect.poll(() => scrollY(page), { timeout: 20_000 }).toBeGreaterThan(before);
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+});
+
 test('manual scrolling stays where the user put it after loading', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await open(page, LONG);
