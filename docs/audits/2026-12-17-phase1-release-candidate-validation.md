@@ -25,7 +25,8 @@ performed for this package.
   commit whose diff from `94fd7bc` is documentation-only is the same RC.
 - **CI for `94fd7bc`** (GitHub Actions run 50050459130, push to `main`): the JS job (format, lint,
   types, boundaries, tests, build, codegen) and the PHP job (Pint, Larastan, Pest on PostgreSQL,
-  Redis, SeaweedFS S3) are **green**. The E2E job's result is in §5.
+  Redis, SeaweedFS S3) are **green**; the **E2E job failed** (one WebKit test, on both attempts;
+  §5). CI on `main` is therefore **red** for the RC commit.
 - **Inputs read in full:** the final exit audit (2026-12-16, with its 2026-12-17 updates), the
   closure decision package (§1–§17), the MHD v1 stability readiness audit, ADR-0002 (A24, A25,
   A56–A58), ADR-0009, ROADMAP.md §Phase 1, PROJECT_SPEC.md §2.1 and §7, AGENT_RULES.md §4,
@@ -44,7 +45,7 @@ performed for this package.
 | **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | not performed | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
 | **G5** | Legal review of `/legal/notices`, including the modified alphaTab (MPL-2.0) | not performed | **required before any build is shown to users**; whether it also gates the Phase 1 declaration is an open owner decision (**D-LEGAL**) | owner or qualified counsel |
 | **G6** | MHD v1 stability decision | open | **yes, as a decision**: declare, or state that Phase 1 closes without the declaration (D-MHD, D-P1-MHD) | owner |
-| **G7** | CI green on `main` for the closing commit; full local suite green | JS and PHP green on `94fd7bc`; E2E in §5; full local suite green on the identical code (§5) | **yes** | automated (re-check at the closing commit) |
+| **G7** | CI green on `main` for the closing commit; full local suite green | **not met at `94fd7bc`**: JS and PHP green, E2E **failed** (1 WebKit test, not reproduced locally; §5); full local suite green on the identical code | **yes** | automated; the failure needs investigation or a re-run by the owner (§5) |
 | **G8** | Explicit Phase 1 completion declaration, recorded in ROADMAP.md | open | **yes** (final step) | owner |
 | G9 | Guitar Pro 7/8 opening of the GP7 export | **deferred to Phase 7** (A58); no Guitar Pro compatibility claim | no | — |
 | G10 | Documented non-blocking limitations (§4) | documented | no | — |
@@ -264,8 +265,32 @@ therefore applies to it:
 | test hooks | absent from the production build, present in the test build |
 | PHP `composer lint` | Pint passed, Larastan 0 errors |
 
-**CI for `94fd7bc`:** JS green, PHP green; E2E: *running when this section was written; result
-recorded in §9.*
+**CI for `94fd7bc` (run 50050459130):** JS green, PHP green, **E2E failed**: 428 passed, 3
+skipped, **1 failed** on both attempts (retries 1). The failed test was WebKit
+`apps/web/e2e/studio-local-scroll.spec.ts:122`, *playback follows the cursor; pausing with the
+cursor in view does not move the page*. At line 134, 20 frames after Play, the page had scrolled
+466 px where the test expects 0: the page followed the cursor before the cursor left the first
+system. The identical tree passed on PR #78's own CI run (`821e1b2`, run 50040612115), so the
+failure is intermittent. It has not been seen before: the earlier `main` failure (`3a107ca`) was the
+S1 spike's theme test, fixed since.
+
+**Local reproduction attempt (2026-12-17, test build, Playwright WebKit, no retries):**
+- `:122` alone, `--repeat-each=10` (6 workers): **10/10 passed**.
+- The whole scroll spec, three engines, `--repeat-each=5 --workers=10`: 57 passed, 3 failed, and
+  `:122` passed 15/15. The 3 failures were a **different** test (*loading a score does not scroll
+  the page*, WebKit): the score stayed "loading" past the 30 s timeout at a load average of 101 on
+  12 cores. That is consistent with the machine saturation recorded in earlier audits, but it is
+  not proven to be only that.
+
+**Classification:** an intermittent WebKit failure in CI, **not reproduced**; cause unknown. It is
+not known whether this is a test-timing problem (the frame count after Play under CI load) or a
+product scroll behaviour (an early follow scroll after the first Play, which builds the Playback
+MIDI, ADR-0008). Neither the test nor the scroll handler (`packages/music-engine/src/browser/scroll-handler.ts`)
+changed in PR #78; both last changed by 2026-12-11 (Studio view mode, PR #70). PR #78
+changed render readiness, which runs before Play. This package changes no code. **G7 is not met
+until CI is green on the closing commit.** The next steps are owner actions: re-run the job, or
+download the run's Playwright artifact (uploaded by the job) for the trace, then open a fix task if
+the failure is real.
 
 **Checked again for this package (2026-12-17):** a fresh production build of `apps/web`
 (`pnpm turbo run build --filter=@musichub/web --force`, 7/7 tasks) with `check:test-hooks absent`
@@ -304,7 +329,9 @@ shown, source URL given, no compliance claim); `patches/README.md`.
 3. **G5:** the legal review of `/legal/notices` and the modified alphaTab (L-1 to L-10). *The owner
    or qualified counsel, external to the code work.* Plus decision **D-LEGAL**.
 4. **G6:** decision **D-MHD**, and **D-P1-MHD** if needed. *Owner.*
-5. **G7:** CI and the full local suite green at the closing commit. *Automated; re-run at closing.*
+5. **G7:** CI and the full local suite green at the closing commit. *Automated.* **Currently red**
+   at `94fd7bc` (one intermittent WebKit e2e failure, §5): re-run or investigate first. *Owner
+   action, since it touches the remote.*
 6. **G8:** the Phase 1 declaration. *Owner.*
 
 Any defect found in G1–G5 becomes its own fix task and re-opens G7 for the fix commit.
@@ -319,4 +346,4 @@ the procedure that was used.
 
 | Date | Gate | Record |
 |---|---|---|
-| 2026-12-17 | G7 (partial) | CI run 50050459130 for `94fd7bc`: JS green, PHP green, E2E: *pending at the time of writing* |
+| 2026-12-17 | G7 | CI run 50050459130 for `94fd7bc`: JS green, PHP green, **E2E failed** (WebKit `studio-local-scroll.spec.ts:122`, 1 of 432; not reproduced locally in 25 runs; §5). G7 not met |

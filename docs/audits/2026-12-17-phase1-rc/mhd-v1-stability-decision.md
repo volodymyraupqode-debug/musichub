@@ -18,8 +18,8 @@ final exit audit §8, re-checked against `main` at `94fd7bc`.
   (`packages/music-model/fixtures/v1/canonical/`) last changed in PR #74 (`2c4ca3a`). PR #78 (the
   closure work, D-2/D-3) changed no MHD code, schema, fixture or golden.
 - CI on `main` at `94fd7bc`: the JS job (format, lint, types, boundaries, tests, build, codegen)
-  and the PHP job are green. The E2E job was still running when this packet was written (§5 of the
-  RC document records its result).
+  and the PHP job are green; the **E2E job failed** (one intermittent WebKit scroll test, unrelated
+  to MHD; RC document §5).
 
 ## 2. Approved owner decisions that make up MHD v1
 
@@ -78,8 +78,8 @@ final exit audit §8, re-checked against `main` at `94fd7bc`.
   `fixtures/v1` and the canonical goldens current; `migrate()` framework in place; the
   semantic-change rule documented (MUSIC_ENGINE.md §3.4).
 - S-1, S-2, S-3, S-5, S-6 decided and implemented (PR #77).
-- Not yet met at the time of writing: CI fully green on the declared commit. At `94fd7bc` JS and
-  PHP are green; E2E was running.
+- Not yet met: CI fully green on the declared commit. At `94fd7bc` JS and PHP are green and E2E is
+  red (RC document §5).
 
 ## 6. The decision the owner must make
 
