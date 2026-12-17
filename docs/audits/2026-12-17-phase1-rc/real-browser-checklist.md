@@ -9,6 +9,11 @@ Edition) and **Safari** on macOS. Playwright's Chromium, Firefox and WebKit do n
 the same scenarios automatically (test locations are given for each step), and the point of this
 checklist is the real browsers.
 
+**Automated counterpart (Google Chrome only, added 2026-12-17):** `apps/web/playwright.real-browser.config.ts`
+runs the automatable steps (R1–R7, R11, the scroll lifecycle, console errors) in the installed Google
+Chrome through Playwright's `chrome` channel against a production build. It is evidence about Google
+Chrome under automation, not a person's run, and it listens to nothing. Results: RC document §10.
+
 ## 0. Setup (once per machine)
 
 1. Check out the release candidate: `main` at `94fd7bc`, or a later commit whose diff from it is

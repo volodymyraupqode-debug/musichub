@@ -39,13 +39,13 @@ performed for this package.
 
 | Gate | Subject | Status | Blocks | Who |
 |---|---|---|---|---|
-| **G1** | E1 in **Google Chrome** | not performed | **yes** (E1a) | owner or a tester on the owner's machine |
-| **G2** | E1 in a **Firefox release** | not performed | **yes** (E1b) | owner or a tester |
-| **G3** | E1 in **Safari** | not performed | **yes** (E1c) | owner (macOS with Safari) |
+| **G1** | E1 in **Google Chrome** | **partly verified** (2026-12-17, §10): the checklist's automatable steps pass in the installed Google Chrome 159.0.8154.59 under Playwright automation; the audible part of R1 (sound heard), the manual download and transport steps and a person's own run are not done | **yes** (E1a) | owner or a tester on the owner's machine |
+| **G2** | E1 in a **Firefox release** | **BLOCKED / not run** (2026-12-17, §10): no Firefox is installed on the validation machine | **yes** (E1b) | owner or a tester |
+| **G3** | E1 in **Safari** | **BLOCKED / not run** (2026-12-17, §10): Safari 27.2 is installed, but its WebDriver needs *Allow remote automation*, which is off and was not changed | **yes** (E1c) | owner (macOS with Safari) |
 | **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | not performed | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
 | **G5** | Legal review of `/legal/notices`, including the modified alphaTab (MPL-2.0) | not performed | **required before any build is shown to users**; whether it also gates the Phase 1 declaration is an open owner decision (**D-LEGAL**) | owner or qualified counsel |
 | **G6** | MHD v1 stability decision | open | **yes, as a decision**: declare, or state that Phase 1 closes without the declaration (D-MHD, D-P1-MHD) | owner |
-| **G7** | CI green on `main` for the closing commit; full local suite green | **not met at `94fd7bc`**: JS and PHP green, E2E **failed** (1 WebKit test, not reproduced locally; §5); full local suite green on the identical code | **yes** | automated; the failure needs investigation or a re-run by the owner (§5) |
+| **G7** | CI green on `main` for the closing commit; full local suite green | **green on current `main` `812b7e5`** (run 50110563555, JS, PHP and E2E; 2026-12-17): the `94fd7bc` failure was a product defect fixed in PR #79 (§5), followed by PR #80 and PR #81. Still to be re-checked on whatever commit closes Phase 1 | **yes** | automated |
 | **G8** | Explicit Phase 1 completion declaration, recorded in ROADMAP.md | open | **yes** (final step) | owner |
 | G9 | Guitar Pro 7/8 opening of the GP7 export | **deferred to Phase 7** (A58); no Guitar Pro compatibility claim | no | — |
 | G10 | Documented non-blocking limitations (§4) | documented | no | — |
@@ -375,3 +375,127 @@ the procedure that was used.
 |---|---|---|
 | 2026-12-17 | G7 | CI run 50050459130 for `94fd7bc`: JS green, PHP green, **E2E failed** (WebKit `studio-local-scroll.spec.ts:122`, 1 of 432; not reproduced locally in 25 runs; §5). G7 not met |
 | 2026-12-17 | G7 | Root cause of that failure found: a stale-layout decision in the scroll handler (product defect), fixed with regression tests on `phase1/studio-scroll-stale-layout` (`86a8646`, first recorded as `2605edf`; merged, PR #79, `2366d0e`; §5). G7 still not met |
+| 2026-12-17 | G7 | CI green on `main` for `2366d0e` (PR #79), `f2a2769` (PR #80) and `812b7e5` (PR #81, loading never scrolls the page): runs 50081164115, 50091227624, 50110563555, all jobs green |
+| 2026-12-17 | G1–G3 | Real-browser validation (§10): Google Chrome 159.0.8154.59 automated checklist 55/55 (production build); Firefox and Safari blocked |
+
+## 10. Real-browser validation (2026-12-17)
+
+Owner task *Phase 1 Release Candidate — Real Browser Validation*. Baseline `main` = `origin/main` =
+`812b7e5` (PR #81 merged), clean; branch `phase1/rc-real-browser-validation`. No application code
+changed. Machine: macOS 26.7.3 (25G342), `x86_64`, `hw.model` MacBookPro16,1. Playwright
+results of its own engines (Chromium, Firefox, WebKit; §5) are **not** counted here.
+
+### 10.1 Browser availability
+
+| Browser | Installed | Version | Runnable for this validation | Status |
+|---|---|---|---|---|
+| Google Chrome | yes, `/Applications/Google Chrome.app` (`com.google.Chrome`) | **159.0.8154.59** | yes, driven by Playwright through its `chrome` channel: the installed Chrome binary with a fresh temporary profile (not the owner's), under automation | **run (automated)** |
+| Mozilla Firefox | **no** (no release, Developer Edition or Nightly in `/Applications` or `~/Applications`; Spotlight finds none) | — | no | **BLOCKED / not run** |
+| Apple Safari | yes, `/Applications/Safari.app` | **27.2** (WebKit 21625.2.8.18.4 per `safaridriver --version`) | **no**: `safaridriver` starts, but a session fails with "You must enable 'Allow remote automation' in the Developer section of Safari Settings to control Safari via WebDriver." The setting was not changed (it is the owner's). The agent's screen control cannot operate browsers (read-only), so no manual run either | **BLOCKED / not run** |
+
+### 10.2 Google Chrome 159.0.8154.59 — results
+
+**Method.** Two automated runs, each recorded with exact counts and no retries:
+
+**A. The existing e2e suite in Google Chrome** (147 tests, the test build with hooks, headless, 6
+workers; a temporary config adding the project `{ channel: 'chrome' }` to `playwright.config.ts`, not
+committed): **94 passed, 52 failed, 1 skipped**. Every one of the 52 failures is the same: the tests'
+"no console errors" check received `Failed to load resource: the server responded with a status of 404
+(Not Found)`. Its source is `http://localhost:…/favicon.ico` (traced: Google Chrome requests the
+favicon; Playwright's Chromium does not; the app has none). Diagnostic, not the result: the same run
+with a temporary `public/favicon.ico` (removed right after) gave **146 passed, 1 skipped, 0 failed**.
+The skipped test is the gated S3 benchmark. So, apart from the missing favicon, every existing
+scenario — downloads (GP7, alphaTex, MusicHub file, *Save as copy*), view mode, transport, loop,
+metronome and count-in, replacement and rollback, render reliability, accessibility, themes,
+attribution, notices — passes in the installed Google Chrome.
+
+**B. The checklist harness** (`apps/web/e2e/real-browser/studio-checklist.rc.ts` with
+`apps/web/playwright.real-browser.config.ts`, committed; a **production build**, test hooks checked
+absent; **headed** Chrome window, 1 worker): final run **55 passed, 0 failed, 0 skipped**.
+
+| Checklist step | Executed in Chrome | Result | Repetitions |
+|---|---|---|---|
+| R1 — 18 E1 fixtures: ready text, tracks, notation drawn, Play (clock runs), Pause, Play, Stop (back to the start bar); no page scroll while opening | automated | **pass** | final run 18/18; before it, 3 × 18 = 54/54 |
+| R2 — `notation-semantics.mhd.json` drawn when "ready" is reported (> 10 drawn elements at the moment of ready) | automated | **pass** | 1 (plus 1 in the first development run) |
+| R3 — GP7 files written by MusicHub (`band.gp`, `synthetic-fingering.gp`) open, drawn, play | automated | **pass** | 1; downloads in run A |
+| R4 — rapid switching (three rounds of three files): last request wins, no page scroll | automated | **pass** | 1 (3 rounds) |
+| R5 — broken GP/MusicXML/text files keep the open score with mute and hidden track; without a score, the failed state; a valid file opens after | automated | **pass** | 1 (+3 in a development run) |
+| R6 — render failure in the worker (the checklist's fault snippet): failure shown, *Try again* from the keyboard keeps focus on *Score file*; with a committed score, "The previous score was restored." | automated | **pass** | 1 |
+| R7 — zero-width score area: nothing sent and nothing ready until it has a width; then ready | automated | **pass** | 1 |
+| R8 — seek (*Go to bar*), Pause, Stop, following | automated in the scroll scenarios below; the end-of-score stop and the seek slider in run A | **pass** | 30 |
+| R9, R10 — tracks, mixer, layout, zoom, loop, speed, metronome, count-in | run A (`studio-view-mode.spec.ts`) | **pass** (controls only, nothing listened to) | 1 |
+| R11 — attribution visible, unclipped, uncovered in the dark and light app themes on the light paper; `/legal/notices` sections; patch and modified source served (HTTP 200) | automated (screenshots attached to the Playwright report) | **pass** | 1 |
+| R12 — console errors | every test | only the expected ones (below) | all |
+| Audio heard (R1 "sound is heard"; the audio-output checklist) | **not done** | — | — |
+
+**Page scrolling (PRs #79, #81), observed by position, not by callbacks.** In each run every scroll
+event of the document was recorded from the first script. In 3 placements × 10 runs each, 30 runs,
+all passed:
+- first system in view at 1280 × 720;
+- borderline: below the window under the loading layout, in it once ready;
+- below the window even when ready;
+both window heights from the measured layout.
+
+| Check | Observed |
+|---|---|
+| Opening, ready, then two replacements (`attribution-12-bars` → `guitar-and-piano` → `attribution-12-bars`) | **0 scroll events**, `scrollY` 0 in 30/30 runs |
+| Play with the first system in the window | page unchanged 20 frames after Play (20/20) |
+| Play with the first system below the window | page scrolled so the system is in view (10/10) |
+| Following during playback | the page moved on to a later system, cursor in view (30/30) |
+| Pause with the cursor in view | `scrollY` unchanged for 20 frames (30/30) |
+| Manual scroll (wheel) while paused | stayed where the user put it for 20 frames (30/30) |
+| *Go to bar 2* while paused | position moved, page did not; the next Play brought the cursor's system into view (30/30) |
+
+R1, R4 and R5 also recorded no scroll event while opening and replacing.
+
+**Console errors observed in the final run:**
+- **51 × the `/favicon.ico` 404** in 50 tests. Recorded, not failed: matched by its source URL only.
+- **3 × alphaTab's own `[AlphaTab][ScoreLoader] Score import failed … Unexpected end of data`** in R5, one for each deliberately broken Guitar Pro read.
+- The render errors of the deliberately corrupted worker messages in R6.
+- **No other console error or uncaught page error.**
+
+**Stop position, recorded:** after Stop the clock read 0, 10.67 ms (one audio output buffer, as
+`studio-local.spec.ts` documents) or 62.5 ms (`mx10`: with the A–B loop on, Stop can land on the loop
+start, the leading grace's lead-in on the audio clock, MUSIC_ENGINE.md §3.5). The Studio showed the
+start bar in every case.
+
+**Development runs, recorded honestly:** the first full harness run gave 48 passed, 7 failed. All
+seven were harness assertions stricter than the documented contract:
+- six R1 cases demanded a clock reading of exactly 0 ms after Stop (one buffer and the lead-in, above);
+- R5 rejected alphaTab's own import-failure log for deliberately broken files.
+
+They were corrected to the checklist's criteria (start bar; only that alphaTab message allowed and
+counted), then rerun: R1 and R5 × 3 = 56/57, the remaining failure being the `mx10` loop-start
+reading above; R1 × 3 = 54/54 after the start-bar criterion. The final run then gave 55/55. No
+application behaviour was changed.
+
+**Limitations of this Chrome evidence:**
+- Automated, under Playwright's control (CDP), with a fresh profile and no extensions; run A was headless.
+- No person watched the steps.
+- Nothing was listened to; audio output on real hardware remains G4.
+- Downloads were checked as files written, not opened in other applications.
+- One machine (macOS, `x86_64`); Windows and Linux Chrome not run.
+
+**Finding (non-blocking, not fixed here):** the app has no favicon, so Google Chrome logs a 404
+console error on every page load. Cosmetic, no functional effect; a separate task can add an icon,
+which is a design asset.
+
+### 10.3 Firefox and Safari
+
+- **Firefox release:** BLOCKED / not run; no Firefox is installed. To unblock: install a current
+  Firefox release on the machine and run `real-browser-checklist.md` by hand. Playwright cannot drive
+  a Firefox release, so the harness does not apply.
+- **Safari 27.2:** BLOCKED / not run. To unblock, either:
+  - the owner runs `real-browser-checklist.md` by hand; or
+  - the owner enables *Safari → Settings → Advanced → Show features for web developers*, then
+    *Developer → Allow remote automation*, after which an automated WebDriver run could be prepared.
+    The harness uses Playwright, which cannot drive Safari, so it would need a WebDriver client;
+    that is not built here.
+
+### 10.4 Gates after this validation
+
+G1 partly verified (automated Chrome only; audio and a person's run open). G2 and G3 blocked. G4
+listening, G5 legal review, G6 MHD v1 decision and G8 the Phase 1 declaration remain open and
+unaffected. G7 is green on the current `main` and must be re-checked on the closing commit. G9
+(Guitar Pro) stays deferred to Phase 7, with no compatibility claim. **Phase 1 is not complete; MHD v1
+is not declared stable.**
