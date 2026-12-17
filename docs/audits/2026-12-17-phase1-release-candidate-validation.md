@@ -293,7 +293,7 @@ download the run's Playwright artifact (uploaded by the job) for the trace, then
 the failure is real.
 
 **Root cause found (2026-12-17, investigation on `phase1/studio-scroll-stale-layout`, commit
-`86a8646` (its message corrected; first recorded as `2605edf`), not merged):** a **product defect** in the engine's load-stable scroll handler, not a
+`86a8646` (its message corrected; first recorded as `2605edf`); merged, PR #79 (`2366d0e`)):** a **product defect** in the engine's load-stable scroll handler, not a
 CI-only flake. The Studio shows a hint above the score until the score is ready. alphaTab renders
 the score, and the handler judges whether the first system is in the window, before the hint goes,
 when the score is about 30 px lower. At 1280 × 600 the first system's top is at 540–564 px in the
@@ -312,8 +312,8 @@ passed, 3 skipped, 0 failed, 0 retries). Remaining, **pre-existing and not chang
 below the window, 1–2 of 6 at borderline window heights where it is in the window once ready;
 Chromium and WebKit 0). The borderline case is a defect against the handler's own rule. Its user
 impact (a jump of ≈ 450–500 px while opening a file in a short Firefox window) and the two options
-are in MUSIC_ENGINE.md §5 on that branch. It needs an owner decision and does not block the fix. **G7 stays not met** until the fix is merged
-and CI is green on the closing commit; the CI artifact was not accessible (download needs GitHub
+are in MUSIC_ENGINE.md §5 (merged with the fix). It needs an owner decision and does not block the fix. **G7 stays not met** until CI is green on the
+closing commit (the fix is merged, PR #79; CI for `2366d0e` was running when this was recorded); the CI artifact was not accessible (download needs GitHub
 authentication).
 
 **Checked again for this package (2026-12-17):** a fresh production build of `apps/web`
@@ -371,4 +371,4 @@ the procedure that was used.
 | Date | Gate | Record |
 |---|---|---|
 | 2026-12-17 | G7 | CI run 50050459130 for `94fd7bc`: JS green, PHP green, **E2E failed** (WebKit `studio-local-scroll.spec.ts:122`, 1 of 432; not reproduced locally in 25 runs; §5). G7 not met |
-| 2026-12-17 | G7 | Root cause of that failure found: a stale-layout decision in the scroll handler (product defect), fixed with regression tests on `phase1/studio-scroll-stale-layout` (`86a8646`, first recorded as `2605edf`; not merged; §5). G7 still not met |
+| 2026-12-17 | G7 | Root cause of that failure found: a stale-layout decision in the scroll handler (product defect), fixed with regression tests on `phase1/studio-scroll-stale-layout` (`86a8646`, first recorded as `2605edf`; merged, PR #79, `2366d0e`; §5). G7 still not met |
