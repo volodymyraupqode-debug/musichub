@@ -231,3 +231,7 @@ Recorded in ADR-0002 Amendment 23 (A57); implemented on branch `phase1/mhd-v1-fo
 not merged. Rows #5, #11 and #12 of §2 and risks C-1 to C-3 of §6 are resolved there; C-4 (BOM,
 empty objects and re-encoding on a future server) and the conditions of §7 that depend on the
 declaration remain. MHD v1 is not declared stable.
+
+*Update (2026-12-17; the text above is kept as recorded):* the S-1–S-6 implementation is merged
+(PR #77, `d494b16`). MHD v1 is still **not** declared stable; the decision packet is
+`docs/audits/2026-12-17-phase1-rc/mhd-v1-stability-decision.md`.

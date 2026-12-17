@@ -474,6 +474,8 @@ Internal `createPlaybackController` in `src/playback/controller.ts` with `mix.ts
 
 **Not verified:** the real `AlphaTabApi` at run time (drawing, worker and audio-worklet messaging and timing, its pause handler's seek to the beat start), any browser (Chromium, WebKit, Safari, Firefox), listening (A18: sustain pedal, mute and solo), loops, count-in, metronome, backing tracks, `exportAudio`, a Render Score with a tick shift through the controller, a renderer that never renders (the load waits until superseded or disposed).
 
+*Update (2026-12-17; the list above records the PlaybackController PR's evidence):* the real `AlphaTabApi` now runs in Playwright Chromium, Firefox and WebKit through `createBrowserPlayback` (PR #42 and later), with loops, count-in and metronome (PR #70) and render readiness (PR #78: a load is ready only when drawn; a renderer that never answers keeps the load loading, MUSIC_ENGINE.md §5 *Render readiness*). Still not verified: Google Chrome, a Firefox release, Safari, listening (A18: sustain pedal, mute and solo), backing tracks, `exportAudio` — the procedures are in `docs/audits/2026-12-17-phase1-rc/`.
+
 ## MHD timeline vs alphaTab 1.9.0 (ADR-0002 A36–A41)
 
 The timeline is `music-model`'s (`buildTimeline`); this section records what alphaTab plays for the same documents. Tests: `src/playback/timeline-parity.test.ts` (alphaTab's `MidiFileGenerator` played bar order and its sequencer's MIDI end time; Node only) and `src/playback/playback-score.test.ts` (warnings).
