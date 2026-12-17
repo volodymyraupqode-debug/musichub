@@ -312,7 +312,10 @@ passed, 3 skipped, 0 failed, 0 retries). Remaining, **pre-existing and not chang
 below the window, 1–2 of 6 at borderline window heights where it is in the window once ready;
 Chromium and WebKit 0). The borderline case is a defect against the handler's own rule. Its user
 impact (a jump of ≈ 450–500 px while opening a file in a short Firefox window) and the two options
-are in MUSIC_ENGINE.md §5 (merged with the fix). It needs an owner decision and does not block the fix. **G7 stays not met** until CI is green on the
+are in MUSIC_ENGINE.md §5 (merged with the fix). It needs an owner decision and does not block the fix. *Update (2026-12-17): the owner chose "loading never scrolls the page"; fixed on
+`phase1/studio-load-never-scrolls` (not merged) — `forceScrollTo` scrolls only after playback; Playwright
+Firefox 40/40 runs of the new regression tests and 40/40 loads at 560–600 px without a scroll; not a real
+Firefox release check. Recorded in MUSIC_ENGINE.md §5 on that branch.* **G7 stays not met** until CI is green on the
 closing commit (the fix is merged, PR #79; CI for `2366d0e` was running when this was recorded); the CI artifact was not accessible (download needs GitHub
 authentication).
 

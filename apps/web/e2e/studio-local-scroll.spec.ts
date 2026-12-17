@@ -7,7 +7,10 @@ import { expectDownloadFilename, recordRequestedDownloads } from './support/down
 // newly placed cursor, so a click right after loading could miss its target), while playback still
 // follows the cursor and manual scrolling stays the user's. Against the production build;
 // Playwright Chromium, Firefox and WebKit (WebKit is not Safari; the Firefox run found the
-// post-load scroll race fixed in `LoadStableScrollHandler.forceScrollTo`). These tests
+// post-load scroll race fixed in `LoadStableScrollHandler.forceScrollTo`). The contract: opening,
+// loading, rendering or replacing a score never scrolls the page; Play brings the first system into
+// view only if it is out of the window then; following, pause and manual scrolling are unchanged.
+// Tests that depend on where the first system is size the window from the measured layout. These tests
 // deliberately do not use waitForScoreSettled before clicking: the controls must work as soon as
 // the score is ready.
 const SHORT = path.resolve(import.meta.dirname, 'fixtures/guitar-and-piano.musicxml');
@@ -211,6 +214,109 @@ test('Play does not move the page when the first system is in the window, althou
   await expect.poll(() => scrollY(page), { timeout: 20_000 }).toBeGreaterThan(before);
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
 });
+
+/**
+ * Loads LONG at 1280 × 600 and measures the first system's top at ready and how far the layout above
+ * the score moves when the score becomes ready (the transport hint goes away).
+ */
+async function firstSystemGeometry(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { loadingTop: number | null };
+    w.loadingTop = null;
+    new MutationObserver(() => {
+      const status = document.querySelector('[data-testid=viewer-status]');
+      const score = document.querySelector('[data-testid=score]');
+      if (w.loadingTop === null && status?.getAttribute('data-state') === 'loading' && score) {
+        w.loadingTop = score.getBoundingClientRect().top + window.scrollY;
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  });
+  await open(page, LONG);
+  await cursorPlaced(page);
+  const g = await page.evaluate(() => {
+    const score = document.querySelector('[data-testid=score]');
+    const system = document.querySelector('.at-cursor-bar');
+    return {
+      loadingTop: (window as unknown as { loadingTop: number | null }).loadingTop,
+      readyTop: score?.getBoundingClientRect().top ?? null,
+      system: system?.getBoundingClientRect().top ?? null,
+    };
+  });
+  if (g.loadingTop === null || g.readyTop === null || g.system === null) {
+    throw new Error('the load was not observed');
+  }
+  return { system: g.system, shift: g.loadingTop - g.readyTop };
+}
+
+/** Opens a file in the open Studio (a replacement: no navigation) and waits until it is ready. */
+async function replace(page: Page, file: string) {
+  await page.getByLabel('Score file').setInputFiles(file);
+  await expect(page.getByTestId('viewer-status')).toHaveText(
+    new RegExp(`^${path.basename(file).replace('.', '\\.')} is ready to play`),
+    { timeout: 30_000 },
+  );
+}
+
+const cursorSystemInWindow = (page: Page) =>
+  page.evaluate(() => {
+    const r = document.querySelector('.at-cursor-bar')?.getBoundingClientRect();
+    return r !== undefined && r.top < window.innerHeight && r.bottom > 0;
+  });
+
+// Loading never scrolls the page (MUSIC_ENGINE.md §5 *Page scrolling*): Firefox's post-load
+// scrollToCursor used to scroll by ≈ 500 px when the first system was at or below the bottom of the
+// window under the loading layout. Window heights come from the measured layout: "borderline" puts
+// the first system below the window while the hint is shown and in it once ready; "below" keeps it
+// below the window when ready too. Every scroll of the document is recorded from the first script.
+for (const placement of ['borderline', 'below'] as const) {
+  test(`loading never scrolls the page (first system ${placement}): open, ready, replace; Play shows the system`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const g = await firstSystemGeometry(page);
+    expect(
+      g.shift,
+      'the layout above the score changes when the score becomes ready',
+    ).toBeGreaterThan(1);
+    const height = Math.round(
+      placement === 'borderline' ? g.system + Math.min(g.shift / 2, 15) : g.system - 60,
+    );
+    await page.setViewportSize({ width: 1280, height });
+    await recordScrolls(page);
+
+    // Opening: no scroll while loading, at ready, or after it (alphaTab's post-load calls).
+    await open(page, LONG);
+    await cursorPlaced(page);
+    await frames(page, 30);
+    expect(await scrollY(page)).toBe(0);
+    expect(await scrolls(page)).toBe(0);
+    expect(await cursorSystemInWindow(page)).toBe(placement === 'borderline');
+
+    // Replacing the score, twice: still no scroll.
+    await replace(page, SHORT);
+    await cursorPlaced(page);
+    await frames(page, 30);
+    await replace(page, LONG);
+    await cursorPlaced(page);
+    await frames(page, 30);
+    expect(await scrollY(page)).toBe(0);
+    expect(await scrolls(page)).toBe(0);
+
+    // Play: a system in the window stays where it is; one below the window is brought into view.
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(page.getByTestId('clock-state')).toHaveAttribute('data-state', 'playing');
+    if (placement === 'borderline') {
+      await frames(page, 20);
+      expect(await scrollY(page)).toBe(0);
+    } else {
+      await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+      await scrollSettled(page);
+      expect(await cursorSystemInWindow(page)).toBe(true);
+    }
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  });
+}
 
 test('manual scrolling stays where the user put it after loading', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });

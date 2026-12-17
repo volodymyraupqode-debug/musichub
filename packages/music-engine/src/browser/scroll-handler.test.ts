@@ -58,7 +58,7 @@ function setupWithTop(top: () => number, innerHeight: number) {
     { getBoundingClientRect: () => ({ top: top() }) },
     { innerHeight },
   );
-  return { handler, calls, play: base.play };
+  return { handler, calls, play: base.play, pause: base.pause, settings: base.settings };
 }
 
 describe('LoadStableScrollHandler: while playing (alphaTab continuous rule)', () => {
@@ -166,16 +166,29 @@ describe('LoadStableScrollHandler: not playing (after a render, e.g. a load)', (
   });
 });
 
-describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
+describe('LoadStableScrollHandler: scrollToCursor after playback (the user pauses)', () => {
+  /** A score rendered with its first system in the window, played, then paused. */
+  function playedAndPaused(options: Parameters<typeof setupWithTop>[1] = 720) {
+    let top = 250;
+    const h = setupWithTop(() => top, options);
+    h.handler.onBeatCursorUpdating(beat(20)); // render: in the window
+    h.play();
+    h.handler.onBeatCursorUpdating(beat(20)); // playing on in the shown system: no scroll
+    h.pause();
+    return { ...h, setTop: (value: number) => (top = value) };
+  }
+
   it('does not scroll when the cursor system is fully or partly in the window', () => {
-    const { handler, calls } = setup();
+    const { handler, calls } = playedAndPaused();
     handler.forceScrollTo(beat(20)); // fully
-    handler.forceScrollTo(beat(400)); // partly: 660 … 810
     expect(calls).toEqual([]);
+    const again = playedAndPaused();
+    again.handler.forceScrollTo(beat(400)); // partly: 660 … 810
+    expect(again.calls).toEqual([]);
   });
 
   it('scrolls like the default when the system is below the window', () => {
-    const { handler, calls, settings } = setup();
+    const { handler, calls, settings } = playedAndPaused();
     handler.forceScrollTo(beat(2000));
     expect(calls).toEqual([
       ['y', 300 + 2000 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
@@ -183,7 +196,8 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
   });
 
   it('scrolls when the system is above the window (the user scrolled past it)', () => {
-    const { handler, calls } = setup({ containerTop: -900 });
+    const { handler, calls, setTop } = playedAndPaused();
+    setTop(-900);
     handler.forceScrollTo(beat(20));
     expect(calls).toHaveLength(1);
   });
@@ -200,6 +214,36 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('after a pause scrolled towards a system, Play does not scroll again once it is in the window', () => {
+    const { handler, calls, play, setTop } = playedAndPaused(600);
+    setTop(600); // the user scrolled: the system (visual top 630) is below the window
+    handler.forceScrollTo(beat(20));
+    expect(calls).toHaveLength(1);
+    setTop(100); // the scroll arrived
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toHaveLength(1);
+    handler.onBeatCursorUpdating(beat(200)); // the next system: followed
+    expect(calls).toHaveLength(2);
+  });
+
+  it('after a pause scrolled to a system still out of the window, the next playing update scrolls again (as the default)', () => {
+    const { handler, calls, play } = playedAndPaused();
+    handler.forceScrollTo(beat(2000));
+    play();
+    handler.onBeatCursorUpdating(beat(2000));
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a second scrollToCursor without playback in between does not scroll (nothing moved)', () => {
+    const { handler, calls } = playedAndPaused();
+    handler.forceScrollTo(beat(20));
+    handler.forceScrollTo(beat(2000));
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('LoadStableScrollHandler: loading never scrolls the page', () => {
   it.each([
     ['render update, then scrollToCursor (observed in Firefox)', ['update', 'force'] as const],
     ['scrollToCursor, then render update', ['force', 'update'] as const],
@@ -216,28 +260,93 @@ describe('LoadStableScrollHandler: scrollToCursor (pause, load)', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('after scrollToCursor scrolled during a load, Play does not scroll again to a system now in the window', () => {
-    // Firefox: alphaTab's post-load scrollToCursor ran while the Studio still showed its hint above
-    // the score, so the system looked below the window and the page was scrolled; once ready, the
-    // layout moved the system into the window. Play must not correct the scroll by the shift.
-    let top = 600;
+  it.each([
+    ['render update, then scrollToCursor', ['update', 'force'] as const],
+    ['scrollToCursor, then render update', ['force', 'update'] as const],
+  ])(
+    'a post-load scrollToCursor never scrolls, even to a system below the window (%s)',
+    (_name, order) => {
+      const { handler, calls, settings, play } = setup();
+      for (const call of order) {
+        if (call === 'update') handler.onBeatCursorUpdating(beat(2000));
+        else handler.forceScrollTo(beat(2000));
+      }
+      expect(calls).toEqual([]);
+      // Play brings a system still out of the window into view.
+      play();
+      handler.onBeatCursorUpdating(beat(2000));
+      expect(calls).toEqual([
+        ['y', 300 + 2000 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+      ]);
+    },
+  );
+
+  it('the Firefox case: judged below the window while loading, in the window once ready: no scroll at load, ready or Play', () => {
+    let top = 600; // the loading layout: the hint above the score, the system (630) below 600
     const { handler, calls, play } = setupWithTop(() => top, 600);
-    handler.forceScrollTo(beat(20)); // visual top 630: below the window, scrolled
-    expect(calls).toHaveLength(1);
-    top = 100; // the page scrolled and the layout shrank: the system is in the window
+    handler.onBeatCursorUpdating(beat(20)); // render while loading
+    handler.forceScrollTo(beat(20)); // alphaTab's post-load scrollToCursor
+    expect(calls).toEqual([]);
+    top = 540; // ready: the hint is gone, the system (570) is in the window
+    handler.onBeatCursorUpdating(beat(20)); // a render after ready (the order varies)
+    expect(calls).toEqual([]);
     play();
     handler.onBeatCursorUpdating(beat(20));
+    expect(calls).toEqual([]);
+    handler.onBeatCursorUpdating(beat(200)); // following is unchanged
     expect(calls).toHaveLength(1);
-    handler.onBeatCursorUpdating(beat(200)); // the next system: followed
-    expect(calls).toHaveLength(2);
   });
 
-  it('after scrolling to a system out of the window, the next playing update scrolls again (as the default)', () => {
-    const { handler, calls, play } = setup();
+  it("replacing a score after playback: the new score's load does not scroll", () => {
+    const { handler, calls, play, pause } = setup();
+    handler.onBeatCursorUpdating(beat(20));
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    handler.onBeatCursorUpdating(beat(400)); // followed: 1 scroll
+    pause();
+    // A new score: alphaTab renders it (the player stopped), then may call scrollToCursor.
+    handler.onBeatCursorUpdating(beat(2000));
     handler.forceScrollTo(beat(2000));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a failed load and its rollback do not scroll; the restored score plays as before', () => {
+    const { handler, calls, settings, play } = setup();
+    // The failing load renders nothing of its own here; the rollback renders the committed score.
+    handler.forceScrollTo(beat(2000)); // a late automatic call from the failed attempt
+    handler.onBeatCursorUpdating(beat(2000)); // the restored score, first system below the window
+    handler.forceScrollTo(beat(2000)); // and its post-load call
+    expect(calls).toEqual([]);
     play();
     handler.onBeatCursorUpdating(beat(2000));
-    expect(calls).toHaveLength(2);
+    expect(calls).toEqual([
+      ['y', 300 + 2000 + settings.player.scrollOffsetY, settings.player.scrollSpeed],
+    ]);
+  });
+});
+
+describe('LoadStableScrollHandler: user actions', () => {
+  it('a manual scroll while paused is kept: Play continuing in the same system does not scroll back', () => {
+    let top = 250;
+    const { handler, calls, play, pause } = setupWithTop(() => top, 720);
+    handler.onBeatCursorUpdating(beat(20));
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    pause();
+    handler.forceScrollTo(beat(20)); // the pause: in the window, nothing
+    top = -900; // the user scrolled down past the system
+    play();
+    handler.onBeatCursorUpdating(beat(20)); // the same system: the user's scroll stays
+    expect(calls).toEqual([]);
+  });
+
+  it('a seek during playback to another system is followed', () => {
+    const { handler, calls, play } = setup();
+    handler.onBeatCursorUpdating(beat(20));
+    play();
+    handler.onBeatCursorUpdating(beat(20));
+    handler.onBeatCursorUpdating(beat(1200)); // the user went to a later bar
+    expect(calls).toHaveLength(1);
   });
 });
 
