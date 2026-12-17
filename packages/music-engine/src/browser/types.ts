@@ -45,12 +45,22 @@ export type NotationColors = {
  *   longer have a place in the page are not reported.
  * - `finished`: alphaTab's `postRenderFinished` (layout done and its handlers ran). With lazy
  *   loading, parts that are not on screen are drawn only when they come into view.
+ * - `waiting`: the render is held until alphaTab can render it at once — its music fonts loaded
+ *   (`waitingFor` `fonts`) and the container measurable (`size`: width 0, e.g. hidden with
+ *   `display: none`); it is sent as soon as both hold, without a timer. A load stays `loading`
+ *   meanwhile (never `ready` before the notation is drawn).
  * - `failed`: alphaTab reported a render error (its render worker could not rebuild or lay out
  *   the Score); `RenderProgress.error` says why. A failure during a load also fails that load
  *   (`render-failed`); later ones (a view change, a resize) are reported only here.
  */
 export type RenderStage =
-  'requested' | 'started' | 'layout-finished' | 'partial-committed' | 'finished' | 'failed';
+  | 'requested'
+  | 'waiting'
+  | 'started'
+  | 'layout-finished'
+  | 'partial-committed'
+  | 'finished'
+  | 'failed';
 
 export type RenderProgress = {
   /**
@@ -65,6 +75,8 @@ export type RenderProgress = {
   readonly time: number;
   /** Stage `failed` only: what went wrong. */
   readonly error?: string;
+  /** Stage `waiting` only: what the render waits for (the music fonts, or a container width). */
+  readonly waitingFor?: 'fonts' | 'size';
 };
 
 /** alphaTab 1.9.0's two layout modes: systems wrapped to the width, or one horizontal line. */

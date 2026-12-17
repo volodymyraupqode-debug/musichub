@@ -45,10 +45,12 @@ async function instrument(page: Page) {
     const w = window as unknown as {
       failRenders: number;
       corrupted: number;
+      sentRenders: number;
       drawnAtReady: number[];
     };
     w.failRenders = 0;
     w.corrupted = 0;
+    w.sentRenders = 0;
     w.drawnAtReady = [];
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (
@@ -57,6 +59,7 @@ async function instrument(page: Page) {
       ...rest: [StructuredSerializeOptions?]
     ) {
       const m = message as { cmd?: string; score?: unknown } | null;
+      if (m?.cmd === 'alphaTab.renderScore' && m.score != null) w.sentRenders += 1;
       if (w.failRenders > 0 && m?.cmd === 'alphaTab.renderScore' && m.score != null) {
         w.failRenders -= 1;
         w.corrupted += 1;
@@ -89,6 +92,8 @@ const failNextRenders = (page: Page, count: number) =>
   }, count);
 const corrupted = (page: Page) =>
   page.evaluate(() => (window as unknown as { corrupted: number }).corrupted);
+const sentRenders = (page: Page) =>
+  page.evaluate(() => (window as unknown as { sentRenders: number }).sentRenders);
 const drawnAtReady = (page: Page) =>
   page.evaluate(() => (window as unknown as { drawnAtReady: number[] }).drawnAtReady);
 
@@ -248,4 +253,47 @@ test('latest request wins: a failing render overtaken by a newer file changes no
   await expect(alert(page)).toHaveCount(0);
   await expect(button(page, 'Try again')).toHaveCount(0);
   await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+});
+
+test('Try again works from the keyboard and keeps focus in the Studio', async ({ page }) => {
+  await failNextRenders(page, 1);
+  await open(page, SEMANTICS);
+  await expect(status(page)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 });
+  const retry = button(page, 'Try again');
+  // Outside the Alert (its text is only the failure), described by it.
+  await expect(alert(page)).toHaveText(LOAD_FAILED);
+  await expect(retry).toHaveAttribute(
+    'aria-describedby',
+    (await alert(page).getAttribute('id')) ?? '',
+  );
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expectReady(page, 'notation-semantics.mhd.json', TRACKS);
+  await expect(page.getByLabel('Score file')).toBeFocused();
+});
+
+test('a score area without width: nothing is sent or reported ready until it has one', async ({
+  page,
+}) => {
+  // Not reachable in the Studio's own layout (the score area is never display: none); this
+  // checks the engine's render gate in a real browser (MUSIC_ENGINE.md §5 *Render readiness*).
+  await page.addStyleTag({ content: '.studio-score-scroll { display: none !important; }' });
+  await open(page, SEMANTICS);
+  await expect(status(page)).toHaveAttribute('data-state', 'loading');
+  // Once the fonts are loaded alphaTab could render; with width 0 the gate still holds the send.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  expect(await sentRenders(page)).toBe(0);
+  await expect(status(page)).toHaveAttribute('data-state', 'loading');
+  expect(await drawnAtReady(page)).toEqual([]);
+
+  await page.addStyleTag({ content: '.studio-score-scroll { display: block !important; }' });
+  await expectReady(page, 'notation-semantics.mhd.json', TRACKS);
+  expect(await sentRenders(page)).toBe(1);
+  const [atReady] = await drawnAtReady(page);
+  expect(atReady).toBeGreaterThan(10);
 });

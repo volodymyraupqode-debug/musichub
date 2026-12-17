@@ -408,8 +408,12 @@ export function createPlaybackController(options: {
     afterChannelState: applyChannels,
     deferred: () => !wantPlayback,
   });
+  // Not while a load is pending: the renderer may not have handed the new Score to alphaTab yet
+  // (the browser renderer waits until alphaTab can render, D-3), so the player still has the
+  // previous document; Play, seek and the loop must not act on it.
   const ready = () =>
     !disposed &&
+    pending === undefined &&
     !failed &&
     current !== undefined &&
     current.rendered &&

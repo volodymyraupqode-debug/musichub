@@ -62,10 +62,30 @@ export type RenderEventsTarget = {
   } | null;
 };
 
+/**
+ * When alphaTab can render at once (public API since 0.9.4, behaviour verified in 1.9.0's dist):
+ * `AlphaTabApiBase.render` sends a Score to the render worker only once the music fonts are loaded
+ * (`uiFacade.canRender`; otherwise it re-sends the *current* Score on `canRenderChanged`, one send
+ * per deferred call), and the worker skips a render at width 0 without any answer (no event, no
+ * error) until alphaTab's own resize render. `container.width` is the element's `offsetWidth`;
+ * `container.resize` is alphaTab's ResizeObserver event.
+ */
+export type RenderGateTarget = {
+  readonly uiFacade: {
+    readonly canRender: boolean;
+    readonly canRenderChanged: { on(listener: () => void): () => void };
+  };
+  readonly container: {
+    readonly width: number;
+    readonly resize: { on(listener: () => void): () => void };
+  };
+};
+
 /** The part of `AlphaTabApi` this module uses. */
 export type BrowserApi = ControllerTarget &
   RenderTarget &
-  RenderEventsTarget & {
+  RenderEventsTarget &
+  RenderGateTarget & {
     /** Applies changed `settings` (same player mode: no player or MIDI change, verified in 1.9.0). */
     updateSettings(): void;
     /** Renders the shown Score again with its current tracks (no MIDI). */
@@ -223,7 +243,7 @@ export function createBrowserPlaybackWith(
   const renderListeners = new Set<(progress: RenderProgress) => void>();
   let generation = 0;
   let selfStarted = false;
-  const emit = (stage: RenderStage, error?: string) => {
+  const emit = (stage: RenderStage, error?: string, waitingFor?: 'fonts' | 'size') => {
     if (renderListeners.size === 0) return;
     const progress: RenderProgress = {
       generation,
@@ -231,6 +251,7 @@ export function createBrowserPlaybackWith(
       selfStarted,
       time: dependencies.time(),
       ...(error === undefined ? {} : { error }),
+      ...(waitingFor === undefined ? {} : { waitingFor }),
     };
     for (const listener of [...renderListeners]) {
       try {
@@ -261,7 +282,7 @@ export function createBrowserPlaybackWith(
   const renderShown = () => {
     if (!shown || disposed) return;
     pendingView = true;
-    sendScore(renderScoreOf(shown.request.score), indexesOf());
+    requestSend();
   };
   let pendingRequest = false;
   // The render of the latest load (D-3, MUSIC_ENGINE.md §5 *Render readiness*): the controller's
@@ -286,6 +307,35 @@ export function createBrowserPlaybackWith(
     unanswered.push(score);
     api.renderScore(score, trackIndexes);
   };
+  // The render gate (D-3): the shown Score is sent only when alphaTab renders it at once — fonts
+  // loaded and the container measurable — so every send gets exactly one answer from the worker
+  // (a finished render naming the Score, or an error) and `unanswered` stays exact. Until then the
+  // latest wanted render waits (stage `waiting`, with what it waits for); alphaTab's public
+  // `canRenderChanged` and container `resize` events release it. No timer.
+  let sendWanted = false;
+  const renderable = () => api.uiFacade.canRender && api.container.width > 0;
+  const flushSend = () => {
+    if (!sendWanted || disposed || !shown || !renderable()) return;
+    sendWanted = false;
+    const score = renderScoreOf(shown.request.score);
+    try {
+      sendScore(score, indexesOf());
+    } catch (error) {
+      if (unanswered.at(-1) === score) unanswered.pop();
+      const failure = renderFailure(error);
+      const waiting = loadRender;
+      if (waiting?.score === score) {
+        loadRender = undefined;
+        waiting.reject(failure);
+      }
+      emit('failed', failure.message);
+    }
+  };
+  const requestSend = () => {
+    sendWanted = true;
+    if (renderable()) flushSend();
+    else emit('waiting', undefined, api.uiFacade.canRender ? 'size' : 'fonts');
+  };
   const settleLoadRender = () => {
     const waiting = loadRender;
     if (!waiting?.laidOut || !onScreenPartsDrawn(options.container, viewport)) return;
@@ -297,6 +347,8 @@ export function createBrowserPlaybackWith(
       `alphaTab could not draw the score: ${error instanceof Error ? error.message : String(error)}`,
     );
   const offRenderEvents = [
+    api.uiFacade.canRenderChanged.on(flushSend),
+    api.container.resize.on(flushSend),
     api.renderStarted.on((resize) => {
       selfStarted = !pendingRequest && (resize || pendingView);
       pendingRequest = false;
@@ -358,13 +410,7 @@ export function createBrowserPlaybackWith(
           loadRender?.reject(new Error('A later load replaced this render'));
           return new Promise<void>((resolve, reject) => {
             loadRender = { score, laidOut: false, resolve, reject };
-            try {
-              sendScore(score, indexesOf());
-            } catch (error) {
-              if (unanswered.at(-1) === score) unanswered.pop();
-              if (loadRender?.score === score) loadRender = undefined;
-              reject(renderFailure(error));
-            }
+            requestSend(); // a send failure rejects through `loadRender`
           });
         },
       },

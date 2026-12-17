@@ -60,6 +60,9 @@ function fakeApi() {
       error: new EmitterOfT<Error>(),
     },
     boundsLookup: null as BrowserApi['boundsLookup'],
+    // The render gate's inputs (fonts loaded, container width); tests change them.
+    uiFacade: { canRender: true as boolean, canRenderChanged: new Emitter() },
+    container: { width: 900, resize: new Emitter() },
     isReadyForPlayback: true,
     tickPosition: 0,
     timePosition: 0,
@@ -130,7 +133,9 @@ function fakeApi() {
     api.renderFinished.size +
     api.postRenderFinished.size +
     api.renderer.partialRenderFinished.size +
-    api.renderer.error.size;
+    api.renderer.error.size +
+    api.uiFacade.canRenderChanged.size +
+    api.container.resize.size;
   return { api, calls, rendered, state, draw, deliver, listeners };
 }
 
@@ -740,6 +745,163 @@ describe('render readiness and render errors (D-3)', () => {
     s.api.renderer.error.trigger(new Error('lazy part failed'));
     expect(seen.at(-1)).toBe('failed: alphaTab could not draw the score: lazy part failed');
     expect(s.playback.controller.status).toBe('ready');
+  });
+
+  describe('interleavings: every answer goes to the Score it belongs to (final review)', () => {
+    const mx = () => importFixture('mx09-multiple-parts.musicxml');
+    const mx1 = () => importFixture('mx01-notes-rests.musicxml');
+
+    it('A, B and C in a row; C is drawn first, then A and B fail late: only C loads, nothing else fails', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(p.stage));
+      const a = s.playback.controller.load(mx());
+      const scoreA = s.api.score;
+      const b = s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      expect(await b).toMatchObject({ reason: 'superseded' });
+      answerPlayer(s);
+      answerPlayer(s);
+      answerPlayer(s);
+      s.draw(); // C
+      expect(await c).toMatchObject({ ok: true });
+      s.draw(scoreA); // A late: changes nothing
+      s.api.renderer.error.trigger(new Error('A failed late'));
+      s.api.renderer.error.trigger(new Error('B failed late'));
+      expect(s.playback.controller.status).toBe('ready');
+      expect(seen.filter((stage) => stage === 'failed')).toHaveLength(2); // reported, not dropped
+    });
+
+    it('A, B and C; A and B fail in order, then C is drawn: C loads', async () => {
+      const s = setup();
+      void s.playback.controller.load(mx());
+      void s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      s.api.renderer.error.trigger(new Error('A'));
+      s.api.renderer.error.trigger(new Error('B'));
+      answerPlayer(s);
+      answerPlayer(s);
+      answerPlayer(s);
+      s.draw();
+      expect(await c).toMatchObject({ ok: true });
+    });
+
+    it('A, B and C; A and B fail, then C fails: C fails with its own error', async () => {
+      const s = setup();
+      void s.playback.controller.load(mx());
+      void s.playback.controller.load(mx1());
+      const c = s.playback.controller.load(mx());
+      s.api.renderer.error.trigger(new Error('A'));
+      s.api.renderer.error.trigger(new Error('B'));
+      s.api.renderer.error.trigger(new Error('C'));
+      expect(await c).toMatchObject({
+        ok: false,
+        reason: 'render-failed',
+        detail: 'The renderer failed: alphaTab could not draw the score: C',
+      });
+    });
+
+    it('known limit: an error from a part of the loaded Score drawn while the next load waits fails that load (loudly)', async () => {
+      // alphaTab's worker errors carry no identity; a lazily drawn part has no request this
+      // module sees. Such an error before B's first answer is taken as B's: B fails with
+      // render-failed (the Studio then restores A). Never silent, never applied to A.
+      const s = setup();
+      const a = s.playback.controller.load(mx());
+      s.deliver();
+      expect(await a).toMatchObject({ ok: true });
+      const b = s.playback.controller.load(mx1());
+      s.api.renderer.error.trigger(new Error('a part of A'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+  });
+
+  describe('render gate: fonts and a measurable container (zero width)', () => {
+    it('width 0: nothing is sent, the load stays loading (stage waiting: size); a width sends it once', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(`${p.stage}${p.waitingFor ? `:${p.waitingFor}` : ''}`));
+      s.api.container.width = 0;
+      const box: { value?: unknown } = {};
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((v) => {
+        box.value = v;
+      });
+      expect(s.rendered).toHaveLength(0);
+      expect(seen).toEqual(['requested', 'waiting:size']);
+      expect(s.playback.controller.status).toBe('loading');
+      s.api.container.resize.trigger(); // a resize that is still 0 wide changes nothing
+      expect(s.rendered).toHaveLength(0);
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.deliver();
+      await flush();
+      expect(box.value).toMatchObject({ ok: true });
+    });
+
+    it('a newer load while the first waits for a width: only the newer Score is ever sent', async () => {
+      const s = setup();
+      s.api.container.width = 0;
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.deliver();
+      expect(await b).toMatchObject({ ok: true });
+    });
+
+    it('a genuine error of the newer load is not swallowed after an earlier load waited for a width', async () => {
+      const s = setup();
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.api.container.width = 900;
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(s.rendered).toHaveLength(1); // only B was sent
+      s.api.renderer.error.trigger(new Error('B cannot be rebuilt'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+
+    it('fonts not loaded: two loads send only the latest, once, when the fonts are ready; its error fails it', async () => {
+      const s = setup();
+      const seen: string[] = [];
+      s.playback.onRender((p) => seen.push(`${p.stage}${p.waitingFor ? `:${p.waitingFor}` : ''}`));
+      s.api.uiFacade.canRender = false;
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      const b = s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(await a).toMatchObject({ reason: 'superseded' });
+      expect(seen).toContain('waiting:fonts');
+      s.api.uiFacade.canRender = true;
+      s.api.uiFacade.canRenderChanged.trigger();
+      expect(s.rendered).toHaveLength(1);
+      s.api.renderer.error.trigger(new Error('B cannot be rebuilt'));
+      expect(await b).toMatchObject({ ok: false, reason: 'render-failed' });
+    });
+
+    it('while a load waits, Play and seek do not act on the previous document', async () => {
+      const s = setup();
+      const a = s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.deliver();
+      expect(await a).toMatchObject({ ok: true });
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(s.playback.controller.status).toBe('loading');
+      expect(s.playback.controller.play()).toBe(false);
+      expect(s.playback.controller.seek(0)).toBe(false);
+      expect(s.calls).not.toContain('play');
+    });
+
+    it('dispose while waiting sends nothing later and detaches the gate listeners', () => {
+      const s = setup();
+      s.api.container.width = 0;
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml'));
+      s.playback.dispose();
+      expect(s.listeners()).toBe(0);
+      s.api.container.width = 900;
+      s.api.container.resize.trigger();
+      expect(s.rendered).toHaveLength(0);
+    });
   });
 
   it('renderScore throwing on the main thread fails the load the same way', async () => {

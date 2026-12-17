@@ -513,9 +513,14 @@ describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when al
     if (!render.ok) throw new Error('no Render Score');
     // Published alphaTab 1.9.0 (MusicHub's patch reversed, test-support/upstream-alphatab.ts): its
     // `_cloneScore` rebuilds the Score and `Note.chain` throws — the reason A46 was decided.
+    // The crash is the slur link itself (not a mismatch between the two builds: the control after
+    // the forward-only document below exports with the same upstream build).
     expect(() =>
       new upstream.exporter.Gp7Exporter().export(render.score, new upstream.Settings()),
     ).toThrow(TypeError);
+    expect(() =>
+      new upstream.exporter.Gp7Exporter().export(render.score, new upstream.Settings()),
+    ).toThrow(/slurDestination/);
     // MusicHub's patched alphaTab (ADR-0009, D-2) links such slurs; A46 itself is unchanged (the
     // export still writes no slur, below) until the owner revisits it.
     expect(() =>
@@ -529,6 +534,10 @@ describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when al
     if (!ok.ok) throw new Error('no Render Score');
     const xml = gpif(new alphaTab.exporter.Gp7Exporter().export(ok.score, settings()));
     expect(count(xml, 'Legato')).toBe(0); // and note slurs are not written at all
+    // Control: the published build exports the forward-only slurs of the same document.
+    expect(() =>
+      new upstream.exporter.Gp7Exporter().export(ok.score, new upstream.Settings()),
+    ).not.toThrow();
   });
 
   it('grace durations: Gp7Exporter re-runs finish() on a clone, so a duration set on the export Score is replaced', () => {

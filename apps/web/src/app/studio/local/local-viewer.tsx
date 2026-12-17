@@ -109,6 +109,8 @@ export function LocalViewer() {
   const clockState = useRef<HTMLSpanElement>(null);
   const clockBar = useRef<HTMLSpanElement>(null);
   const seekInput = useRef<HTMLInputElement>(null);
+  /** The Score file input: keyboard focus goes here when Try again removes itself. */
+  const fileInput = useRef<HTMLInputElement>(null);
   /** The sticky transport bar and its height (kept free when the page follows the cursor). */
   const stickyBar = useRef<HTMLDivElement>(null);
   const stickyHeight = useRef(0);
@@ -816,6 +818,7 @@ export function LocalViewer() {
           browser and is not uploaded.
         </p>
         <input
+          ref={fileInput}
           id={fileId}
           type="file"
           data-testid="file-input"
@@ -846,7 +849,11 @@ export function LocalViewer() {
             variant="secondary"
             size="sm"
             aria-describedby={errorId}
-            onClick={() => void load(replacement.begin(), retry.doc, retry.name, null, retry.notes)}
+            onClick={() => {
+              // The button goes away when the attempt starts: keep keyboard focus in the Studio.
+              fileInput.current?.focus();
+              void load(replacement.begin(), retry.doc, retry.name, null, retry.notes);
+            }}
           >
             Try again
           </Button>
