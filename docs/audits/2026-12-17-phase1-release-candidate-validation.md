@@ -1,0 +1,322 @@
+# Phase 1 release-candidate validation package (2026-12-17)
+
+**This is the authoritative status of the Phase 1 completion gates** from 2026-12-17 on. It
+supersedes the status lists of the final exit audit (§11–§12) and the closure decision package
+(§11, §14, §17.6), which stay as history. It declares nothing: **Phase 1 is not complete, and MHD
+v1 is not declared stable.** No real-browser, listening, legal or Guitar Pro verification has been
+performed for this package.
+
+| Part | File |
+|---|---|
+| This document: gates, status, evidence, limitations, summary | `docs/audits/2026-12-17-phase1-release-candidate-validation.md` |
+| Real-browser checklist (G1–G3) | `docs/audits/2026-12-17-phase1-rc/real-browser-checklist.md` |
+| Audio-output (listening) checklist (G4) | `docs/audits/2026-12-17-phase1-rc/audio-output-checklist.md` |
+| alphaTab legal-review package (G5) | `docs/audits/2026-12-17-phase1-rc/alphatab-legal-review-package.md` |
+| MHD v1 stability decision packet (G6) | `docs/audits/2026-12-17-phase1-rc/mhd-v1-stability-decision.md` |
+
+## 1. Release candidate and verified repository state
+
+- **Release candidate (RC) code:** `main` = `origin/main` = **`94fd7bc`**, the merge of PR #78
+  (`phase1/closure-decisions`: the closure decisions of ADR-0002 A58, the D-2 fix by ADR-0009, the
+  D-3 render readiness, and the final adversarial review). The working tree was clean at the start
+  of this package.
+- **This package** is on `phase1/rc-validation-package`, branched from `94fd7bc`. It is
+  documentation only: no code, test, dependency, patch, schema or fixture changed. A build of any
+  commit whose diff from `94fd7bc` is documentation-only is the same RC.
+- **CI for `94fd7bc`** (GitHub Actions run 50050459130, push to `main`): the JS job (format, lint,
+  types, boundaries, tests, build, codegen) and the PHP job (Pint, Larastan, Pest on PostgreSQL,
+  Redis, SeaweedFS S3) are **green**. The E2E job's result is in §5.
+- **Inputs read in full:** the final exit audit (2026-12-16, with its 2026-12-17 updates), the
+  closure decision package (§1–§17), the MHD v1 stability readiness audit, ADR-0002 (A24, A25,
+  A56–A58), ADR-0009, ROADMAP.md §Phase 1, PROJECT_SPEC.md §2.1 and §7, AGENT_RULES.md §4,
+  AGENTS.md, `packages/music-engine/COVERAGE.md`, MUSIC_ENGINE.md §3.4b and §5, and
+  `apps/web/src/app/legal/notices/page.tsx`.
+
+## 2. Authoritative gate table
+
+"Blocks" = blocks the owner's Phase 1 declaration as the roadmap and ADR-0002 A58 stand today.
+
+| Gate | Subject | Status | Blocks | Who |
+|---|---|---|---|---|
+| **G1** | E1 in **Google Chrome** | not performed | **yes** (E1a) | owner or a tester on the owner's machine |
+| **G2** | E1 in a **Firefox release** | not performed | **yes** (E1b) | owner or a tester |
+| **G3** | E1 in **Safari** | not performed | **yes** (E1c) | owner (macOS with Safari) |
+| **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | not performed | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
+| **G5** | Legal review of `/legal/notices`, including the modified alphaTab (MPL-2.0) | not performed | **required before any build is shown to users**; whether it also gates the Phase 1 declaration is an open owner decision (**D-LEGAL**) | owner or qualified counsel |
+| **G6** | MHD v1 stability decision | open | **yes, as a decision**: declare, or state that Phase 1 closes without the declaration (D-MHD, D-P1-MHD) | owner |
+| **G7** | CI green on `main` for the closing commit; full local suite green | JS and PHP green on `94fd7bc`; E2E in §5; full local suite green on the identical code (§5) | **yes** | automated (re-check at the closing commit) |
+| **G8** | Explicit Phase 1 completion declaration, recorded in ROADMAP.md | open | **yes** (final step) | owner |
+| G9 | Guitar Pro 7/8 opening of the GP7 export | **deferred to Phase 7** (A58); no Guitar Pro compatibility claim | no | — |
+| G10 | Documented non-blocking limitations (§4) | documented | no | — |
+
+### G1–G3 — real browsers (E1a–c)
+
+- **Why it matters:** E1 says "Fixtures import, render and play correctly in Chrome, Firefox and
+  Safari". Playwright's Chromium, its patched Firefox and WebKit run every scenario in CI but are
+  not those browsers (ADR-0004). Release browsers differ in audio output, worklets, font loading,
+  ResizeObserver timing and worker scheduling, which are exactly the paths D-2 and D-3 touched.
+- **Steps:** `real-browser-checklist.md` R1–R12 in each browser: the 18 E1 fixtures; GP7,
+  alphaTex and MHD files; whether notation is really drawn; switching files during loading; failed
+  imports and recovery; retry after a render failure; the zero-width score area; the transport;
+  tracks and mixer controls; layout, zoom, loop, speed, metronome, count-in; the dark theme,
+  attribution and notices.
+- **Environment:** a production build of the RC (`check:test-hooks absent`) served on
+  `localhost`; current Google Chrome, a Firefox release, and Safari on macOS; real audio output; the
+  developer console for the steps marked *(console)*.
+- **Expected:** every required step passes in each browser; console errors only where the
+  checklist expects them.
+- **Evidence:** per browser, the setup record (date, tester, OS, exact browser version, commit,
+  `BUILD_ID`, audio device), Pass/Fail/N/A per step with notes, and the screenshots the checklist
+  names. Stored as a dated evidence section in this document or a dated file in
+  `docs/audits/2026-12-17-phase1-rc/`.
+- **Blocks:** yes, each browser separately.
+
+### G4 — listening with real audio output
+
+- **Why it matters:** nobody has heard MusicHub's playback. Every audio test is either offline
+  synthesis in Node or a silent sink. A18 requires the owner to verify the playback-only sustain
+  pedal audibly, and mute/solo with it; E1 requires playback to be correct.
+- **Steps:** `audio-output-checklist.md` A1 (audible sound and timing), A2 (sustain pedal and note
+  release, six criteria on `piano-grand-staff.mhd.json`), A3 (E1 playback correctness), A4
+  (mute, solo and volume on two and four tracks), A5 (playback after failed, interrupted and
+  restored loads), in each of the three browsers. A6 is optional.
+- **Environment:** the G1–G3 setup, plus headphones or speakers (not Bluetooth for timing) and a
+  quiet room.
+- **Expected:** all of A1–A5 pass in each browser.
+- **Evidence:** the per-browser results with bar and beat for any failure, the audio device, and
+  the owner's sign-off of A2 and A4. A room recording is optional.
+- **Blocks:** yes.
+
+### G5 — legal review of the modified alphaTab distribution
+
+- **Why it matters:** MusicHub now ships a modified MPL-2.0 file (ADR-0009). AGENT_RULES §4 rules 5
+  and 7, PROJECT_SPEC §7 and ROADMAP §Phase 1 require the notices page and its review before any
+  build is shown to users. No such review has taken place. This package also found that the
+  minified production chunk carries no alphaTab licence header (legal package §4, question L-4).
+- **Steps:** the reviewer reads `alphatab-legal-review-package.md` (pinned artifact, modification,
+  served source, generated artifacts, existing notices) and answers L-1 to L-10. Any change an
+  answer requires becomes its own owner-approved task.
+- **Environment:** the repository at the RC commit and a running production build for
+  `/legal/notices` and the served files.
+- **Expected:** a dated record of the answers. No outcome is presumed.
+- **Evidence:** reviewer, capacity, date, commit, answers, required changes; noted in ADR-0009's
+  status line.
+- **Blocks:** before any build is shown to users, yes. For the Phase 1 declaration, the owner
+  decides (**D-LEGAL**). The final exit audit §12 and the closure package §14 left this open.
+
+### G6 — MHD v1 stability decision
+
+- **Why it matters:** ROADMAP lists "MHD v1 final" as a Phase 1 deliverable; A24 and S-4 keep the
+  declaration a separate owner decision, which must come before any page offering an MHD download is
+  linked or deployed.
+- **Steps:** the owner reads `mhd-v1-stability-decision.md` and answers D-MHD (declare v1 stable
+  at a named commit, or not yet) and, if not yet, D-P1-MHD (Phase 1 closes with MHD v1 ready but
+  undeclared).
+- **Environment:** none; CI must be fully green on the named commit if the answer is "declare".
+- **Expected:** a recorded answer to D-MHD, plus D-P1-MHD if it is "not yet".
+- **Evidence:** a new ADR-0002 amendment (date, commit, scope, what becomes breaking) or a recorded
+  "not yet" with the Phase 1 statement; ROADMAP.md and AGENTS.md updated.
+- **Blocks:** yes, as a decision (either answer satisfies it).
+
+### G7 — CI and the full local suite at the closing commit
+
+- **Why it matters:** the closing commit must be the one that was verified.
+- **Steps:** CI green (JS, PHP, E2E) on `main` for the closing commit; locally
+  `pnpm install --frozen-lockfile`, `pnpm format:check`, `pnpm depcruise`,
+  `pnpm turbo run lint typecheck test build --force --concurrency=4`, `CI=1 pnpm test:e2e`,
+  `check:test-hooks absent` on a production build, and `composer lint` and `composer test` in
+  `apps/api` with the Docker services up.
+- **Expected:** all green; any failure investigated and classified (product or resource).
+- **Evidence:** the CI run id and the local counts in the closing record.
+- **Blocks:** yes.
+
+### G8 — the Phase 1 declaration
+
+- **Why it matters:** Phase 1 ends only by the owner's explicit declaration (closure decision
+  package §11 item 9; A58).
+- **Steps:** after G1–G7 (and G5 if D-LEGAL gates it), the owner declares Phase 1 complete; the
+  declaration is recorded in ROADMAP.md §Phase 1 and AGENTS.md.
+- **Evidence:** the dated declaration text.
+- **Blocks:** it is the completion itself.
+
+### G9 — Guitar Pro (not a Phase 1 gate)
+
+E2a was decided by A58: without Guitar Pro access, MuseScore 4.7.8 plus the internal alphaTab round
+trip are supporting Phase 1 evidence. Direct Guitar Pro 7/8 verification moves to Phase 7, and
+MusicHub makes **no Guitar Pro compatibility claim** until it is recorded (PROJECT_SPEC §2.1, GP7
+fixture README). MuseScore results and internal round trips are **not** Guitar Pro verification.
+If the owner gets Guitar Pro access, the checklist in
+`packages/music-engine/fixtures/export/gp7/README.md` applies (optional, not a Phase 1 gate).
+
+## 3. Status by evidence class
+
+### 3.1 Implemented and automated (Node, Playwright engines, CI)
+
+- The Phase 1 implementation inventory of the final exit audit §3: `music-model` (MHD v1 schema,
+  validation invariants 1–22, ids, migrations, templates, timeline, NoteEvents, DerivedMeta, reader
+  and canonical writer, limits, *Save as copy*); `music-engine` (import, Render/Playback Score,
+  controller, audio-anchored clock, lazy Playback MIDI, GP7/MIDI/alphaTex exports, browser
+  integration); the Studio view mode, MHD open and downloads, replacement concurrency and rollback,
+  accessibility pass; design tokens, Button, Alert, Storybook; `/legal/notices`.
+- E1's automated part: all 18 fixtures open, are drawn and play in Playwright Chromium, Firefox
+  and WebKit (`studio-local-import-fixtures.spec.ts`).
+- D-2 fixed by the ADR-0009 patch (`score-transfer.test.ts`, the A46 guard against both builds,
+  asset-copy tests, `studio-local-render-reliability.spec.ts`).
+- D-3 render readiness, exact worker-error ownership by the render gate, the zero-width wait,
+  and *Try again* with focus (`create-browser-playback.test.ts`, browser spec).
+- E3 with the A29 exception (`s5-parity.test.ts`, `timeline-parity.test.ts`; A58).
+- Light and dark attribution (`attribution.spec.ts`; T4 light paper).
+- The MHD safeguards S-1, S-2, S-5, S-6 and the canonical form.
+- Test hooks absent from production builds (CI JS job).
+
+### 3.2 Verified manually with recorded evidence
+
+These checks were made by an agent on the development machine, not by the owner, and are recorded
+with their dates.
+
+- **MIDI export (E2b, A58 "sufficient"):** Apple AudioToolbox reads all 14 fixtures exactly, and
+  MuseScore 4.7.8 opens all 14 (2026-12-09; re-run 2026-12-16).
+- **GP7 export, supporting evidence only:** MuseScore 4.7.8 opens all 14 current GP7 fixtures
+  (2026-12-16, open level; note-by-note on 13 files 2026-12-09). This is not Guitar Pro.
+- **Patch reproducibility:** a clean frozen install reproduces the patched core (2026-12-17,
+  §17.1).
+- **Production-build artifact inspection** (2026-12-17, the final review and again for this
+  package): one chunk with alphaTab's core, patched; no unpatched core in the build; the served
+  core and patch are byte-identical to the installed ones; the minified chunk has no licence
+  header.
+
+### 3.3 Not yet verified
+
+- Google Chrome, a Firefox release and Safari (G1–G3).
+- Any listening: sustain pedal, mute/solo, general playback, metronome, count-in, loop joins (G4).
+- The legal review (G5).
+- Physical audio-output timing of the audio-anchored clock fallback (ADR-0004 Addendum 2; only Node
+  and headless engines were measured).
+- A screen reader; any WCAG conformance (no claim made).
+- Any DAW import of the MIDI export (optional per A58); Windows or Linux MIDI readers.
+- Any alphaTex reader other than alphaTab's own; any third-party MHD reader (none exists by
+  design).
+- Guitar Pro 7/8 (deferred, G9).
+
+### 3.4 Deferred to a later phase (recorded decisions)
+
+- A10, the implicit `repeatStart` (Phase 3, A58).
+- S3/A9, edit-to-paint latency (Phase 3, A16).
+- Local drafts (Phase 3); accounts, cloud persistence and server-side MHD rules (Phase 4).
+- Hand-split playback and one-hand practice (Phase 2, A18).
+- Independent GP3–GP8 import evidence and the direct Guitar Pro check (Phase 7, A17, A58).
+- MIDI file import (post-v1, Q4).
+- Runtime notation re-theming (`applyTheme`) and a dark notation paper (later work, T4).
+
+### 3.5 Requires an explicit owner decision
+
+| ID | Decision | Packet |
+|---|---|---|
+| D-MHD | Declare MHD v1 stable (A24, S-4) — yes or not yet | `mhd-v1-stability-decision.md` §6 |
+| D-P1-MHD | If not yet: Phase 1 closes with MHD v1 ready but undeclared | same |
+| D-LEGAL | Does the legal review (G5) gate the Phase 1 declaration, or only the first exposure of a build? | §2 G5 |
+| D-P1 | The Phase 1 declaration itself (G8) | §2 G8 |
+| optional | Revisit A46 (slurs in the GP7 export) now that the writer no longer crashes; report the D-2 defect upstream to alphaTab (owner work) | ADR-0009 *Consequences* |
+| optional | Pause after the score ended reads "stopped"; Pause during startup keeps the previous state. The closure package recommended keeping this (no defect); A58 does not record it | closure decision package §2, §12 |
+
+## 4. Documented non-blocking limitations
+
+None of these blocks Phase 1 under the recorded decisions. Each is documented where cited.
+
+1. **Lazily drawn part of the previous score:** if such a part fails to draw while a newer load
+   waits for its first answer, the error is attributed to the newer load. The load fails loudly
+   (`render-failed`), the Studio restores the committed score, and *Try again* works. This needs
+   request identity on alphaTab's worker errors, an upstream change (MUSIC_ENGINE.md §5 *Render
+   readiness*; closure decision package §17.2).
+2. **alphaTab 1.9.0's own resize and `render()` errors are not reported** (uncaught in its
+   worker), so a failure in a view change cannot be shown (same sources).
+3. **The first load also waits for alphaTab's music fonts** before sending the score (the render
+   gate). The effect on first-load latency was not measured.
+4. **A restored score is stopped** at its restored position and does not resume. Download
+   completion is not observable from the page (MUSIC_ENGINE.md §3.4b).
+5. **Real player-load failures are produced only through a test seam.** Real render failures are
+   produced by corrupting the worker message (MUSIC_ENGINE.md §3.4b *Limitations*).
+6. **A29 exception:** documents with a repeat end after an earlier repeat end and no own start play
+   in alphaTab's order with a warning (A58, Phase 3).
+7. **No Studio MIDI download** (`exportMidi` exists; no exit criterion asks for it).
+8. **Rim shot on GM 40:** GM 40 is kept; the mark is lost and reported (A6/A58).
+9. **GP7 export:** losses classified in COVERAGE.md (alphaTab and GP7 format limits); slurs left
+   out (A46); no Guitar Pro claim.
+10. **The minified alphaTab chunk carries no licence header** (found by this package). The served
+    unminified file and `/legal/notices` carry the notices. Whether that is acceptable is legal
+    question L-4. No change is made here.
+11. **`/studio/local` and `/legal/notices` are unlinked**, and no deployment exists. Under A24/S-4
+    no page with an MHD download may be linked or deployed before the MHD decision, and no build
+    may be shown to users before the legal review.
+
+## 5. Automated evidence for the RC code
+
+The RC code (`94fd7bc`) is byte-identical to the final state of the closure branch (`821e1b2`,
+merged without changes). The full local validation recorded in the closure decision package §17.5
+therefore applies to it:
+
+| Check | Result (2026-12-17, closure package §17.5) |
+|---|---|
+| clean worktree `pnpm install --frozen-lockfile` | passes; patched core reproduced; D-2 tests 115/115 |
+| `pnpm format:check`, `git diff --check`, `pnpm depcruise` | clean; no violations (464 modules, 1 507 dependencies) |
+| `pnpm turbo run lint typecheck test build --force --concurrency=4` | 36/36, 0 cached; music-model 925, music-engine 2 716 (7 skipped), web 125, ui 61, design-tokens 50, api-client 2, spike S2 677 (4 skipped), S6 32 |
+| `CI=1 pnpm test:e2e` (Playwright Chromium, Firefox, WebKit) | web 429 passed, 3 skipped, 0 failed, 0 flaky; S1 spike 2 passed |
+| test hooks | absent from the production build, present in the test build |
+| PHP `composer lint` | Pint passed, Larastan 0 errors |
+
+**CI for `94fd7bc`:** JS green, PHP green; E2E: *running when this section was written; result
+recorded in §9.*
+
+**Checked again for this package (2026-12-17):** a fresh production build of `apps/web`
+(`pnpm turbo run build --filter=@musichub/web --force`, 7/7 tasks) with `check:test-hooks absent`
+passing (107 files). The artifact facts of the legal package §4 come from it.
+
+## 6. Consistency audit (2026-12-17)
+
+Documents checked against each other: both audits, the closure package, the MHD readiness audit,
+ADR-0002, ADR-0009, ROADMAP.md, PROJECT_SPEC.md, AGENT_RULES.md, `packages/music-engine/COVERAGE.md`,
+MUSIC_ENGINE.md, AGENTS.md, `patches/README.md`, and `/legal/notices`. No technical decision was
+changed. Dated history and changelog entries were left as written; corrections are added notes or
+current-status sentences.
+
+| Where | Found | Correction |
+|---|---|---|
+| ADR-0009 status | "Implemented on `phase1/closure-decisions`, not merged" | merged, PR #78 (`94fd7bc`); legal review pointer to the RC package |
+| AGENTS.md status line | closure decisions and D-2/D-3 "not merged"; "Guitar Pro … checks and the A10/D1 decision outstanding" (contradicts A58: A10 → Phase 3, Guitar Pro → Phase 7) | merged (PR #78); the remaining gates as in §2; pointer to this document |
+| Final exit audit §12; closure package §14, §16, §17 | "implemented on `phase1/closure-decisions`, not merged" | an added note: merged in PR #78; current status here (text kept) |
+| MHD readiness audit §10 | "implemented on branch `phase1/mhd-v1-format-decisions`, not merged" | an added note: merged in PR #77 |
+| MUSIC_ENGINE.md §3.4b *Limitations* | "API.md does not define the byte count" (stale since S-2) | states the S-2 decision (client and server 50 000 000 bytes) |
+| ROADMAP.md §Phase 1 status paragraph | "the dark-theme run waits for `applyTheme`" (stale since A58) | an added note: the dark-theme run exists (A58); the legal review is still open |
+| ROADMAP.md §Phase 1 | the final exit audit named as the current consolidated status | this document named as the current status; earlier audits kept as history |
+| `packages/music-engine/COVERAGE.md` PlaybackController *Not verified* | "any browser (Chromium, WebKit, Safari, Firefox)" (stale since PR #42 and later) | an added note: Playwright engines now cover the real `AlphaTabApi`; Google Chrome, a Firefox release, Safari and listening remain unverified |
+
+Checked and consistent: PROJECT_SPEC §2.1 (no Guitar Pro claim, Phase 7) and §7 (ADR-0009 the only
+modification); AGENT_RULES §4 rules 5 and 7; the GP7 fixture README (no Guitar Pro claim);
+ADR-0002 A58 (its D-2/D-3 update note); `/legal/notices` against ADR-0009 (both files named, patch
+shown, source URL given, no compliance claim); `patches/README.md`.
+
+## 7. Remaining Phase 1 completion gates (summary)
+
+1. **G1–G3:** run `real-browser-checklist.md` in Google Chrome, a Firefox release and Safari.
+   *Owner or a tester, on real browsers.*
+2. **G4:** run `audio-output-checklist.md` A1–A5 in each browser; the owner signs A2 (pedal) and A4
+   (mute/solo). *Owner personally.*
+3. **G5:** the legal review of `/legal/notices` and the modified alphaTab (L-1 to L-10). *The owner
+   or qualified counsel, external to the code work.* Plus decision **D-LEGAL**.
+4. **G6:** decision **D-MHD**, and **D-P1-MHD** if needed. *Owner.*
+5. **G7:** CI and the full local suite green at the closing commit. *Automated; re-run at closing.*
+6. **G8:** the Phase 1 declaration. *Owner.*
+
+Any defect found in G1–G5 becomes its own fix task and re-opens G7 for the fix commit.
+
+## 8. Evidence records
+
+Results of G1–G6 go into a dated section appended to this document (§9 onwards), or into dated files
+in `docs/audits/2026-12-17-phase1-rc/` referenced from here. The checklists' existing text stays as
+the procedure that was used.
+
+## 9. Evidence log
+
+| Date | Gate | Record |
+|---|---|---|
+| 2026-12-17 | G7 (partial) | CI run 50050459130 for `94fd7bc`: JS green, PHP green, E2E: *pending at the time of writing* |
