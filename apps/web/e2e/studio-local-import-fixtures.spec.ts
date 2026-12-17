@@ -67,15 +67,6 @@ function collectErrors(page: Page): () => string[] {
 
 for (const file of [...FIXTURES, ...MHD_FIXTURES]) {
   test(`${file}: opens, renders and plays`, async ({ page }) => {
-    // Known defect D-2 (docs/audits/2026-12-16-phase1-closure-decision-package.md §15): alphaTab
-    // 1.9.0's browser render worker throws on a slur whose end it links before its start (cross-
-    // staff and cross-voice slurs of this fixture), so nothing is drawn — while the Studio still
-    // reports "ready" (D-3). Expected to fail until the owner decides the fix; Playwright then
-    // reports this marker as an unexpected pass, so the fix cannot go unnoticed.
-    test.fail(
-      file === 'notation-semantics.mhd.json',
-      'D-2: alphaTab render worker fails on backward-order slurs',
-    );
     const errors = collectErrors(page);
     const { file: source, tracks } = fixture(file);
     await page.goto('/studio/local');
@@ -89,7 +80,8 @@ for (const file of [...FIXTURES, ...MHD_FIXTURES]) {
     await expect(page.getByTestId('track-name')).toHaveText(tracks);
     // Rendered: notation drawn in the score container.
     const score = page.getByTestId('score');
-    // Shorter than the test's own timeout, so a missing render fails as an assertion (D-2's marker).
+    // Shorter than the test's own timeout, so a missing render fails as an assertion. Since D-3
+    // the Studio is ready only once the score is drawn (studio-local-render-reliability.spec.ts).
     await expect(score.locator('svg').first()).toBeVisible({ timeout: 20_000 });
     // alphaTab adds the rendered parts in steps: wait until notation is drawn, not just started.
     await expect

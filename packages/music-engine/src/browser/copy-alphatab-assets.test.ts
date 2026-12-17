@@ -18,6 +18,8 @@ import {
   ALPHATAB_ASSETS,
   ALPHATAB_COPIED_FILES,
   ALPHATAB_LICENSE_FILES,
+  ALPHATAB_MODIFICATIONS_FILE,
+  ALPHATAB_PATCH,
   EXPECTED_ALPHATAB_VERSION,
   copyAlphaTabAssets,
   resolveAlphaTab,
@@ -92,8 +94,40 @@ describe('copy-alphatab-assets', () => {
     );
   });
 
+  it('copies MusicHub’s alphaTab patch, byte for byte, and the copied core is the patched one (ADR-0009)', () => {
+    const out = tempDir();
+    const { dist, version } = resolveAlphaTab();
+    const target = copyAlphaTabAssets({ dist, version, outDir: out });
+    expect(
+      readFileSync(path.join(target, ALPHATAB_MODIFICATIONS_FILE)).equals(
+        readFileSync(ALPHATAB_PATCH),
+      ),
+    ).toBe(true);
+    const patch = readFileSync(ALPHATAB_PATCH, 'utf8');
+    expect(patch).toContain('diff --git a/dist/alphaTab.core.mjs b/dist/alphaTab.core.mjs');
+    expect(readFileSync(path.join(target, 'alphaTab.core.mjs'), 'utf8')).toContain(
+      'MusicHub patch (D-2',
+    );
+  });
+
+  it('fails before writing when the patch is missing', () => {
+    const out = tempDir();
+    const { dist, version } = resolveAlphaTab();
+    const patch = path.join(tempDir(), 'missing.patch');
+    expect(() => copyAlphaTabAssets({ dist, version, outDir: out, patch })).toThrow(
+      `MusicHub's alphaTab patch is missing: ${patch}`,
+    );
+    expect(files(out)).toEqual([]);
+  });
+
   it('copies every notice file /legal/notices needs (alphaTab, Bravura, SONiVOX)', () => {
-    for (const file of ['LICENSE', 'LICENSE.header', 'font/Bravura-OFL.txt', 'soundfont/LICENSE']) {
+    for (const file of [
+      'LICENSE',
+      'LICENSE.header',
+      'MUSICHUB-MODIFICATIONS.patch',
+      'font/Bravura-OFL.txt',
+      'soundfont/LICENSE',
+    ]) {
       expect(ALPHATAB_COPIED_FILES).toContain(file);
     }
   });

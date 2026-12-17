@@ -241,6 +241,11 @@ body {
   margin: 0;
 }
 
+/* The action under the danger Alert (Try again after a failed drawing). */
+.studio-alert-action {
+  margin-top: 8px;
+}
+
 .studio-transport {
   display: flex;
   flex-wrap: wrap;

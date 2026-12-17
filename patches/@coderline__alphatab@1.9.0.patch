@@ -1,0 +1,184 @@
+diff --git a/dist/alphaTab.core.mjs b/dist/alphaTab.core.mjs
+index c02bd31c8de1f087c8f0071c57e21b661e3a05ae..0ded3faf9cefe9cee2f6d4beacfc8f64b7cd59dc 100644
+--- a/dist/alphaTab.core.mjs
++++ b/dist/alphaTab.core.mjs
+@@ -3768,6 +3768,9 @@ class Score {
+ 	finish(settings) {
+ 		const sharedDataBag = /* @__PURE__ */ new Map();
+ 		for (const t of this.tracks) t.finish(settings, sharedDataBag);
++		// MusicHub patch (D-2): every note link must have found its note once all tracks are finished.
++		const pendingLinks = sharedDataBag.get(Note._noteIdPendingKey);
++		if (pendingLinks !== void 0 && pendingLinks.size > 0) throw new Error(`alphaTab: ${pendingLinks.size} note link(s) refer to notes that do not exist (ids ${[...pendingLinks.keys()].slice(0, 5).join(", ")})`);
+ 		let barNumber = 1;
+ 		for (const mb of this.masterBars) {
+ 			if (mb.isAnacrusis) mb._realBarNumber = NaN;
+@@ -6772,6 +6775,8 @@ class Note {
+ 		return null;
+ 	}
+ 	static _noteIdLookupKey = "NoteIdLookup";
++	/** MusicHub patch (D-2): links waiting for a note `finish` has not visited yet. */
++	static _noteIdPendingKey = "MusicHubNoteIdPendingLinks";
+ 	_noteIdBag = null;
+ 	chain(sharedDataBag = null) {
+ 		if (sharedDataBag === null) return;
+@@ -6782,23 +6787,53 @@ class Note {
+ 				noteIdLookup = /* @__PURE__ */ new Map();
+ 				sharedDataBag.set(Note._noteIdLookupKey, noteIdLookup);
+ 			}
+-			if (this._noteIdBag.hammerPullDestinationNoteId !== -1 || this._noteIdBag.tieDestinationNoteId !== -1 || this._noteIdBag.slurDestinationNoteId !== -1 || this._noteIdBag.slideTargetNoteId !== -1) noteIdLookup.set(this.id, this);
+-			if (this._noteIdBag.hammerPullOriginNoteId !== -1) {
+-				this.hammerPullOrigin = noteIdLookup.get(this._noteIdBag.hammerPullOriginNoteId);
+-				this.hammerPullOrigin.hammerPullDestination = this;
+-			}
+-			if (this._noteIdBag.tieOriginNoteId !== -1) {
+-				this.tieOrigin = noteIdLookup.get(this._noteIdBag.tieOriginNoteId);
+-				this.tieOrigin.tieDestination = this;
+-			}
+-			if (this._noteIdBag.slurOriginNoteId !== -1) {
+-				this.slurOrigin = noteIdLookup.get(this._noteIdBag.slurOriginNoteId);
+-				this.slurOrigin.slurDestination = this;
++			// MusicHub patch (D-2, docs/audits/2026-12-16-phase1-closure-decision-package.md §16): a link may
++			// name a note that `finish` visits later (a slur ending on an earlier staff or in an earlier voice).
++			// Such links wait in the shared bag and are made when that note registers; `Score.finish` fails on
++			// any link still open. Before: `noteIdLookup.get` returned undefined and the next line threw.
++			let pendingLinks;
++			if (sharedDataBag.has(Note._noteIdPendingKey)) pendingLinks = sharedDataBag.get(Note._noteIdPendingKey);
++			else {
++				pendingLinks = /* @__PURE__ */ new Map();
++				sharedDataBag.set(Note._noteIdPendingKey, pendingLinks);
+ 			}
+-			if (this._noteIdBag.slideOriginNoteId !== -1) {
+-				this.slideOrigin = noteIdLookup.get(this._noteIdBag.slideOriginNoteId);
+-				this.slideOrigin.slideTarget = this;
++			const link = (originId, apply) => {
++				const origin = noteIdLookup.get(originId);
++				if (origin !== void 0) {
++					apply(origin);
++					return;
++				}
++				let waiting = pendingLinks.get(originId);
++				if (waiting === void 0) {
++					waiting = [];
++					pendingLinks.set(originId, waiting);
++				}
++				waiting.push(apply);
++			};
++			if (this._noteIdBag.hammerPullDestinationNoteId !== -1 || this._noteIdBag.tieDestinationNoteId !== -1 || this._noteIdBag.slurDestinationNoteId !== -1 || this._noteIdBag.slideTargetNoteId !== -1) {
++				noteIdLookup.set(this.id, this);
++				const waiting = pendingLinks.get(this.id);
++				if (waiting !== void 0) {
++					pendingLinks.delete(this.id);
++					for (const apply of waiting) apply(this);
++				}
+ 			}
++			if (this._noteIdBag.hammerPullOriginNoteId !== -1) link(this._noteIdBag.hammerPullOriginNoteId, (origin) => {
++				this.hammerPullOrigin = origin;
++				origin.hammerPullDestination = this;
++			});
++			if (this._noteIdBag.tieOriginNoteId !== -1) link(this._noteIdBag.tieOriginNoteId, (origin) => {
++				this.tieOrigin = origin;
++				origin.tieDestination = this;
++			});
++			if (this._noteIdBag.slurOriginNoteId !== -1) link(this._noteIdBag.slurOriginNoteId, (origin) => {
++				this.slurOrigin = origin;
++				origin.slurDestination = this;
++			});
++			if (this._noteIdBag.slideOriginNoteId !== -1) link(this._noteIdBag.slideOriginNoteId, (origin) => {
++				this.slideOrigin = origin;
++				origin.slideTarget = this;
++			});
+ 			this._noteIdBag = null;
+ 		} else {
+ 			if (!this.isTieDestination && this.tieOrigin === null) return;
+diff --git a/dist/alphaTab.js b/dist/alphaTab.js
+index 0934d6f5c1dc89ed4468663ead397ddfb09a6ed0..16a4b391d096d290eead0c405fa049d9c33be8ad 100644
+--- a/dist/alphaTab.js
++++ b/dist/alphaTab.js
+@@ -3772,6 +3772,9 @@
+ 		finish(settings) {
+ 			const sharedDataBag = /* @__PURE__ */ new Map();
+ 			for (const t of this.tracks) t.finish(settings, sharedDataBag);
++			// MusicHub patch (D-2): every note link must have found its note once all tracks are finished.
++			const pendingLinks = sharedDataBag.get(Note._noteIdPendingKey);
++			if (pendingLinks !== void 0 && pendingLinks.size > 0) throw new Error(`alphaTab: ${pendingLinks.size} note link(s) refer to notes that do not exist (ids ${[...pendingLinks.keys()].slice(0, 5).join(", ")})`);
+ 			let barNumber = 1;
+ 			for (const mb of this.masterBars) {
+ 				if (mb.isAnacrusis) mb._realBarNumber = NaN;
+@@ -6776,6 +6779,8 @@
+ 			return null;
+ 		}
+ 		static _noteIdLookupKey = "NoteIdLookup";
++		/** MusicHub patch (D-2): links waiting for a note `finish` has not visited yet. */
++		static _noteIdPendingKey = "MusicHubNoteIdPendingLinks";
+ 		_noteIdBag = null;
+ 		chain(sharedDataBag = null) {
+ 			if (sharedDataBag === null) return;
+@@ -6786,23 +6791,53 @@
+ 					noteIdLookup = /* @__PURE__ */ new Map();
+ 					sharedDataBag.set(Note._noteIdLookupKey, noteIdLookup);
+ 				}
+-				if (this._noteIdBag.hammerPullDestinationNoteId !== -1 || this._noteIdBag.tieDestinationNoteId !== -1 || this._noteIdBag.slurDestinationNoteId !== -1 || this._noteIdBag.slideTargetNoteId !== -1) noteIdLookup.set(this.id, this);
+-				if (this._noteIdBag.hammerPullOriginNoteId !== -1) {
+-					this.hammerPullOrigin = noteIdLookup.get(this._noteIdBag.hammerPullOriginNoteId);
+-					this.hammerPullOrigin.hammerPullDestination = this;
+-				}
+-				if (this._noteIdBag.tieOriginNoteId !== -1) {
+-					this.tieOrigin = noteIdLookup.get(this._noteIdBag.tieOriginNoteId);
+-					this.tieOrigin.tieDestination = this;
+-				}
+-				if (this._noteIdBag.slurOriginNoteId !== -1) {
+-					this.slurOrigin = noteIdLookup.get(this._noteIdBag.slurOriginNoteId);
+-					this.slurOrigin.slurDestination = this;
++				// MusicHub patch (D-2, docs/audits/2026-12-16-phase1-closure-decision-package.md §16): a link may
++				// name a note that `finish` visits later (a slur ending on an earlier staff or in an earlier voice).
++				// Such links wait in the shared bag and are made when that note registers; `Score.finish` fails on
++				// any link still open. Before: `noteIdLookup.get` returned undefined and the next line threw.
++				let pendingLinks;
++				if (sharedDataBag.has(Note._noteIdPendingKey)) pendingLinks = sharedDataBag.get(Note._noteIdPendingKey);
++				else {
++					pendingLinks = /* @__PURE__ */ new Map();
++					sharedDataBag.set(Note._noteIdPendingKey, pendingLinks);
+ 				}
+-				if (this._noteIdBag.slideOriginNoteId !== -1) {
+-					this.slideOrigin = noteIdLookup.get(this._noteIdBag.slideOriginNoteId);
+-					this.slideOrigin.slideTarget = this;
++				const link = (originId, apply) => {
++					const origin = noteIdLookup.get(originId);
++					if (origin !== void 0) {
++						apply(origin);
++						return;
++					}
++					let waiting = pendingLinks.get(originId);
++					if (waiting === void 0) {
++						waiting = [];
++						pendingLinks.set(originId, waiting);
++					}
++					waiting.push(apply);
++				};
++				if (this._noteIdBag.hammerPullDestinationNoteId !== -1 || this._noteIdBag.tieDestinationNoteId !== -1 || this._noteIdBag.slurDestinationNoteId !== -1 || this._noteIdBag.slideTargetNoteId !== -1) {
++					noteIdLookup.set(this.id, this);
++					const waiting = pendingLinks.get(this.id);
++					if (waiting !== void 0) {
++						pendingLinks.delete(this.id);
++						for (const apply of waiting) apply(this);
++					}
+ 				}
++				if (this._noteIdBag.hammerPullOriginNoteId !== -1) link(this._noteIdBag.hammerPullOriginNoteId, (origin) => {
++					this.hammerPullOrigin = origin;
++					origin.hammerPullDestination = this;
++				});
++				if (this._noteIdBag.tieOriginNoteId !== -1) link(this._noteIdBag.tieOriginNoteId, (origin) => {
++					this.tieOrigin = origin;
++					origin.tieDestination = this;
++				});
++				if (this._noteIdBag.slurOriginNoteId !== -1) link(this._noteIdBag.slurOriginNoteId, (origin) => {
++					this.slurOrigin = origin;
++					origin.slurDestination = this;
++				});
++				if (this._noteIdBag.slideOriginNoteId !== -1) link(this._noteIdBag.slideOriginNoteId, (origin) => {
++					this.slideOrigin = origin;
++					origin.slideTarget = this;
++				});
+ 				this._noteIdBag = null;
+ 			} else {
+ 				if (!this.isTieDestination && this.tieOrigin === null) return;

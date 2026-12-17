@@ -45,9 +45,12 @@ export type NotationColors = {
  *   longer have a place in the page are not reported.
  * - `finished`: alphaTab's `postRenderFinished` (layout done and its handlers ran). With lazy
  *   loading, parts that are not on screen are drawn only when they come into view.
+ * - `failed`: alphaTab reported a render error (its render worker could not rebuild or lay out
+ *   the Score); `RenderProgress.error` says why. A failure during a load also fails that load
+ *   (`render-failed`); later ones (a view change, a resize) are reported only here.
  */
 export type RenderStage =
-  'requested' | 'started' | 'layout-finished' | 'partial-committed' | 'finished';
+  'requested' | 'started' | 'layout-finished' | 'partial-committed' | 'finished' | 'failed';
 
 export type RenderProgress = {
   /**
@@ -60,6 +63,8 @@ export type RenderProgress = {
   readonly selfStarted: boolean;
   /** The time source of the controller (`performance.now()` in the browser), in ms. */
   readonly time: number;
+  /** Stage `failed` only: what went wrong. */
+  readonly error?: string;
 };
 
 /** alphaTab 1.9.0's two layout modes: systems wrapped to the width, or one horizontal line. */

@@ -3,7 +3,8 @@
 // labelled as internal round trips: alphaTab writes and reads, so they are not independent evidence
 // that Guitar Pro or any other application opens the file (OQ2).
 import * as alphaTab from '@coderline/alphatab';
-import { describe, expect, it } from 'vitest';
+import { upstreamAlphaTab } from '../test-support/upstream-alphatab.js';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as engine from '../index.js';
 import { importScore } from '../import/index.js';
 import { allocateChannels } from '../playback/channels.js';
@@ -490,6 +491,13 @@ describe('exportGp7: every Render Score input', () => {
 });
 
 describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when alphaTab changes)', () => {
+  // The published alphaTab 1.9.0 for the A46 guard: imported once, in a hook with its own limit
+  // (a 2.6 MB module; about a second alone, more under load).
+  let upstream: Awaited<ReturnType<typeof upstreamAlphaTab>>;
+  beforeAll(async () => {
+    upstream = await upstreamAlphaTab();
+  }, 60_000);
+
   it('K11: Gp7Exporter writes a guitar tuning on a staff without strings', () => {
     const render = toAlphaTab(unstrungDocument());
     if (!render.ok) throw new Error('no Render Score');
@@ -503,9 +511,16 @@ describe('alphaTab 1.9.0 behaviour the export works around (guards: fail when al
     doc.tracks = doc.tracks.slice(0, 1);
     const render = toAlphaTab(doc);
     if (!render.ok) throw new Error('no Render Score');
-    expect(() => new alphaTab.exporter.Gp7Exporter().export(render.score, settings())).toThrow(
-      TypeError,
-    );
+    // Published alphaTab 1.9.0 (MusicHub's patch reversed, test-support/upstream-alphatab.ts): its
+    // `_cloneScore` rebuilds the Score and `Note.chain` throws — the reason A46 was decided.
+    expect(() =>
+      new upstream.exporter.Gp7Exporter().export(render.score, new upstream.Settings()),
+    ).toThrow(TypeError);
+    // MusicHub's patched alphaTab (ADR-0009, D-2) links such slurs; A46 itself is unchanged (the
+    // export still writes no slur, below) until the owner revisits it.
+    expect(() =>
+      new alphaTab.exporter.Gp7Exporter().export(render.score, settings()),
+    ).not.toThrow();
     const forward = bandDocument();
     forward.tracks = forward.tracks.slice(0, 1);
     const guitar = forward.tracks[0];

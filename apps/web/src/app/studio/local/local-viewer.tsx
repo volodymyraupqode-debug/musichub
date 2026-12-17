@@ -141,6 +141,13 @@ export function LocalViewer() {
   /** The engine's audio state of the latest Play (discrete changes from `onAudioChange`). */
   const [audio, setAudio] = useState<PlaybackAudioStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * The document whose drawing failed in the latest attempt (`render-failed`, D-3): a Try again
+   * button after the danger Alert loads it again. Cleared by any new attempt.
+   */
+  const [retry, setRetry] = useState<{ doc: MhdDocument; name: string; notes: string[] } | null>(
+    null,
+  );
   const [messages, setMessages] = useState<string[]>([]);
   const [tracks, setTracks] = useState<string[]>([]);
   /**
@@ -306,6 +313,7 @@ export function LocalViewer() {
   const open = async (file: File | undefined) => {
     if (!file) return;
     const ticket = replacement.begin();
+    setRetry(null);
     if (replacement.clean) {
       setError(null);
       setExportResult(null);
@@ -396,6 +404,13 @@ export function LocalViewer() {
     }
     playback.current = instance;
     instance.controller.onAudioChange(setAudio);
+    // A render error after the load (a view change, a resize, a part drawn later) is shown, never
+    // dropped (D-3). During a load the load itself fails with `render-failed` instead.
+    instance.onRender((progress) => {
+      if (progress.stage === 'failed' && instance.controller.status === 'ready') {
+        setError(RENDER_FAILED_LATER);
+      }
+    });
     instance.setScrollOffset(stickyHeight.current);
     run?.mark('playback-created');
     if (perf.current) {
@@ -421,6 +436,7 @@ export function LocalViewer() {
     notes: string[],
   ) => {
     if (!replacement.isCurrent(ticket)) return;
+    setRetry(null);
     const instance = ensurePlayer(run);
     if (!instance) {
       if (!replacement.isCurrent(ticket)) return;
@@ -449,6 +465,11 @@ export function LocalViewer() {
       return;
     }
     await fail(ticket, loadFailureMessage(result.reason), notes);
+    // The drawing failed (alphaTab's render worker reported an error): offer the same document
+    // again, unless a newer attempt took over meanwhile.
+    if (result.reason === 'render-failed' && replacement.isCurrent(ticket)) {
+      setRetry({ doc, name, notes });
+    }
   };
 
   /**
@@ -817,6 +838,20 @@ export function LocalViewer() {
           {error}
         </Alert>
       ) : null}
+      {error && retry ? (
+        // Right after the Alert it acts on, described by it; outside it, so the Alert announces
+        // the failure only.
+        <div className="studio-alert-action">
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-describedby={errorId}
+            onClick={() => void load(replacement.begin(), retry.doc, retry.name, null, retry.notes)}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : null}
       {problem ? (
         // Shown only while the latest Play produces no sound; it goes when sound comes, on Pause,
         // Stop or a new file (the engine's audio state then changes).
@@ -1066,6 +1101,10 @@ export function LocalViewer() {
 const FILE_UNREADABLE = 'The file could not be read.';
 /** Added to a file's error while the previous score stays open. */
 const SCORE_KEPT = 'The open score was not changed.';
+/** A render error after the score was loaded (D-3). */
+const RENDER_FAILED_LATER =
+  'Part of the score could not be drawn. Open the file again to reload it.';
+
 /** Added to a player-load failure when the previous score was loaded again. */
 const SCORE_RESTORED = 'The previous score was restored.';
 

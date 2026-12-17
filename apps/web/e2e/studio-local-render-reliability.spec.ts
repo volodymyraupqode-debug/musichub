@@ -1,0 +1,251 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { loopWholeScore } from './support/endless-playback';
+import { waitForScoreSettled } from './support/score-settled';
+
+// Browser render reliability (D-2 and D-3; docs/audits/2026-12-16-phase1-closure-decision-package.md
+// §16; MUSIC_ENGINE.md §5 *Render readiness*), in Playwright Chromium, Firefox and WebKit (WebKit
+// is not Safari):
+// - D-2: the notation-semantics fixture (cross-voice and cross-staff slurs whose start alphaTab
+//   visits after their end) opens, is drawn with its slurs, and plays.
+// - D-3: the Studio reports "ready" only once the notation is drawn; a render that fails in
+//   alphaTab's render worker fails the load (danger Alert, no stale notation shown), offers Try
+//   again, and leaves a committed score in place; the latest request wins.
+//
+// The failing render is a real one: an init script corrupts the next `alphaTab.renderScore`
+// message the page posts to the render worker (the score bytes), so the worker's own decoder throws
+// and alphaTab's `alphaTab.error` message crosses the real worker boundary. No app hook is used
+// for it, and nothing waits on a timeout or on missing SVG to infer the failure.
+const MHD = path.resolve(import.meta.dirname, '../../../packages/music-model/fixtures/v1');
+const SEMANTICS = path.join(MHD, 'notation-semantics.mhd.json');
+const GUITAR = path.join(MHD, 'guitar-basic.mhd.json');
+const SEMANTICS_DOC = JSON.parse(readFileSync(SEMANTICS, 'utf8')) as {
+  meta: { title: string };
+  tracks: { name: string; slurs?: unknown[] }[];
+};
+const SEMANTICS_TITLE = SEMANTICS_DOC.meta.title;
+const TRACKS = SEMANTICS_DOC.tracks.map((track) => track.name);
+const SLURS = SEMANTICS_DOC.tracks.reduce((n, track) => n + (track.slurs?.length ?? 0), 0);
+const LOAD_FAILED = 'The score could not be drawn. Try opening the file again.';
+
+const status = (page: Page) => page.getByTestId('viewer-status');
+const score = (page: Page) => page.getByTestId('score');
+const alert = (page: Page) => page.getByTestId('viewer-error');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const drawnCount = (page: Page) => score(page).locator('svg path, svg text').count();
+
+/**
+ * Installs the render-worker fault (inactive until `failNextRenders`) and a recorder of how much
+ * notation was drawn at the moment the status became `ready` (a MutationObserver callback runs
+ * before the page can paint the new status).
+ */
+async function instrument(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      failRenders: number;
+      corrupted: number;
+      drawnAtReady: number[];
+    };
+    w.failRenders = 0;
+    w.corrupted = 0;
+    w.drawnAtReady = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message: unknown,
+      ...rest: [StructuredSerializeOptions?]
+    ) {
+      const m = message as { cmd?: string; score?: unknown } | null;
+      if (w.failRenders > 0 && m?.cmd === 'alphaTab.renderScore' && m.score != null) {
+        w.failRenders -= 1;
+        w.corrupted += 1;
+        // Not a score alphaTab can decode: its worker throws while rebuilding the Score.
+        return post.call(this, { ...m, score: new Uint8Array([0xff, 0x00, 0x13, 0x37]) }, ...rest);
+      }
+      return post.call(this, message, ...rest);
+    } as typeof Worker.prototype.postMessage;
+    // One record per transition to `ready`.
+    let wasReady = false;
+    new MutationObserver(() => {
+      const state = document
+        .querySelector('[data-testid="viewer-status"]')
+        ?.getAttribute('data-state');
+      if (state === 'ready' && !wasReady) {
+        w.drawnAtReady.push(
+          document.querySelectorAll(
+            '[data-testid="score"] svg path, [data-testid="score"] svg text',
+          ).length,
+        );
+      }
+      wasReady = state === 'ready';
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  });
+}
+
+const failNextRenders = (page: Page, count: number) =>
+  page.evaluate((n) => {
+    (window as unknown as { failRenders: number }).failRenders = n;
+  }, count);
+const corrupted = (page: Page) =>
+  page.evaluate(() => (window as unknown as { corrupted: number }).corrupted);
+const drawnAtReady = (page: Page) =>
+  page.evaluate(() => (window as unknown as { drawnAtReady: number[] }).drawnAtReady);
+
+async function open(page: Page, file: string) {
+  await page.getByLabel('Score file').setInputFiles(file);
+}
+
+async function expectReady(page: Page, name: string, tracks: string[]) {
+  await expect(status(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await expect(status(page)).toHaveText(
+    `${name} is ready to play: ${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}.`,
+  );
+  await expect(page.getByTestId('track-name')).toHaveText(tracks);
+  await expect(score(page).locator('svg').first()).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await instrument(page);
+  await page.goto('/studio/local');
+});
+
+test('notation-semantics opens, is drawn with its slurs before "ready", and plays', async ({
+  page,
+}, testInfo) => {
+  // The same document without its slurs, for the slur count below.
+  const noSlurs = testInfo.outputPath('notation-semantics-no-slurs.mhd.json');
+  writeFileSync(
+    noSlurs,
+    JSON.stringify({
+      ...SEMANTICS_DOC,
+      // MHD has no empty `slurs` array: the member is left out.
+      tracks: SEMANTICS_DOC.tracks.map((track) => {
+        const copy = { ...track };
+        delete copy.slurs;
+        return copy;
+      }),
+    }),
+  );
+
+  await open(page, SEMANTICS);
+  await expectReady(page, 'notation-semantics.mhd.json', TRACKS);
+  await expect(alert(page)).toHaveCount(0);
+  // "ready" was reported with notation already in the page, never before it.
+  const [atReady] = await drawnAtReady(page);
+  expect(atReady).toBeGreaterThan(10);
+  await waitForScoreSettled(page);
+  const withSlurs = await drawnCount(page);
+
+  // Slurs drawn: the same document without its slurs draws at least one path fewer per slur.
+  await open(page, noSlurs);
+  await expectReady(page, 'notation-semantics-no-slurs.mhd.json', TRACKS);
+  await waitForScoreSettled(page);
+  expect(withSlurs - (await drawnCount(page))).toBeGreaterThanOrEqual(SLURS);
+
+  // Plays: Play, Pause, Stop on the fixture itself.
+  await open(page, SEMANTICS);
+  await expectReady(page, 'notation-semantics.mhd.json', TRACKS);
+  await waitForScoreSettled(page);
+  await loopWholeScore(page, 1);
+  const clock = page.getByTestId('clock-state');
+  await button(page, 'Play').click();
+  await expect(clock).toHaveAttribute('data-state', 'playing', { timeout: 15_000 });
+  await expect
+    .poll(async () => Number(await clock.getAttribute('data-ms')), { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  await button(page, 'Pause').click();
+  await expect(clock).toHaveAttribute('data-state', 'paused');
+  await button(page, 'Stop').click();
+  await expect(clock).toHaveAttribute('data-state', 'stopped');
+});
+
+test('a render that fails in the worker shows the failure, no notation, and Try again recovers', async ({
+  page,
+}) => {
+  await failNextRenders(page, 1);
+  await open(page, SEMANTICS);
+  await expect(status(page)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 });
+  expect(await corrupted(page)).toBe(1);
+  await expect(alert(page)).toContainText(LOAD_FAILED);
+  expect(await drawnAtReady(page)).toEqual([]); // never reported ready
+  // No stale notation: the player's content is hidden and out of the accessibility tree.
+  await expect(score(page)).toBeHidden();
+  await expect(page.locator('.studio-score-scroll')).toHaveAttribute('aria-hidden', 'true');
+  await expect(button(page, 'Play')).toBeDisabled();
+
+  // Try again: the same document, now drawn.
+  await button(page, 'Try again').click();
+  await expectReady(page, 'notation-semantics.mhd.json', TRACKS);
+  await expect(alert(page)).toHaveCount(0);
+  const [atReady] = await drawnAtReady(page);
+  expect(atReady).toBeGreaterThan(10);
+});
+
+test('after a failed render another file opens normally', async ({ page }) => {
+  await failNextRenders(page, 1);
+  await open(page, SEMANTICS);
+  await expect(status(page)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 });
+  await open(page, GUITAR);
+  await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+  await expect(alert(page)).toHaveCount(0);
+  await expect(button(page, 'Try again')).toHaveCount(0);
+});
+
+test('a failed render keeps the committed score: it is restored and stays intact', async ({
+  page,
+}) => {
+  await open(page, GUITAR);
+  await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+  await waitForScoreSettled(page);
+  const before = await drawnCount(page);
+
+  await failNextRenders(page, 1);
+  await open(page, SEMANTICS);
+  await expect(alert(page)).toContainText(`${LOAD_FAILED} The previous score was restored.`, {
+    timeout: 30_000,
+  });
+  expect(await corrupted(page)).toBe(1);
+  await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+  await waitForScoreSettled(page);
+  expect(await drawnCount(page)).toBe(before);
+  // The restored score plays.
+  await loopWholeScore(page, 1);
+  await button(page, 'Play').click();
+  await expect(page.getByTestId('clock-state')).toHaveAttribute('data-state', 'playing', {
+    timeout: 15_000,
+  });
+  await button(page, 'Stop').click();
+});
+
+test('latest request wins: a failing render overtaken by a newer file changes nothing', async ({
+  page,
+}) => {
+  // The failing attempt's result is held (test seam gate) until the newer file is open.
+  await page.evaluate((title) => {
+    const w = window as unknown as {
+      __MUSICHUB_TEST_LOADS__?: { gate?: Record<string, Promise<void>> };
+      releaseGate?: () => void;
+    };
+    w.__MUSICHUB_TEST_LOADS__ = {
+      gate: {
+        [title]: new Promise<void>((resolve) => {
+          w.releaseGate = resolve;
+        }),
+      },
+    };
+  }, SEMANTICS_TITLE);
+  await failNextRenders(page, 1);
+  await open(page, SEMANTICS);
+  await expect.poll(() => corrupted(page)).toBe(1);
+  await open(page, GUITAR);
+  await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+  await page.evaluate(() => (window as unknown as { releaseGate: () => void }).releaseGate());
+  // Let the released result run and React commit anything it caused (one frame, no timer).
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  // The overtaken failure never reaches the Studio.
+  await expect(status(page)).toHaveAttribute('data-state', 'ready');
+  await expect(alert(page)).toHaveCount(0);
+  await expect(button(page, 'Try again')).toHaveCount(0);
+  await expectReady(page, 'guitar-basic.mhd.json', ['Guitar']);
+});
