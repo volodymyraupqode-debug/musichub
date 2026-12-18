@@ -1,5 +1,9 @@
 # Phase 1 release-candidate validation package (2026-12-17)
 
+*Current gate status (2026-12-19): `docs/audits/2026-12-19-phase1-owner-decision-package.md` §1,
+which supersedes the status column of §2 and the summary of §7 below. This package keeps the
+procedures, evidence and history.*
+
 **This is the authoritative status of the Phase 1 completion gates** from 2026-12-17 on. It
 supersedes the status lists of the final exit audit (§11–§12) and the closure decision package
 (§11, §14, §17.6), which stay as history. It declares nothing: **Phase 1 is not complete, and MHD
@@ -41,11 +45,11 @@ performed for this package.
 |---|---|---|---|---|
 | **G1** | E1 in **Google Chrome** | **partly verified** (2026-12-17, §10): the checklist's automatable steps pass in the installed Google Chrome 159.0.8154.59 under Playwright automation; the audible part of R1 (sound heard), the manual download and transport steps and a person's own run are not done | **yes** (E1a) | owner or a tester on the owner's machine |
 | **G2** | E1 in a **Firefox release** | **BLOCKED / not run** (2026-12-17, §10): no Firefox is installed on the validation machine | **yes** (E1b) | owner or a tester |
-| **G3** | E1 in **Safari** | **BLOCKED / not run** (2026-12-17, §10): Safari 27.2 is installed, but its WebDriver needs *Allow remote automation*, which is off and was not changed | **yes** (E1c) | owner (macOS with Safari) |
+| **G3** | E1 in **Safari** | **PENDING (manual run)** — automation BLOCKED (2026-12-17, §10): Safari 27.2 is installed; its WebDriver needs *Allow remote automation*, which is off and was not changed. A person can run the checklist by hand without any setting change (2026-12-19 reconciliation) | **yes** (E1c) | owner (macOS with Safari) |
 | **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | **listening PENDING**; technical preflight done in Google Chrome (2026-12-19, §11); the owner's protocol is `audio-output-checklist.md` (updated 2026-12-19) | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
 | **G5** | Legal review of `/legal/notices`, including the modified alphaTab (MPL-2.0) | not performed | **required before any build is shown to users**; whether it also gates the Phase 1 declaration is an open owner decision (**D-LEGAL**) | owner or qualified counsel |
 | **G6** | MHD v1 stability decision | open | **yes, as a decision**: declare, or state that Phase 1 closes without the declaration (D-MHD, D-P1-MHD) | owner |
-| **G7** | CI green on `main` for the closing commit; full local suite green | **green on current `main` `812b7e5`** (run 50110563555, JS, PHP and E2E; 2026-12-17): the `94fd7bc` failure was a product defect fixed in PR #79 (§5), followed by PR #80 and PR #81. Still to be re-checked on whatever commit closes Phase 1 | **yes** | automated |
+| **G7** | CI green on `main` for the closing commit; full local suite green | green on `812b7e5` and `6c92e4d`; for later baselines see the owner decision package §1 and §6 (2026-12-19). The `94fd7bc` failure was a product defect fixed in PR #79 (§5). Re-check on whatever commit closes Phase 1 | **yes** | automated |
 | **G8** | Explicit Phase 1 completion declaration, recorded in ROADMAP.md | open | **yes** (final step) | owner |
 | G9 | Guitar Pro 7/8 opening of the GP7 export | **deferred to Phase 7** (A58); no Guitar Pro compatibility claim | no | — |
 | G10 | Documented non-blocking limitations (§4) | documented | no | — |
@@ -313,9 +317,9 @@ below the window, 1–2 of 6 at borderline window heights where it is in the win
 Chromium and WebKit 0). The borderline case is a defect against the handler's own rule. Its user
 impact (a jump of ≈ 450–500 px while opening a file in a short Firefox window) and the two options
 are in MUSIC_ENGINE.md §5 (merged with the fix). It needs an owner decision and does not block the fix. *Update (2026-12-17): the owner chose "loading never scrolls the page"; fixed on
-`phase1/studio-load-never-scrolls` (not merged) — `forceScrollTo` scrolls only after playback; Playwright
+`phase1/studio-load-never-scrolls` (merged, PR #81, `812b7e5`) — `forceScrollTo` scrolls only after playback; Playwright
 Firefox 40/40 runs of the new regression tests and 40/40 loads at 560–600 px without a scroll; not a real
-Firefox release check. Recorded in MUSIC_ENGINE.md §5 on that branch.* **G7 stays not met** until CI is green on the
+Firefox release check. Recorded in MUSIC_ENGINE.md §5.* **G7 stays not met** until CI is green on the
 closing commit (the fix is merged, PR #79; CI for `2366d0e` was running when this was recorded); the CI artifact was not accessible (download needs GitHub
 authentication).
 
@@ -349,6 +353,8 @@ shown, source URL given, no compliance claim); `patches/README.md`.
 
 ## 7. Remaining Phase 1 completion gates (summary)
 
+*Superseded as current status (2026-12-19): see `docs/audits/2026-12-19-phase1-owner-decision-package.md` §1 and §4. The text below is the 2026-12-17 summary; the "currently red" CI state was resolved by PR #79 and CI was green on later baselines.*
+
 1. **G1–G3:** run `real-browser-checklist.md` in Google Chrome, a Firefox release and Safari.
    *Owner or a tester, on real browsers.*
 2. **G4:** run `audio-output-checklist.md` A1–A5 in each browser; the owner signs A2 (pedal) and A4
@@ -381,7 +387,7 @@ the procedure that was used.
 ## 10. Real-browser validation (2026-12-17)
 
 Owner task *Phase 1 Release Candidate — Real Browser Validation*. Baseline `main` = `origin/main` =
-`812b7e5` (PR #81 merged), clean; branch `phase1/rc-real-browser-validation`. No application code
+`812b7e5` (PR #81 merged), clean; branch `phase1/rc-real-browser-validation` (merged, PR #82, `6c92e4d`). No application code
 changed. Machine: macOS 26.7.3 (25G342), `x86_64`, `hw.model` MacBookPro16,1. Playwright
 results of its own engines (Chromium, Firefox, WebKit; §5) are **not** counted here.
 
@@ -504,7 +510,7 @@ is not declared stable.**
 ## 11. Audio-output preflight (2026-12-19)
 
 Owner task *Phase 1 Release Candidate — Audio Output Validation Preflight*. Baseline `main` =
-`origin/main` = `6c92e4d` (PR #82 merged), clean; branch `phase1/rc-audio-preflight`. No application
+`origin/main` = `6c92e4d` (PR #82 merged), clean; branch `phase1/rc-audio-preflight` (merged, PR #83, `4c4ef0d`). No application
 code changed. **Nobody listened: every listening result stays PENDING**, and nothing here is
 evidence of sound, sound quality, continuity or musical correctness.
 
@@ -579,3 +585,4 @@ available browser, and fill its evidence table:
 G4 stays **PENDING** until then. G5, G6 and G8 are unchanged and open, G7 is to be re-checked on the
 closing commit, and Guitar Pro stays deferred to Phase 7. **Phase 1 is not complete; MHD v1 is not
 declared stable.**
+| 2026-12-19 | all | Release gate reconciliation and owner decision package: `docs/audits/2026-12-19-phase1-owner-decision-package.md` (current gate status, open findings, owner decisions D-1 to D-5, completion criteria). No gate promoted; no new listening, legal, browser or Guitar Pro evidence |
