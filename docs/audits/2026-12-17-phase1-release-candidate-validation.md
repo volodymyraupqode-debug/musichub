@@ -42,7 +42,7 @@ performed for this package.
 | **G1** | E1 in **Google Chrome** | **partly verified** (2026-12-17, §10): the checklist's automatable steps pass in the installed Google Chrome 159.0.8154.59 under Playwright automation; the audible part of R1 (sound heard), the manual download and transport steps and a person's own run are not done | **yes** (E1a) | owner or a tester on the owner's machine |
 | **G2** | E1 in a **Firefox release** | **BLOCKED / not run** (2026-12-17, §10): no Firefox is installed on the validation machine | **yes** (E1b) | owner or a tester |
 | **G3** | E1 in **Safari** | **BLOCKED / not run** (2026-12-17, §10): Safari 27.2 is installed, but its WebDriver needs *Allow remote automation*, which is off and was not changed | **yes** (E1c) | owner (macOS with Safari) |
-| **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | not performed | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
+| **G4** | Listening with real audio: playback, sustain pedal (A18), mute/solo, recovery | **listening PENDING**; technical preflight done in Google Chrome (2026-12-19, §11); the owner's protocol is `audio-output-checklist.md` (updated 2026-12-19) | **yes** (A18; E1 "play correctly") | **owner** (A18 is the owner's check) |
 | **G5** | Legal review of `/legal/notices`, including the modified alphaTab (MPL-2.0) | not performed | **required before any build is shown to users**; whether it also gates the Phase 1 declaration is an open owner decision (**D-LEGAL**) | owner or qualified counsel |
 | **G6** | MHD v1 stability decision | open | **yes, as a decision**: declare, or state that Phase 1 closes without the declaration (D-MHD, D-P1-MHD) | owner |
 | **G7** | CI green on `main` for the closing commit; full local suite green | **green on current `main` `812b7e5`** (run 50110563555, JS, PHP and E2E; 2026-12-17): the `94fd7bc` failure was a product defect fixed in PR #79 (§5), followed by PR #80 and PR #81. Still to be re-checked on whatever commit closes Phase 1 | **yes** | automated |
@@ -499,3 +499,83 @@ listening, G5 legal review, G6 MHD v1 decision and G8 the Phase 1 declaration re
 unaffected. G7 is green on the current `main` and must be re-checked on the closing commit. G9
 (Guitar Pro) stays deferred to Phase 7, with no compatibility claim. **Phase 1 is not complete; MHD v1
 is not declared stable.**
+| 2026-12-19 | G4 | Audio preflight in Google Chrome 159 (§11): 5/5 preflight tests; one AudioContext, at most one connected worklet node, no playback Alert; checklist made executable (startup, engine vs device rule, master volume and repeated playback steps, evidence table). **Listening PENDING** |
+
+## 11. Audio-output preflight (2026-12-19)
+
+Owner task *Phase 1 Release Candidate — Audio Output Validation Preflight*. Baseline `main` =
+`origin/main` = `6c92e4d` (PR #82 merged), clean; branch `phase1/rc-audio-preflight`. No application
+code changed. **Nobody listened: every listening result stays PENDING**, and nothing here is
+evidence of sound, sound quality, continuity or musical correctness.
+
+### 11.1 What was measured
+
+**Method:** `apps/web/e2e/real-browser/audio-preflight.rc.ts` (the isolated real-browser harness,
+`playwright.real-browser.config.ts`; never run by CI). It ran in the installed Google Chrome
+159.0.8154.59, headed, on a production build (test hooks absent), started with `--mute-audio`: the
+audio engine runs fully and nothing comes out of the speakers. A wrapper installed before the page's
+scripts records every `AudioContext`, every `resume()` call and every `AudioWorkletNode`. alphaTab's
+API exposes none of them (MUSIC_ENGINE.md §5 *Audio start*), so this is test instrumentation only.
+
+**Results:** P1–P4 × 3 runs = 12/12 passed; P5 × 3 = 3/3; one final run of all five = 5/5.
+
+| # | Scenario | Observed (identical in every run) |
+|---|---|---|
+| P1 | First Play (`mx01`) | No `AudioContext` before a score is opened. Exactly one, created when the first file is chosen (user activation present), 44.1 kHz, `running` from creation. No `resume()` call was needed in Chrome. Base latency 5.8 ms. Output latency read 192 ms under `--mute-audio`, not representative of a real device. On Play: one worklet node connected, the audio clock advancing, no playback Alert. Pause holds the clock. After Stop the clock reads 11.6 ms (one 512-sample buffer at 44.1 kHz) and no node is connected. One audio output is listed (labels not requested). Chrome reports no autoplay policy through `navigator.getAutoplayPolicy` |
+| P2 | Pedal fixture (`piano-grand-staff`) | Duration shown 0:09; plays to its end and stops by itself; no Alert; no import notes |
+| P3 | Mixer and master volume while playing (`band-repeats`, `mx09`) | Mute, Solo, track volume and master volume 0 → 100: the clock keeps running, no Alert; no import notes, so no shared-channel conflict for either file |
+| P4 | 20 Play/Stop cycles, 10 replacements, a failed import, Play | Still exactly **one** `AudioContext`, `running`. alphaTab creates a new worklet node for every Play (31 in all) and disconnects the old one on Pause or Stop (`AlphaSynthAudioWorkletOutput._stop`, read in 1.9.0's source): **1 connected while playing, 0 after every Stop**, so live audio nodes do not grow. No Alert |
+| P5 | A failed import while a score plays (`mx09` looping) | Playback **does not stop**: the clock keeps advancing, the status stays "Playing …", one node stays connected |
+
+**What alphaTab does at audio start** (MUSIC_ENGINE.md §5 *Audio start*; checked against the code):
+- The `AudioContext` is created when the API is created, which happens at the first open. Firefox and
+  Safari create it `suspended`, and Play resumes it.
+- The Studio's only evidence of sound is alphaTab's audio positions. With no positions within 5 s,
+  it shows "No sound yet"; with none for 2 s during playback, "The sound stopped".
+- A blocked context and a missing output device cannot be told apart, and physical audibility is not
+  detectable. The owner protocol's engine-versus-device rule (`audio-output-checklist.md` §0.3) is
+  built on exactly these signals.
+
+### 11.2 Scenario audit and automated coverage
+
+| Checklist step | Fixture | Automated evidence of the underlying behaviour | Only a listener can confirm |
+|---|---|---|---|
+| A1 basic playback | `mx01`, `mx11` | Node `controller-offline.test.ts` (plays to the end, pause, resume, speed); Playwright `studio-local.spec.ts` (audio clock and cursor move); `studio-local-audio.spec.ts` (no-sound warning, recovery, SoundFont failure, no Web Audio); preflight P1 | sound present, in time with the cursor, no crackle; Pause and Stop silence at once |
+| A2 sustain pedal | `piano-grand-staff.mhd.json` | `pedal.test.ts`, `pedal-equivalence.test.ts`, `pedal-large.test.ts` (note-off placement in the Playback MIDI: rules 1–4, both staves, repeats); preflight P2 | P1–P6: overlap under the pedal, release at pedal-up, nothing hanging. **No automated test listens to the result** |
+| A3 E1 correctness | the 18 E1 fixtures | `s5-parity.test.ts` (notes equal to alphaTab's MIDI), import goldens, Playwright and Google Chrome runs | instrument, order, repeats, tempo, graces, ties as heard |
+| A4 mute, solo, track volume | `mx09`, `band-repeats` | `controller-offline.test.ts` (*mute, solo and volume act in the synthesizer*, energy compared); `controller.test.ts` (shared channels, last track wins); `studio-view-mode.spec.ts` (button states); preflight P3 | the right track silenced, soloed or quieter |
+| A4.4 master volume | `mx09` | `controller.test.ts` (the value reaches alphaTab; out-of-range refused); preflight P3. **No automated test checks its effect on the output** | quieter and louder together, silence at 0 |
+| A5 failed and interrupted loads | `mx09`, `broken.gp`, `band-repeats`, `guitar-basic`, `notation-semantics` | `studio-local-failed-open.spec.ts`, `studio-local-replacement.spec.ts`, `studio-local-load-rollback.spec.ts`, `studio-local-render-reliability.spec.ts`; preflight P5 | no gap, no stuck or doubled sound, the restored score heard |
+| A7 repeated playback and clean-up | `mx11`, `band-repeats`, `mx09`, `piano-grand-staff` | `controller.test.ts` and `create-browser-playback.test.ts` (listeners and dispose); preflight P4 (one context, at most one connected node) | no doubling, no growing delay or crackle |
+
+### 11.3 Findings
+
+- **F-1, checklist ambiguities corrected:**
+  - A4.1's loop instructions now name the actual controls (bar-number fields and the "Loop off/on"
+    box).
+  - §0's no-sound case now names the exact Alert ("No sound yet", 5 s) and status text.
+  - A5.1 records that playback continues.
+  - A4.4 (master volume) and A7 (repeated playback) were added as required steps at the owner's
+    request.
+  - No acceptance criterion was removed or relaxed.
+- **F-2, minor, not fixed:** after a load the status line sometimes reads "Stopped <file>." instead of
+  "<file> is ready to play: N tracks." It happened at the same load in 2 of 3 runs of P4's
+  replacement sequence, after the previous score had been played. Accurate about the transport, but
+  the track count is missing. The likely cause, not confirmed: `local-viewer.tsx` re-reads the clock
+  state at load (`lastPlayback`) and a later clock transition sets the settled state. It does not
+  affect sound. A separate task can fix it.
+- **F-3, recorded:** in headless mode Playwright starts Chrome with `--mute-audio`, so earlier headless
+  runs produced no audible output. The headed harness run of 2026-12-17 was not muted and may have
+  played sound through the machine's speakers. Nobody listened, and nothing was claimed from it.
+
+### 11.4 What the owner does next
+
+Run `audio-output-checklist.md` §0.1 (start), §0.3 (engine vs device rule), A1–A5 and A7 in each
+available browser, and fill its evidence table:
+- **Google Chrome:** installed.
+- **Safari:** installed; a person can run it by hand.
+- **Firefox:** install a release first, or record it as BLOCKED.
+
+G4 stays **PENDING** until then. G5, G6 and G8 are unchanged and open, G7 is to be re-checked on the
+closing commit, and Guitar Pro stays deferred to Phase 7. **Phase 1 is not complete; MHD v1 is not
+declared stable.**
