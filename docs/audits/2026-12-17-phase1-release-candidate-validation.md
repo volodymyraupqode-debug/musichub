@@ -112,8 +112,10 @@ performed for this package.
 ### G6 — MHD v1 stability decision
 
 - **Why it matters:** ROADMAP lists "MHD v1 final" as a Phase 1 deliverable; A24 and S-4 keep the
-  declaration a separate owner decision, which must come before any page offering an MHD download is
-  linked or deployed.
+  declaration a separate owner decision. S-4 says it must come before `/studio/local` is linked or
+  deployed. *(Wording corrected 2026-12-20: this line said "any page offering an MHD download",
+  which no owner decision states beyond `/studio/local`; see the owner decision package §3,
+  D-1.)*
 - **Steps:** the owner reads `mhd-v1-stability-decision.md` and answers D-MHD (declare v1 stable
   at a named commit, or not yet) and, if not yet, D-P1-MHD (Phase 1 closes with MHD v1 ready but
   undeclared).
@@ -250,9 +252,11 @@ None of these blocks Phase 1 under the recorded decisions. Each is documented wh
 10. **The minified alphaTab chunk carries no licence header** (found by this package). The served
     unminified file and `/legal/notices` carry the notices. Whether that is acceptable is legal
     question L-4. No change is made here.
-11. **`/studio/local` and `/legal/notices` are unlinked**, and no deployment exists. Under A24/S-4
-    no page with an MHD download may be linked or deployed before the MHD decision, and no build
-    may be shown to users before the legal review.
+11. **`/studio/local` and `/legal/notices` are unlinked**, and no deployment exists. Under S-4
+    `/studio/local` may not be linked or deployed before the MHD decision, and no build may be shown
+    to users before the legal review. *(Wording corrected 2026-12-20: it said "no page with an MHD
+    download", which no owner decision states beyond `/studio/local`; owner decision package §3,
+    D-1.)*
 
 ## 5. Automated evidence for the RC code
 
@@ -482,7 +486,7 @@ application behaviour was changed.
 - Downloads were checked as files written, not opened in other applications.
 - One machine (macOS, `x86_64`); Windows and Linux Chrome not run.
 
-**Finding (non-blocking, not fixed here):** the app has no favicon, so Google Chrome logs a 404
+*(Resolved 2026-12-19 by PR #85, §12; the finding is kept as recorded.)* **Finding (non-blocking, not fixed here):** the app has no favicon, so Google Chrome logs a 404
 console error on every page load. Cosmetic, no functional effect; a separate task can add an icon,
 which is a design asset.
 
@@ -564,7 +568,7 @@ API exposes none of them (MUSIC_ENGINE.md §5 *Audio start*), so this is test in
   - A4.4 (master volume) and A7 (repeated playback) were added as required steps at the owner's
     request.
   - No acceptance criterion was removed or relaxed.
-- **F-2, minor, not fixed:** after a load the status line sometimes reads "Stopped <file>." instead of
+- *(Resolved by PR #85, §12; kept as recorded.)* **F-2, minor, not fixed:** after a load the status line sometimes reads "Stopped <file>." instead of
   "<file> is ready to play: N tracks." It happened at the same load in 2 of 3 runs of P4's
   replacement sequence, after the previous score had been played. Accurate about the transport, but
   the track count is missing. The likely cause, not confirmed: `local-viewer.tsx` re-reads the clock
@@ -587,11 +591,13 @@ closing commit, and Guitar Pro stays deferred to Phase 7. **Phase 1 is not compl
 declared stable.**
 | 2026-12-19 | all | Release gate reconciliation and owner decision package: `docs/audits/2026-12-19-phase1-owner-decision-package.md` (current gate status, open findings, owner decisions D-1 to D-5, completion criteria). No gate promoted; no new listening, legal, browser or Guitar Pro evidence |
 | 2026-12-19 | G10 | F-2 (status line "Stopped <file>." after a load) and the missing favicon fixed with regression tests on `phase1/studio-favicon-status` (not merged; §12). No gate status changed |
+| 2026-12-20 | G7, G10 | PR #85 merged (`f8b974c`), CI green (run 50541384126): F-2 and the missing favicon resolved; D-5 closed; MHD exposure wording aligned with A24 and A57 S-4 (owner decision package, updated). No gate changes status |
 
 ## 12. Fixes of F-2 and the missing favicon (2026-12-19)
 
 Owner task *Studio Release Polish — Favicon and Post-Load Status Consistency*. Baseline `main` =
-`origin/main` = `64499d9` (PR #84 merged); branch `phase1/studio-favicon-status`, not merged.
+`origin/main` = `64499d9` (PR #84 merged); branch `phase1/studio-favicon-status`; merged as PR #85
+(commits `0b299d8`, `508877b`; merge `f8b974c`, CI run 50541384126 green, 2026-12-20).
 §10.2's and §11.3's records of both findings are kept as they were written; this section records
 the fixes. No release gate changes status because of them.
 
@@ -617,13 +623,13 @@ the fixes. No release gate changes status because of them.
   `paused`, then the player's `stopped`) arriving just after a quick Play, briefly announced as
   "Stopped". It is no longer announced; no timer is involved.
 - *Regression coverage:*
-  - 13 unit tests in `studio-status.test.ts` cover the initial load, a replacement right after
-    Stop, the F-2 window, the end of the score after Play, Play with a stale clock reading, repeated
-    opens, a restored score, a not-ready poll, and two existing contracts: a Play that never sounds
-    and is then stopped stays "ready to play", and Play announces "Playing" with no "Stopped" before
-    it. Three more cover the final rule: the load's stop arriving just after Play is not announced
-    (fails with the previous rule); Play whose first position comes before the next poll; and Pause
-    in the startup window.
+  - 13 unit tests in `studio-status.test.ts` (count corrected 2026-12-20). Ten cover the initial
+    load, a replacement right after Stop, the F-2 window, the end of the score after Play, Play with
+    a stale clock reading, repeated opens, a restored score, a not-ready poll, and two existing
+    contracts: a Play that never sounds and is then stopped stays "ready to play", and Play
+    announces "Playing" with no "Stopped" before it. Three cover the final rule: the load's stop
+    arriving just after Play is not announced (fails with the previous rule); Play whose first
+    position comes before the next poll; and Pause in the startup window.
   - `apps/web/e2e/studio-local-status.spec.ts` asserts the visible status. It covers the initial
     load with Play, Pause and Stop; repeated replacements right after Stop; a replacement while
     playing; a failed import keeping the open score's status; a failed replacement restoring the
@@ -637,6 +643,11 @@ the fixes. No release gate changes status because of them.
     stale `playing` is forgotten, and both contracts are unit-tested.
   - After that correction, the audio, accessibility, status and icon specs passed 216 of 216 (three
     engines × 3).
+  - After the final rule (pre-PR audit): the status, audio, accessibility, icon and view-mode specs
+    passed 315 of 315 (three engines × 3); the Firefox replacement test passed 10 more of 10 (35 of
+    35 in all); the full CI-mode suite gave 468 passed, 3 skipped, 0 failed, 0 flaky, 0 retries; GitHub
+    CI is green on the merge `f8b974c`. All of this is automated evidence in Playwright's engines,
+    not a person's run in a release browser.
 
 **Missing favicon: fixed.**
 - `apps/web/src/app/favicon.ico` follows the Next.js App Router `favicon` file convention: one

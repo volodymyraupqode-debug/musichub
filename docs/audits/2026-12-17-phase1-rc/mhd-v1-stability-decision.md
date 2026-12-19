@@ -69,8 +69,11 @@ final exit audit §8, re-checked against `main` at `94fd7bc`.
    steps only.
 8. **Exposure:** `/studio/local` (the only page with *Download MusicHub file* and *Save as copy*) is
    unlinked and `noindex`, and no deployment exists. Anyone who runs a build can reach it by URL.
-   Under A24 and S-4 the declaration must come **before** that route, or any page offering an MHD
-   download, is linked or deployed.
+   Under S-4 the declaration must come **before** that route is linked or deployed. A24 makes the
+   first user-accessible external `.mhd.json` the stability boundary. *(Wording corrected
+   2026-12-20: this said "or any page offering an MHD download", which no owner decision states
+   beyond `/studio/local`. Whether another page may offer one before the declaration is an open
+   question for the owner; owner decision package §3, D-1.)*
 
 ## 5. Conditions already met for a declaration (A24 and the readiness audit §7)
 
@@ -96,10 +99,12 @@ the contract of A56 and A57 as implemented at a named commit) stable — yes or 
     and cloud storage Phase 4.
 
   Record it in ADR-0002 as a new amendment, update ROADMAP.md and AGENTS.md, and do it before
-  `/studio/local` or any MHD download is linked or deployed.
-- **If not yet**, record that MHD v1 stays pre-stability. A24 then stays in force: no production
-  saving, no linking or deploying a page with the MHD download. The format may still change without
-  a version bump.
+  `/studio/local` is linked or deployed (S-4).
+- **If not yet**, record that MHD v1 stays pre-stability. A24 then stays in force (no production
+  saving), and S-4 (`/studio/local` stays unlinked and undeployed). The local *Download MusicHub
+  file* and *Save as copy* stay as approved (M1, M10, M11). The format may still change without a
+  version bump. *(Wording corrected 2026-12-20; see the owner decision package §3, D-1, for the open
+  question about other pages.)*
 
 **Linked decision D-P1-MHD (closure decision package §10, §11 item 7):** ROADMAP lists "MHD v1
 final" as a Phase 1 deliverable. The owner either declares MHD v1 stable (D-MHD yes) **or** states

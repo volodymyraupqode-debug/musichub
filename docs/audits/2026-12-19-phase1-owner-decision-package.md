@@ -10,6 +10,9 @@ stay the documents to work from.
 
 - **Baseline:** `main` = `origin/main` = `4c4ef0d` (PR #83, the audio preflight, merged), clean;
   this document is on `phase1/release-gate-reconciliation`. No code changed.
+- **Updated 2026-12-20 after PR #85** (merge `f8b974c`; CI green): F-2 and the missing favicon
+  are resolved (§2), so D-5 needs no decision (§3). The MHD exposure wording of D-1 now states
+  exactly what A24 and A57 S-4 record (§3). No gate changes status; G7 is green on `f8b974c` too.
 - **New evidence since 2026-12-17:** the Google Chrome harness run (RC §10) and the audio preflight
   (RC §11). **No** listening session, legal review, Firefox or Safari run, Guitar Pro check or owner
   decision has been recorded since ADR-0002 A58 (2026-12-17).
@@ -29,8 +32,8 @@ showing any build to users.
 
 | ID | Gate | Status | Evidence | Remaining action | Who | Blocks Phase 1? |
 |---|---|---|---|---|---|---|
-| G7 | CI on the final merged baseline | **PASS for `4c4ef0d`** (run 50411463220: JS, PHP and E2E green, §6). Earlier baselines green too: `6c92e4d` (run 50132793394), `812b7e5` (run 50110563555). Must be re-confirmed on the closing commit | GitHub Actions push runs on `main` (JS, PHP, E2E jobs) | Confirm green on the commit that closes Phase 1, and re-check after any later merge | coding agent (read-only check) | **yes** |
-| G1 | E1 in Google Chrome | **PENDING**. The automatable steps pass in the installed Chrome 159.0.8154.59 under Playwright automation, on a production build: 55/55, plus the existing suite apart from the favicon 404 (RC §10). Not done: a person's run, and R1's "sound is heard" | RC §10 | A person runs `real-browser-checklist.md` in Chrome. Can be the same session as G4 | owner or external tester | **yes** (E1a) |
+| G7 | CI on the final merged baseline | **PASS for `4c4ef0d`** (run 50411463220: JS, PHP and E2E green, §6). Earlier baselines green too: `6c92e4d` (run 50132793394), `812b7e5` (run 50110563555). `f8b974c` (PR #85; run 50541384126: JS, PHP, E2E green, 2026-12-20). Must be re-confirmed on the closing commit | GitHub Actions push runs on `main` (JS, PHP, E2E jobs) | Confirm green on the commit that closes Phase 1, and re-check after any later merge | coding agent (read-only check) | **yes** |
+| G1 | E1 in Google Chrome | **PENDING**. The automatable steps pass in the installed Chrome 159.0.8154.59 under Playwright automation, on a production build: 55/55, plus the existing suite apart from the favicon 404 (RC §10), since fixed: 0 favicon 404 messages in the same Chrome after PR #85 (RC §12). This is automated evidence only. Not done: a person's run, and R1's "sound is heard" | RC §10 | A person runs `real-browser-checklist.md` in Chrome. Can be the same session as G4 | owner or external tester | **yes** (E1a) |
 | G2 | E1 in a Firefox release | **BLOCKED**: no Firefox is installed on the validation machine (RC §10.1). Playwright's Firefox is not a release and does not count | RC §10.1 | Install a current Firefox release, then run the checklist (and G4) by hand | owner or external tester | **yes** (E1b), unless the owner changes E1 (§3, D-4) |
 | G3 | E1 in Safari | **PENDING** for a manual run. Safari 27.2 is installed; only *automation* is blocked, because its "Allow remote automation" setting is off (RC §10.1) | RC §10.1 | The owner runs the checklist (and G4) by hand in Safari. No setting change is needed for a manual run | owner | **yes** (E1c) |
 | G4 | Human listening with real audio: playback, sustain pedal (A18), mute/solo, master volume, recovery, repeated playback | **PENDING**. Technical preflight done in Chrome: one AudioContext, at most one connected worklet node, no playback Alert (RC §11). **Nobody has listened** | RC §11; `audio-output-checklist.md` (all listening rows PENDING) | The owner runs `audio-output-checklist.md` A1–A5 and A7 in each available browser and signs A2 and A4 | **owner** | **yes** (A18; E1 "play correctly") |
@@ -38,14 +41,14 @@ showing any build to users.
 | G6 | MHD v1 stability decision | **OWNER DECISION REQUIRED** (D-1, D-2). Implementation verified; no declaration (A24, A57 S-4) | `mhd-v1-stability-decision.md` | Decide D-1: declare v1 stable at a named commit, or keep it provisional. If provisional, D-2 (Phase 1 closes without it) | owner | **yes, as a decision** (either answer satisfies it) |
 | G8 | Explicit Phase 1 completion decision | **OWNER DECISION REQUIRED**, last (§4) | — | The owner declares, recorded in ROADMAP §Phase 1 and AGENTS.md | owner | it is the completion |
 | G9 | Guitar Pro 7/8 compatibility of the GP7 export | **DEFERRED** to Phase 7 (A58). No compatibility claim is made. MuseScore and internal round trips are supporting evidence only | ADR-0002 A58; GP7 fixture README | Phase 7 | owner (Guitar Pro access) | no |
-| G10 | Documented findings and limitations | No finding blocks Phase 1 (§2) | §2 | §5 lists the optional fixes | — | no |
+| G10 | Documented findings and limitations | No finding blocks Phase 1 (§2). F-2 and F-FAV resolved by PR #85 | §2 | none required | — | no |
 
 ## 2. Findings
 
 | ID | Finding | Status | Evidence | Note |
 |---|---|---|---|---|
-| F-2 | After a load, the status line sometimes reads "Stopped <file>." instead of "<file> is ready to play: N tracks." | **known, non-blocking; open** | RC §11.3 (2 of 3 runs); `local-viewer.tsx` unchanged since PR #78 | No effect on sound or state; a small fix is possible (§5) |
-| F-FAV | No favicon: Google Chrome logs a 404 console error on every page | **known, non-blocking; open** | RC §10.2 (52 suite failures in Chrome caused only by this) | A design asset; a small fix is possible (§5) |
+| F-2 | *Historical:* after a load, the status line sometimes read "Stopped <file>." instead of "<file> is ready to play: N tracks." (RC §11.3) | **resolved by PR #85** (commits `0b299d8`, `508877b`; merge `f8b974c`) | RC §12: root cause traced; `studio-status.ts` tracker; 13 unit tests in `studio-status.test.ts`; `e2e/studio-local-status.spec.ts`, whose replacement test failed 3 of 5 Playwright Firefox runs with the old code and 35 of 35 passed with the fix; CI green on `f8b974c` | Automated evidence (Playwright engines); covered again by a person's runs under G1–G3 |
+| F-FAV | *Historical:* no favicon; Google Chrome logged a 404 console error on every page (RC §10.2) | **resolved by PR #85** | RC §12: `src/app/favicon.ico`, one icon declaration; `e2e/app-icon.spec.ts`; production build serves it with 200; 0 favicon 404 messages in the installed Chrome 159 harness run | The icon is provisional, like the accent (DESIGN_SYSTEM.md §4.1) |
 | S-1 | WebKit Play-time page scroll (the `94fd7bc` CI failure) | **fixed and verified** (PR #79; CI green on later baselines; Chrome harness 30/30) | RC §5, §10.2 | — |
 | S-2 | Firefox page scroll during a load | **fixed**; verified in Playwright's Firefox and in the Chrome harness only (PR #81). Not yet in a Firefox release (G2) | MUSIC_ENGINE.md §5 *Page scrolling* | Covered by G2 |
 | S-3 | The Studio's layout above the score moves ≈ 30 px when a score becomes ready | **known, non-blocking** (no longer causes scrolling) | MUSIC_ENGINE.md §5 | A design question, not decided |
@@ -68,10 +71,25 @@ decision (M1–M16, S-1–S-6) is verified. No new evidence reopens any of them.
 |---|---|---|
 | Format | frozen as implemented at the named commit; any structural or semantic change, tightening or relaxing an acceptance rule included, needs a `schemaVersion` bump and a `migrate()` step (A24) | may still change without a version bump (A24 pre-stability) |
 | Saving | production saving may be built (A24). Nothing is built yet: local drafts are Phase 3, cloud Phase 4 | production saving stays unavailable |
-| Exposure | `/studio/local` (MHD download, *Save as copy*) may then be linked or deployed, subject to G5 | `/studio/local` and any page with an MHD download must stay unlinked and undeployed (A57 S-4) |
+| Exposure | `/studio/local` may then be linked or deployed (A57 S-4), subject to G5 | `/studio/local` must stay unlinked and undeployed (A57 S-4). Under A24 the first user-accessible external `.mhd.json` would mark the stability boundary. *Not decided:* whether another page offering an MHD download may be exposed while v1 is provisional (§3, note under D-1) |
 | Frozen limitations | M-1 (above) become permanent v1 behaviour | none frozen |
 | Phase 1 | satisfies the "MHD v1 final" deliverable | needs D-2 |
 | Record | a new ADR-0002 amendment: date, commit (CI green), scope (client format; server rules stay Phase 4), what becomes breaking; ROADMAP and AGENTS updated | a recorded "not yet", with D-2 |
+
+*Three separate concerns (wording corrected 2026-12-20 to the recorded decisions):*
+- **Format stability** is D-1 itself (A24).
+- **Local export** — *Download MusicHub file* and *Save as copy* in `/studio/local` — is approved
+  and implemented (M1, M10, M11; PR #75). Provisional status does not remove it. Downloads are
+  files in the user's browser, not saving (MUSIC_ENGINE.md §3.4b).
+- **Public exposure** is constrained by what is recorded:
+  - A57 S-4: `/studio/local` must not be linked or deployed before the declaration.
+  - A24: production saving stays unavailable, and the first user-accessible external `.mhd.json`
+    marks the stability boundary.
+
+  Earlier documents also said that "any page offering an MHD download" must stay unexposed. No owner
+  decision says that for pages other than `/studio/local`; it is an interpretation of A24.
+  **Open for the owner:** whether any other page may offer an MHD download before the declaration.
+  No such page exists today.
 
 ### D-2 — only if D-1 is "provisional": does Phase 1 close without the declaration?
 
@@ -105,9 +123,10 @@ E1 names Firefox. The recommended path is to install a current Firefox release a
 Only if that cannot be done, the owner may amend E1 (for example "Google Chrome and Safari for
 Phase 1; Firefox in Phase 7"). This package does not propose dropping it.
 
-### D-5 — optional: fix F-2 and F-FAV before closing?
+### D-5 — resolved: no decision needed
 
-Neither blocks Phase 1. Each is a small, separately reviewable change (§5).
+*Was:* whether to fix F-2 and F-FAV before closing. Both are fixed and merged (PR #85, `f8b974c`,
+CI green; §2), so nothing is left to decide.
 
 ## 4. Criteria to declare Phase 1 complete
 
@@ -124,7 +143,7 @@ All of the following, recorded. Items marked *may stay deferred* need nothing mo
 6. **G7:** CI green on `main` for the closing commit, plus the full local suite.
 7. **G8:** the owner's explicit declaration, recorded in ROADMAP §Phase 1 and AGENTS.md.
 
-*May stay deferred:* G9 (Phase 7), the D-L items, F-2, F-FAV, S-3, R-1 to R-3, M-1 (frozen only on a
+*May stay deferred:* G9 (Phase 7), the D-L items, S-3, R-1 to R-3, M-1 (frozen only on a
 declaration).
 
 ## 5. Actions that need no owner decision
@@ -132,8 +151,7 @@ declaration).
 These can be done by a coding agent. None is required to start the owner's work.
 
 - Confirm G7 again on the closing commit (green on `4c4ef0d`, §6).
-- On request: a small PR for F-2 (the status line after a load) and one for F-FAV (an app icon; the
-  icon asset itself is a design choice). Neither starts unless asked.
+- *Done (PR #85):* the optional fixes of F-2 and F-FAV.
 - After the owner's sessions: record the G1–G4 results in the RC package's evidence log, open fix
   tasks for any FAIL, and write the short closing audit (G7 re-check plus the recorded
   declarations).

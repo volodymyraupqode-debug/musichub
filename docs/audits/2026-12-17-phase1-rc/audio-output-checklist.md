@@ -70,8 +70,8 @@ step it appeared in.
 
 ### 0.4 Console messages that are expected
 
-- Google Chrome: `Failed to load resource: … 404 (Not Found)` for `/favicon.ico` on every page (the
-  app has no icon yet; RC document §10).
+- *(Since PR #85, 2026-12-19: the app has an icon, so Google Chrome no longer logs a 404 for
+  `/favicon.ico`. If it does, record it.)*
 - When you deliberately open a broken file (A5.1):
   `[AlphaTab][ScoreLoader] Score import failed due to unexpected error: … Unexpected end of data`.
 - When you use the render-fault snippet (A5.3): the worker errors it causes.
