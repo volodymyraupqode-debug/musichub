@@ -68,3 +68,61 @@ export function formatPosition(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
+
+/**
+ * Which transport state the status line shows for the open score (F-2,
+ * docs/audits/2026-12-17-phase1-release-candidate-validation.md §11.3).
+ *
+ * The clock is polled; a settled change (not `waiting`) after the score is ready is shown. But a
+ * newly committed score must not inherit the previous score's transport: a Stop pressed just before
+ * a replacement, or the load's own stop of the player, can reach the clock only after the new score
+ * is committed (observed in Firefox), and was then shown as "Stopped <new file>." So a transport
+ * state is shown only once Play has been pressed on the committed score; until then the line says
+ * the score is ready to play. Pause, Stop and the end of the score after that Play are shown as
+ * before. A commit (a load, a replacement, a restored score) starts over.
+ */
+export type TransportTracker = {
+  /** The clock state seen at the last poll; null: take the next reading as a change. */
+  last: PlaybackClockState | null;
+  /** Play was pressed on the committed score. */
+  playRequested: boolean;
+};
+
+/** A score was committed (ready): its status shows no transport state until Play. */
+export function trackerCommitted(clock: PlaybackClockState): TransportTracker {
+  return { last: clock, playRequested: false };
+}
+
+/**
+ * Another score starts to replace the open one (the view is reset for it): the open score's Play no
+ * longer counts, so a poll that runs before React has committed the new status (the old score can
+ * still look ready for a moment) shows nothing.
+ */
+export function trackerReplaced(tracker: TransportTracker): TransportTracker {
+  return { last: tracker.last, playRequested: false };
+}
+
+/**
+ * Play was pressed: from now on the clock's settled states belong to this score. The last reading is
+ * kept, so a Play that never sounds and is then stopped leaves the line at "ready to play" (nothing
+ * played; `studio-local-audio.spec.ts`) and Play announces "Playing" without a "Stopped" before it
+ * (`studio-local-a11y.spec.ts`). Only a stale `playing` (the previous score's, still read just after
+ * the commit) is forgotten, so that this Play's own `playing` counts as a change.
+ */
+export function trackerPlayRequested(tracker: TransportTracker): TransportTracker {
+  return { last: tracker.last === 'playing' ? null : tracker.last, playRequested: true };
+}
+
+/**
+ * One poll of the clock. Returns the tracker to keep and the settled state to show, or `undefined`
+ * for no change of the status line.
+ */
+export function trackerPoll(
+  tracker: TransportTracker,
+  clock: PlaybackClockState,
+  ready: boolean,
+): { tracker: TransportTracker; show: SettledPlayback | undefined } {
+  if (clock === 'waiting' || clock === tracker.last) return { tracker, show: undefined };
+  const next = { ...tracker, last: clock };
+  return { tracker: next, show: ready && tracker.playRequested ? clock : undefined };
+}
