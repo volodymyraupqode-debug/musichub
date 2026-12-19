@@ -242,4 +242,32 @@ describe('the transport state the status line shows (F-2)', () => {
     const announced = shown.filter((s, i) => s !== null && s !== shown[i - 1]);
     expect(announced).toEqual(['playing', 'paused', 'stopped']);
   });
+
+  it("the load's own stop arriving just after Play is not announced; Playing comes first", () => {
+    // Firefox: the new score's clock reads a post-load `paused` at the commit; the player's
+    // `stopped` for the load reaches it only after the user pressed Play.
+    const shown = run(trackerCommitted('paused'), [
+      { play: true },
+      { clock: 'stopped' }, // the load's stop, polled after Play
+      { clock: 'waiting' }, // this Play's attempt starts
+      { clock: 'playing' },
+      { clock: 'paused' },
+    ]);
+    expect(shown).toEqual([null, null, null, 'playing', 'paused']);
+  });
+
+  it('Play whose first position comes before the next poll (no `waiting` read) is still shown', () => {
+    expect(run(trackerCommitted('stopped'), [{ play: true }, { clock: 'playing' }])).toEqual([
+      null,
+      'playing',
+    ]);
+  });
+
+  it('Pause pressed before the attempt started (startup window): nothing is announced', () => {
+    // The controller cancels the start; the clock keeps its previous state.
+    expect(run(trackerCommitted('stopped'), [{ play: true }, { clock: 'stopped' }])).toEqual([
+      null,
+      null,
+    ]);
+  });
 });

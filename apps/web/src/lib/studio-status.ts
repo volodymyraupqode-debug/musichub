@@ -86,11 +86,18 @@ export type TransportTracker = {
   last: PlaybackClockState | null;
   /** Play was pressed on the committed score. */
   playRequested: boolean;
+  /**
+   * The clock has entered that Play's attempt: it read `waiting` (from Play to the first audio
+   * position) or `playing` since Play (MUSIC_ENGINE.md §5 *Audio start*). Settled readings before
+   * that are the load's own transitions of the new score's clock (Firefox: a post-load `paused`,
+   * then the player's `stopped`, which can arrive just after Play), not this Play's.
+   */
+  started: boolean;
 };
 
 /** A score was committed (ready): its status shows no transport state until Play. */
 export function trackerCommitted(clock: PlaybackClockState): TransportTracker {
-  return { last: clock, playRequested: false };
+  return { last: clock, playRequested: false, started: false };
 }
 
 /**
@@ -99,30 +106,39 @@ export function trackerCommitted(clock: PlaybackClockState): TransportTracker {
  * still look ready for a moment) shows nothing.
  */
 export function trackerReplaced(tracker: TransportTracker): TransportTracker {
-  return { last: tracker.last, playRequested: false };
+  return { last: tracker.last, playRequested: false, started: false };
 }
 
 /**
- * Play was pressed: from now on the clock's settled states belong to this score. The last reading is
- * kept, so a Play that never sounds and is then stopped leaves the line at "ready to play" (nothing
- * played; `studio-local-audio.spec.ts`) and Play announces "Playing" without a "Stopped" before it
- * (`studio-local-a11y.spec.ts`). Only a stale `playing` (the previous score's, still read just after
- * the commit) is forgotten, so that this Play's own `playing` counts as a change.
+ * Play was pressed: the clock's settled states belong to this score once the attempt has started.
+ * The last reading is kept, so a Play that never sounds and is then stopped leaves the line at
+ * "ready to play" (nothing played; `studio-local-audio.spec.ts`), and Play announces "Playing"
+ * with nothing before it (`studio-local-a11y.spec.ts`). A `playing` read before this Play is
+ * forgotten, so that this Play's own `playing` counts as a change.
  */
 export function trackerPlayRequested(tracker: TransportTracker): TransportTracker {
-  return { last: tracker.last === 'playing' ? null : tracker.last, playRequested: true };
+  return {
+    last: tracker.last === 'playing' ? null : tracker.last,
+    playRequested: true,
+    started: false,
+  };
 }
 
 /**
  * One poll of the clock. Returns the tracker to keep and the settled state to show, or `undefined`
- * for no change of the status line.
+ * for no change of the status line. A settled state is shown only after Play was pressed on the
+ * open score and its attempt has started (`started`).
  */
 export function trackerPoll(
   tracker: TransportTracker,
   clock: PlaybackClockState,
   ready: boolean,
 ): { tracker: TransportTracker; show: SettledPlayback | undefined } {
-  if (clock === 'waiting' || clock === tracker.last) return { tracker, show: undefined };
-  const next = { ...tracker, last: clock };
-  return { tracker: next, show: ready && tracker.playRequested ? clock : undefined };
+  const started =
+    tracker.started || (tracker.playRequested && (clock === 'waiting' || clock === 'playing'));
+  if (clock === 'waiting' || clock === tracker.last) {
+    return { tracker: { ...tracker, started }, show: undefined };
+  }
+  const next = { ...tracker, last: clock, started };
+  return { tracker: next, show: ready && tracker.playRequested && started ? clock : undefined };
 }

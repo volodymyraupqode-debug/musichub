@@ -610,12 +610,20 @@ the fixes. No release gate changes status because of them.
   reset for another score (`resetView`) and every commit (load, replacement, restored score) start
   over, and a commit also clears a state queued for the previous score. Latest-request-wins and the
   transactional replacement are unchanged.
+- *Final rule (pre-PR audit, 2026-12-19):* after Play, a state is shown only once that Play's
+  attempt has started, when the clock reads `waiting` (from Play to the first audio position) or
+  `playing`. Each load gets a fresh clock and refuses the old score's events (`controller.ts`). So
+  the remaining risk was a load-induced transition of the *new* score's clock (Firefox: a post-load
+  `paused`, then the player's `stopped`) arriving just after a quick Play, briefly announced as
+  "Stopped". It is no longer announced; no timer is involved.
 - *Regression coverage:*
-  - 10 unit tests in `studio-status.test.ts` cover the initial load, a replacement right after
+  - 13 unit tests in `studio-status.test.ts` cover the initial load, a replacement right after
     Stop, the F-2 window, the end of the score after Play, Play with a stale clock reading, repeated
     opens, a restored score, a not-ready poll, and two existing contracts: a Play that never sounds
     and is then stopped stays "ready to play", and Play announces "Playing" with no "Stopped" before
-    it.
+    it. Three more cover the final rule: the load's stop arriving just after Play is not announced
+    (fails with the previous rule); Play whose first position comes before the next poll; and Pause
+    in the startup window.
   - `apps/web/e2e/studio-local-status.spec.ts` asserts the visible status. It covers the initial
     load with Play, Pause and Stop; repeated replacements right after Stop; a replacement while
     playing; a failed import keeping the open score's status; a failed replacement restoring the
