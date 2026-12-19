@@ -16,7 +16,6 @@ import {
   MHD_MEDIA_TYPE,
   createDocumentFromTemplate,
   type MhdDocument,
-  type PlaybackClockState,
   type TemplateOptions,
 } from '@musichub/music-model';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
@@ -62,7 +61,12 @@ import { loadFailureMessage, PLAYBACK_UNAVAILABLE, playbackProblem } from '@/lib
 import {
   formatPosition,
   statusMessage,
+  trackerCommitted,
+  trackerPlayRequested,
+  trackerPoll,
+  trackerReplaced,
   type SettledPlayback,
+  type TransportTracker,
   type ViewerStatus,
 } from '@/lib/studio-status';
 import { loadDocument } from '@/lib/studio/load-failure-seam';
@@ -134,8 +138,11 @@ export function LocalViewer() {
     loopDraft: LoopDraft;
     loopMessage: string | null;
   }>({ fileName: null, messages: [], trackView: null, loopDraft: EMPTY_LOOP, loopMessage: null });
-  /** The last playback state seen by the timer, and whether a score is ready (read by the timer). */
-  const lastPlayback = useRef<PlaybackClockState>('stopped');
+  /**
+   * The transport state the status line may show for the committed score (`trackerPoll`: none until
+   * Play was pressed on it, F-2), and whether a score is ready (both read by the timer).
+   */
+  const transport = useRef<TransportTracker>(trackerCommitted('stopped'));
   const readyRef = useRef(false);
   const [status, setStatus] = useState<ViewerStatus>('idle');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -264,11 +271,11 @@ export function LocalViewer() {
         const label = barAt(nav.bars, tick)?.label ?? '';
         if (bar && bar.textContent !== label) bar.textContent = label;
       }
-      // React state only on a settled change (not per tick); `waiting` is transient.
-      if (state !== lastPlayback.current && state !== 'waiting') {
-        lastPlayback.current = state;
-        if (readyRef.current) setSettled(state);
-      }
+      // React state only on a settled change (not per tick); `waiting` is transient; a score shows
+      // a transport state only after Play was pressed on it (F-2).
+      const polled = trackerPoll(transport.current, state, readyRef.current);
+      transport.current = polled.tracker;
+      if (polled.show !== undefined) setSettled(polled.show);
     }, 250);
     const urls = downloadUrls.current;
     return () => {
@@ -287,6 +294,7 @@ export function LocalViewer() {
     setStatus(next);
     setFileName(name);
     setSettled(null);
+    transport.current = trackerReplaced(transport.current);
     openedDocument.current = null;
     setDocumentId(null);
     setExportResult(null);
@@ -507,7 +515,8 @@ export function LocalViewer() {
     ticket: Ticket,
     restored: StudioSession | null,
   ) => {
-    lastPlayback.current = instance.controller.clock.now().state;
+    transport.current = trackerCommitted(instance.controller.clock.now().state);
+    setSettled(null); // a state queued for the previous score must not show on this one
     openedDocument.current = doc;
     setDocumentId(doc.id);
     // Navigation (the timeline) is built right after the ready state is shown, not before it:
@@ -881,7 +890,10 @@ export function LocalViewer() {
               masterVolume={masterVolume}
               metronome={metronome}
               countIn={countIn}
-              onPlay={() => controller()?.play()}
+              onPlay={() => {
+                transport.current = trackerPlayRequested(transport.current);
+                controller()?.play();
+              }}
               onPause={() => controller()?.pause()}
               onStop={() => controller()?.stop()}
               onSpeed={(value) => {
