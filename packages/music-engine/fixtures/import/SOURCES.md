@@ -49,3 +49,22 @@ file states its purpose in a header comment.
 | alphaTab test-data files | excluded | OQ3 |
 
 No file was renamed, converted or generated to stand in for a Guitar Pro format.
+
+## Guitar Pro 3–5 — original, written by our own test writer (2026-12-24)
+
+One original two-track piece, written in each format by `src/test-support/gp3to5-file.ts` (content in
+`src/test-support/gp3to5-fixtures.ts`). Added with the fix of the GP3–GP5 import: alphaTab repeats
+the header tempo on bar 1, which MHD refuses, so no GP3–GP5 file could be imported.
+
+- **Author / creator:** MusicHub project (own work); no melodic or textual source.
+- **Licence:** own work of the MusicHub project, under the repository's terms; no third-party rights.
+- **Kind:** not written by Guitar Pro. The writer follows the layout alphaTab 1.9.0's reader
+  expects, so these files are **not** independent evidence of Guitar Pro compatibility (that stays
+  Phase 7, ADR-0002 A17, A58).
+- `src/import/gp3to5.test.ts` checks that the files equal the writer's output and import correctly.
+
+| File | SHA-256 | Purpose / coverage |
+|---|---|---|
+| `guitar-pro/two-tracks.gp3` | `e0f07a09cac795bbe32e057c776edc058cf8dc81656260757efc38cb8174ef9b` | Guitar Pro 3.00: guitar and bass, 4 bars; header tempo 100, a tempo change to 140 on the first beat of bar 3 |
+| `guitar-pro/two-tracks.gp4` | `114c72c26e3b4445525191fe78fa6a2ff5b69d254d76113c1f1070f3ae6184fa` | Guitar Pro 4.06: guitar and bass, 4 bars; header tempo 100, a tempo change to 140 on the first beat of bar 3 |
+| `guitar-pro/two-tracks.gp5` | `e4dfe9d68227ed9ec08a4c9f4f45e40e336720e242087fde0a9efaa0f70d249e` | Guitar Pro 5.10: guitar and bass, 4 bars; header tempo 100, a tempo change to 140 on the first beat of bar 3 |
