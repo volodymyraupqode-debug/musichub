@@ -44,7 +44,7 @@ Playback Score, MIDI and alphaTex export columns are added with their PRs (PR 4c
 | `timeSignatureNumerator/Denominator` | `timeSignature` on change | mapped (F) | — |
 | `timeSignatureCommon`, `isDoubleBar` | — | reported (S) | `unsupported`/info |
 | `isFreeTime`, `syncPoints` | — | reported (S / not exercised) | `unsupported`/warning |
-| `tempoAutomations` (`ratioPosition`, `value`, `text`) | `tempoChanges` | mapped (F: mx05) | not on a whole tick: `approximated`/warning (S); no tempo at bar 0 start → 120 bpm, `approximated`/info (S); one change per position: a repeated tempo dropped, of different tempos the last read kept, `approximated`/warning (`gp3to5.test.ts`: GP 3.00, 4.06, 5.00, 5.10 files from our own writer, not from Guitar Pro); bpm outside 20–400 fails validation |
+| `tempoAutomations` (`ratioPosition`, `value`, `text`) | `tempoChanges` | mapped (F: mx05) | not on a whole tick: `approximated`/warning (S); no tempo at bar 0 start → 120 bpm, `approximated`/info (S); one change per position: a repeated tempo dropped, of different tempos the last read kept, `approximated`/warning (`gp3to5.test.ts`: GP 3.00, 4.06, 5.00, 5.10 files from our own writer, not from Guitar Pro); **limitation:** in GP3–GP5 a return to a tempo the same bar already has (80 → 90 → 80) is lost without a note, because alphaTab drops it while reading; bpm outside 20–400 fails validation |
 | `tripletFeel` | `tripletFeel` (on change, `none` when it ends) | mapped (S) | — |
 | `isRepeatStart`, `repeatCount` ≥ 2 | `repeatStart`, `repeatEnd.count` | mapped (F: mx07) | `repeatCount` 1: `approximated`/warning (S) |
 | `alternateEndings` (32-bit mask) | `alternateEndings` (all 32 bits) | mapped (F: endings 1, 2; bit 32 unit-tested) | invariant violations fail validation |

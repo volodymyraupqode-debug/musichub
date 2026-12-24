@@ -681,6 +681,10 @@ Found by the owner while testing `/studio/local` by hand on `bd1d367`: a `.gp5` 
 - **Fix:** `packages/music-engine/src/import/master-bars.ts` puts a bar's tempo changes in position
   order and keeps one per position. A repeated tempo is dropped; of different tempos the last read is
   kept and reported. MHD, the validator and alphaTab are unchanged.
+- **Known limitation:** a return to a tempo the same bar already has (80 → 90 → 80) is lost without
+  an import note, and the piece then goes on at the wrong tempo. alphaTab drops the change while
+  reading and leaves no trace of it in the score, so the importer can neither restore nor report it.
+  A fix needs a change to alphaTab or a reader of our own: an owner decision, not taken.
 - **Coverage:** `src/import/gp3to5.test.ts` and `apps/web/e2e/studio-local-gp3to5.spec.ts`, with
   three original fixtures (`fixtures/import/guitar-pro/`). Our own test writer produced them, so
   they are not Guitar Pro evidence.

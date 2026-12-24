@@ -113,6 +113,70 @@ describe.each(VERSIONS)('Guitar Pro %s', (version) => {
       { position: [3, 4], bpm: 90 },
     ]);
   });
+
+  it('different tempos of two tracks at one position: the last read is kept and reported', () => {
+    const result = imported(
+      writeGp3To5(
+        song(version, [
+          [four(), four({ 1: 80 })],
+          [four(), four({ 1: 90 })],
+        ]),
+      ),
+    );
+    expect(tempos(result)[1]).toEqual([{ position: [1, 4], bpm: 90 }]);
+    expect(tempoNotes(result).map((d) => d.detail)).toEqual([
+      'Several tempo changes at one position (80, 90 bpm); 90 bpm is kept',
+    ]);
+  });
+
+  it('the tempo returns to the header tempo in a later bar', () => {
+    const result = imported(writeGp3To5(song(version, [[four({ 1: 140 }), four({ 0: 103 })]])));
+    expect(tempos(result)[1]).toEqual([{ position: [0, 1], bpm: 103 }]);
+  });
+
+  // Known limitation, not wanted behaviour: alphaTab 1.9.0 compares tempo changes of a bar before it
+  // sets their positions, drops a value the bar already has, and removes the changes from the beats,
+  // so the imported score holds no trace of it to restore or report. If this fails after an alphaTab
+  // upgrade, the limitation is gone: update MUSIC_ENGINE.md §4.2 and COVERAGE.md.
+  it('LIMITATION: a return to a tempo the same bar already has is lost without a note', () => {
+    const result = imported(writeGp3To5(song(version, [[four(), four({ 0: 80, 1: 90, 2: 80 })]])));
+    expect(tempos(result)[1]).toEqual([
+      { position: [0, 1], bpm: 80 },
+      { position: [1, 4], bpm: 90 },
+    ]);
+    expect(tempoNotes(result)).toEqual([]);
+  });
+
+  it.each([19, 401])('a header tempo of %i bpm (outside 20–400) refuses the file', (tempo) => {
+    const result = importScore(writeGp3To5(song(version, [[four()]], tempo)), {
+      documentId: DOCUMENT_ID,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [{ path: ['masterBars', 0, 'tempoChanges', 0, 'bpm'] }],
+    });
+  });
+
+  it('a tempo change of 0 bpm refuses the file', () => {
+    const result = importScore(writeGp3To5(song(version, [[four(), four({ 0: 0 })]])), {
+      documentId: DOCUMENT_ID,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [{ path: ['masterBars', 1, 'tempoChanges', 0, 'bpm'] }],
+    });
+  });
+
+  it('a header tempo of 0 bpm becomes the alphaTab default of 120 bpm', () => {
+    const result = imported(writeGp3To5(song(version, [[four()]], 0)));
+    expect(tempos(result)[0]).toMatchObject([{ position: [0, 1], bpm: 120 }]);
+  });
+
+  it('a file cut off in the middle is refused as unreadable', () => {
+    const bytes = writeGp3To5(song(version, [[four(), four()]]));
+    const result = importScore(bytes.slice(0, bytes.length - 20), { documentId: DOCUMENT_ID });
+    expect(result).toMatchObject({ ok: false, diagnostics: [{ code: 'load-failed' }] });
+  });
 });
 
 describe('committed Guitar Pro 3–5 fixtures', () => {
