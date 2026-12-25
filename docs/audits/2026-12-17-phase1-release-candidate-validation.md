@@ -592,6 +592,7 @@ declared stable.**
 | 2026-12-19 | all | Release gate reconciliation and owner decision package: `docs/audits/2026-12-19-phase1-owner-decision-package.md` (current gate status, open findings, owner decisions D-1 to D-5, completion criteria). No gate promoted; no new listening, legal, browser or Guitar Pro evidence |
 | 2026-12-19 | G10 | F-2 (status line "Stopped <file>." after a load) and the missing favicon fixed with regression tests on `phase1/studio-favicon-status` (not merged; §12). No gate status changed |
 | 2026-12-20 | G7, G10 | PR #85 merged (`f8b974c`), CI green (run 50541384126): F-2 and the missing favicon resolved; D-5 closed; MHD exposure wording aligned with A24 and A57 S-4 (owner decision package, updated). No gate changes status |
+| 2026-12-24 | G10 | **Defect F-GP5 found in the owner's manual run** of `/studio/local`: no Guitar Pro 3, 4 or 5 file with a header tempo could be opened (`positions-not-increasing`). Fixed with regression tests on `phase1/gp3-5-tempo-import` (not merged; §13). No gate status changed |
 
 ## 12. Fixes of F-2 and the missing favicon (2026-12-19)
 
@@ -664,3 +665,31 @@ the fixes. No release gate changes status because of them.
 - *Installed Google Chrome 159.0.8154.59:* the real-browser harness (R1's 18 fixtures, R2, R11; 20
   tests, production build) passed with **0** favicon 404 console messages, against 51 on 2026-12-17
   (§10.2).
+
+## 13. Guitar Pro 3–5 import defect (2026-12-24)
+
+Found by the owner while testing `/studio/local` by hand on `bd1d367`: a `.gp5` file did not open.
+
+- **Cause:** alphaTab 1.9.0's reader for these formats (`Gp3To5Importer`) always puts the header tempo
+  on bar 1 twice, once with the bar and once after all bars. The importer copied both, and MHD
+  refuses two tempo changes at one position (`positions-not-increasing`). Files written for the
+  tests in GP 3.00, 4.06, 5.00 and 5.10 all failed the same way, so the defect was in the formats,
+  not in one file.
+- **Why it was not found before:** no GP3–GP5 file existed in the repository. The E1 fixtures are
+  MusicXML and MHD, and the committed `.gp` files are GP7 files MusicHub wrote. Independent GP3–GP8
+  evidence is Phase 7 work (ADR-0002 A17), so the gap was known, but not this failure.
+- **Fix:** `packages/music-engine/src/import/master-bars.ts` puts a bar's tempo changes in position
+  order and keeps one per position. A repeated tempo is dropped; of different tempos the last read is
+  kept and reported. MHD, the validator and alphaTab are unchanged.
+- **Known limitation:** a return to a tempo the same bar already has (80 → 90 → 80) is lost without
+  an import note, and the piece then goes on at the wrong tempo. alphaTab drops the change while
+  reading and leaves no trace of it in the score, so the importer can neither restore nor report it.
+  A fix needs a change to alphaTab or a reader of our own: an owner decision, not taken.
+- **Coverage:** `src/import/gp3to5.test.ts` and `apps/web/e2e/studio-local-gp3to5.spec.ts`, with
+  three original fixtures (`fixtures/import/guitar-pro/`). Our own test writer produced them, so
+  they are not Guitar Pro evidence.
+- **The owner's file** (5 tracks, 42 bars; third-party content, not in the repository) opens, is
+  drawn and plays in Playwright Chromium, Firefox and WebKit. A person's run in the release
+  browsers is still open.
+
+A manual session run before this fix was made on a build without it. No gate criterion changes.
