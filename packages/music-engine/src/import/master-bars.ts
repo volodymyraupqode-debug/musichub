@@ -116,6 +116,39 @@ export function concertKeys(score: Score, context: ImportContext): KeySignature[
   return keys;
 }
 
+type TempoChange = NonNullable<MasterBar['tempoChanges']>[number];
+
+/**
+ * A bar's tempo changes in position order, one per position, as MHD requires. alphaTab 1.9.0 keeps
+ * them in reading order and repeats some: its Guitar Pro 3–5 reader puts the header tempo on bar 1
+ * with the bar and again after all bars, around the changes the beats hold. A repeat of a tempo
+ * already at the position is dropped; of different tempos left at one position the last read is
+ * kept (a change on the first beat replaces the header tempo) and reported.
+ */
+function tempoChangesOf(read: readonly TempoChange[]): {
+  tempos: TempoChange[];
+  replaced: { bpms: number[]; kept: number }[];
+} {
+  const positions = new Map<string, TempoChange[]>();
+  for (const change of read) {
+    const key = change.position.join('/'); // reduced fractions (`positionOf`)
+    const there = positions.get(key);
+    if (!there) positions.set(key, [change]);
+    else if (!there.some((other) => other.bpm === change.bpm)) there.push(change);
+  }
+  const tempos: TempoChange[] = [];
+  const replaced: { bpms: number[]; kept: number }[] = [];
+  const at = ({ position: [numerator, denominator] }: TempoChange) => numerator / denominator;
+  for (const changes of positions.values()) {
+    const kept = changes.at(-1);
+    if (!kept) continue;
+    tempos.push(kept);
+    if (changes.length > 1) replaced.push({ bpms: changes.map((c) => c.bpm), kept: kept.bpm });
+  }
+  tempos.sort((a, b) => at(a) - at(b));
+  return { tempos, replaced };
+}
+
 export function convertMasterBars(
   score: Score,
   keys: readonly KeySignature[],
@@ -144,7 +177,7 @@ export function convertMasterBars(
     previousKey = key;
 
     const length = nominalTicks(masterBar);
-    const tempos: NonNullable<MasterBar['tempoChanges']> = [];
+    const read: TempoChange[] = [];
     for (const automation of masterBar.tempoAutomations) {
       const placed = positionOf(automation.ratioPosition * length, length);
       if (!placed.exact) {
@@ -155,11 +188,20 @@ export function convertMasterBars(
           { mhdIds: [result.id], aspect: 'playback' },
         );
       }
-      tempos.push({
+      read.push({
         position: placed.position,
         bpm: automation.value,
         ...(automation.text ? { label: automation.text } : {}),
       });
+    }
+    const { tempos, replaced } = tempoChangesOf(read);
+    for (const { bpms, kept } of replaced) {
+      context.approximated(
+        'masterBar.tempoChanges',
+        `Several tempo changes at one position (${bpms.join(', ')} bpm); ${kept} bpm is kept`,
+        location,
+        { mhdIds: [result.id], aspect: 'playback' },
+      );
     }
     if (index === 0 && (tempos.length === 0 || tempos[0]?.position[0] !== 0)) {
       tempos.unshift({ position: [0, 1], bpm: 120 });
