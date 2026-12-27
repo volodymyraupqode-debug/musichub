@@ -16,8 +16,9 @@ Chrome under automation, not a person's run, and it listens to nothing. Results:
 
 ## 0. Setup (once per machine)
 
-1. Check out the release candidate: `main` at `94fd7bc`, or a later commit whose diff from it is
-   documentation-only. Record `git rev-parse HEAD`.
+1. Check out the current release candidate: `main` at `f7183d6` (PR #87), or a later commit whose diff
+   from it is documentation-only. Record `git rev-parse HEAD`. *(Updated 2026-12-28: this named
+   `94fd7bc`; product fixes were merged since, PR #79, #81, #85 and #87.)*
 2. Build and serve a **production** build (Node 26 from `.nvmrc`):
    ```
    pnpm install --frozen-lockfile
@@ -258,6 +259,9 @@ Not required for the gate; record anything unexpected as a finding.
 - Reload or close the tab during playback; open the Studio in two tabs at once.
 - Switch the system audio output device during playback; sleep and wake the machine.
 - Browser zoom (Cmd + / Cmd −) with a score open.
+- Guitar Pro 3–5 (PR #87): `two-tracks.gp3`, `two-tracks.gp4` and `two-tracks.gp5` in
+  `packages/music-engine/fixtures/import/guitar-pro/`, and any `.gp3`, `.gp4` or `.gp5` file of your
+  own (do not add it to the repository). Known tempo limitations: RC document §13.
 - Other GP7 fixtures (`gp7-features.gp`, `gp7-variants.gp`, `percussion-kit.gp`,
   `many-guitars-16.gp`).
 
