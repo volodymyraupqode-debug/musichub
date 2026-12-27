@@ -10,7 +10,7 @@
 > - Added §5.2 (playback-score variants) and spike S7.
 > - MIDI devices moved to `midi-engine`.
 >
-> **Changelog v0.2.79:** §4.2 *Tempo*: Guitar Pro 3, 4 and 5 files import. alphaTab 1.9.0's reader for them repeats the header tempo on bar 1, which MHD refuses (`positions-not-increasing`), so every GP3–GP5 file with a header tempo failed; the importer now orders tempo changes and keeps one per position. Known limitation: in GP3–GP5 a return to a tempo the same bar already has (80 → 90 → 80) is lost without a note, because alphaTab drops it while reading. Found in the owner's manual validation (2026-12-24). MHD, its validator and alphaTab are unchanged. Merged (PR #87, `f7183d6`).
+> **Changelog v0.2.79:** §4.1a *Tempo*: Guitar Pro 3, 4 and 5 files import. alphaTab 1.9.0's reader for them repeats the header tempo on bar 1, which MHD refuses (`positions-not-increasing`), so every GP3–GP5 file with a header tempo failed; the importer now orders tempo changes and keeps one per position. Known limitation: in GP3–GP5 a return to a tempo the same bar already has (80 → 90 → 80) is lost without a note, because alphaTab drops it while reading. Found in the owner's manual validation (2026-12-24). MHD, its validator and alphaTab are unchanged. Merged (PR #87, `f7183d6`).
 >
 > **Changelog v0.2.78:** §5 *Page scrolling*: loading never scrolls the page — `forceScrollTo` (alphaTab's `scrollToCursor()`) scrolls only after playback (the user's pause); Firefox's post-load call no longer scrolls by ≈ 500 px. Play still brings a first system out of the window into view. Branch `phase1/studio-load-never-scrolls`, not merged.
 >
