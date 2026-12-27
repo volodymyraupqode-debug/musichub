@@ -13,9 +13,13 @@ stay the documents to work from.
 - **Updated 2026-12-20 after PR #85** (merge `f8b974c`; CI green): F-2 and the missing favicon
   are resolved (§2), so D-5 needs no decision (§3). The MHD exposure wording of D-1 now states
   exactly what A24 and A57 S-4 record (§3). No gate changes status; G7 is green on `f8b974c` too.
+- **Updated 2026-12-28 after PR #87** (merge `f7183d6`, the current baseline): Guitar Pro 3–5 import
+  is fixed (§2, F-GP5), with two documented tempo limitations. An aggregate owner test report of
+  2026-12-24 is recorded (RC §11.4, log); it names no browser, build, step or listening result, so no gate
+  changes status. The inputs still needed from the owner are in §7.
 - **New evidence since 2026-12-17:** the Google Chrome harness run (RC §10) and the audio preflight
-  (RC §11). **No** listening session, legal review, Firefox or Safari run, Guitar Pro check or owner
-  decision has been recorded since ADR-0002 A58 (2026-12-17).
+  (RC §11). **No** listening session, legal review, identified manual browser run, Guitar Pro check or
+  owner decision has been recorded since ADR-0002 A58 (2026-12-17).
 - **Status words:**
   - **PASS:** the gate's own criterion is met with the evidence it asks for.
   - **PENDING:** not performed yet, and nothing stops it.
@@ -32,8 +36,8 @@ showing any build to users.
 
 | ID | Gate | Status | Evidence | Remaining action | Who | Blocks Phase 1? |
 |---|---|---|---|---|---|---|
-| G7 | CI on the final merged baseline | **PASS for `4c4ef0d`** (run 50411463220: JS, PHP and E2E green, §6). Earlier baselines green too: `6c92e4d` (run 50132793394), `812b7e5` (run 50110563555). `f8b974c` (PR #85; run 50541384126: JS, PHP, E2E green, 2026-12-20). Must be re-confirmed on the closing commit | GitHub Actions push runs on `main` (JS, PHP, E2E jobs) | Confirm green on the commit that closes Phase 1, and re-check after any later merge | coding agent (read-only check) | **yes** |
-| G1 | E1 in Google Chrome | **PENDING**. The automatable steps pass in the installed Chrome 159.0.8154.59 under Playwright automation, on a production build: 55/55, plus the existing suite apart from the favicon 404 (RC §10), since fixed: 0 favicon 404 messages in the same Chrome after PR #85 (RC §12). This is automated evidence only. Not done: a person's run, and R1's "sound is heard" | RC §10 | A person runs `real-browser-checklist.md` in Chrome. Can be the same session as G4 | owner or external tester | **yes** (E1a) |
+| G7 | CI on the final merged baseline | **PENDING for the current baseline `f7183d6`** (PR #87): push run 52180396462 was still in progress when last checked (2026-12-27 22:29 UTC): JS and PHP `success`, E2E running (§6). The green runs below belong to earlier commits and do not count for it. **PASS for `4c4ef0d`** (run 50411463220: JS, PHP and E2E green, §6). Earlier baselines green too: `6c92e4d` (run 50132793394), `812b7e5` (run 50110563555). `f8b974c` (PR #85; run 50541384126: JS, PHP, E2E green, 2026-12-20). Must be re-confirmed on the closing commit | GitHub Actions push runs on `main` (JS, PHP, E2E jobs) | Confirm green on the commit that closes Phase 1, and re-check after any later merge | coding agent (read-only check) | **yes** |
+| G1 | E1 in Google Chrome | **PENDING**. The automatable steps pass in the installed Chrome 159.0.8154.59 under Playwright automation, on a production build: 55/55 on `812b7e5`, plus the existing suite apart from the favicon 404 (RC §10), since fixed: 0 favicon 404 messages in the same Chrome after PR #85 (RC §12). This is automated evidence only, and was not repeated on `f7183d6`. Not done: a person's run, and R1's "sound is heard" | RC §10 | A person runs `real-browser-checklist.md` in Chrome. Can be the same session as G4 | owner or external tester | **yes** (E1a) |
 | G2 | E1 in a Firefox release | **BLOCKED**: no Firefox is installed on the validation machine (RC §10.1). Playwright's Firefox is not a release and does not count | RC §10.1 | Install a current Firefox release, then run the checklist (and G4) by hand | owner or external tester | **yes** (E1b), unless the owner changes E1 (§3, D-4) |
 | G3 | E1 in Safari | **PENDING** for a manual run. Safari 27.2 is installed; only *automation* is blocked, because its "Allow remote automation" setting is off (RC §10.1) | RC §10.1 | The owner runs the checklist (and G4) by hand in Safari. No setting change is needed for a manual run | owner | **yes** (E1c) |
 | G4 | Human listening with real audio: playback, sustain pedal (A18), mute/solo, master volume, recovery, repeated playback | **PENDING**. Technical preflight done in Chrome: one AudioContext, at most one connected worklet node, no playback Alert (RC §11). **Nobody has listened** | RC §11; `audio-output-checklist.md` (all listening rows PENDING) | The owner runs `audio-output-checklist.md` A1–A5 and A7 in each available browser and signs A2 and A4 | **owner** | **yes** (A18; E1 "play correctly") |
@@ -41,7 +45,7 @@ showing any build to users.
 | G6 | MHD v1 stability decision | **OWNER DECISION REQUIRED** (D-1, D-2). Implementation verified; no declaration (A24, A57 S-4) | `mhd-v1-stability-decision.md` | Decide D-1: declare v1 stable at a named commit, or keep it provisional. If provisional, D-2 (Phase 1 closes without it) | owner | **yes, as a decision** (either answer satisfies it) |
 | G8 | Explicit Phase 1 completion decision | **OWNER DECISION REQUIRED**, last (§4) | — | The owner declares, recorded in ROADMAP §Phase 1 and AGENTS.md | owner | it is the completion |
 | G9 | Guitar Pro 7/8 compatibility of the GP7 export | **DEFERRED** to Phase 7 (A58). No compatibility claim is made. MuseScore and internal round trips are supporting evidence only | ADR-0002 A58; GP7 fixture README | Phase 7 | owner (Guitar Pro access) | no |
-| G10 | Documented findings and limitations | No finding blocks Phase 1 (§2). F-2 and F-FAV resolved by PR #85 | §2 | none required | — | no |
+| G10 | Documented findings and limitations | No finding blocks Phase 1 (§2). F-2 and F-FAV resolved by PR #85, F-GP5 by PR #87 | §2 | none required | — | no |
 
 ## 2. Findings
 
@@ -49,7 +53,8 @@ showing any build to users.
 |---|---|---|---|---|
 | F-2 | *Historical:* after a load, the status line sometimes read "Stopped <file>." instead of "<file> is ready to play: N tracks." (RC §11.3) | **resolved by PR #85** (commits `0b299d8`, `508877b`; merge `f8b974c`) | RC §12: root cause traced; `studio-status.ts` tracker; 13 unit tests in `studio-status.test.ts`; `e2e/studio-local-status.spec.ts`, whose replacement test failed 3 of 5 Playwright Firefox runs with the old code and 35 of 35 passed with the fix; CI green on `f8b974c` | Automated evidence (Playwright engines); covered again by a person's runs under G1–G3 |
 | F-FAV | *Historical:* no favicon; Google Chrome logged a 404 console error on every page (RC §10.2) | **resolved by PR #85** | RC §12: `src/app/favicon.ico`, one icon declaration; `e2e/app-icon.spec.ts`; production build serves it with 200; 0 favicon 404 messages in the installed Chrome 159 harness run | The icon is provisional, like the accent (DESIGN_SYSTEM.md §4.1) |
-| F-GP5 | No Guitar Pro 3, 4 or 5 file with a header tempo could be opened (found by the owner, 2026-12-24) | **fixed on a branch, not merged** (`phase1/gp3-5-tempo-import`) | RC §13; `gp3to5.test.ts`, `studio-local-gp3to5.spec.ts` | Import of GP3–GP8 is a stated feature (PROJECT_SPEC §2.1), so merge this before closing Phase 1; Guitar Pro evidence itself stays Phase 7. Known limitation: a return to a tempo already in the same bar is lost silently (RC §13) |
+| F-GP5 | *Historical:* no Guitar Pro 3, 4 or 5 file with a header tempo could be opened (found by the owner, 2026-12-24) | **resolved by PR #87** (commits `8a9e3b3`, `108aeba`; merge `f7183d6`) | RC §13; `gp3to5.test.ts`, `studio-local-gp3to5.spec.ts` | Automated evidence on files from our own writer; no Guitar Pro compatibility claim (G9, Phase 7). The owner's manual `.gp5` retest is not confirmed (§7) |
+| F-GP5-L | GP3–GP5 tempo limitations: a return to a tempo the same bar already has (80 → 90 → 80) is lost without a note, and the piece goes on at the wrong tempo; a header tempo of 0 becomes 120 bpm without a note | **known, documented**; the first needs an alphaTab change or a reader of our own (owner decision, not taken) | RC §13; `gp3to5.test.ts`; MUSIC_ENGINE.md §4.1a | Not a Phase 1 exit criterion |
 | S-1 | WebKit Play-time page scroll (the `94fd7bc` CI failure) | **fixed and verified** (PR #79; CI green on later baselines; Chrome harness 30/30) | RC §5, §10.2 | — |
 | S-2 | Firefox page scroll during a load | **fixed**; verified in Playwright's Firefox and in the Chrome harness only (PR #81). Not yet in a Firefox release (G2) | MUSIC_ENGINE.md §5 *Page scrolling* | Covered by G2 |
 | S-3 | The Studio's layout above the score moves ≈ 30 px when a score becomes ready | **known, non-blocking** (no longer causes scrolling) | MUSIC_ENGINE.md §5 | A design question, not decided |
@@ -151,7 +156,7 @@ declaration).
 
 These can be done by a coding agent. None is required to start the owner's work.
 
-- Confirm G7 again on the closing commit (green on `4c4ef0d`, §6).
+- Confirm G7 on `f7183d6` once its run has finished (§6), and again on the closing commit.
 - *Done (PR #85):* the optional fixes of F-2 and F-FAV.
 - After the owner's sessions: record the G1–G4 results in the RC package's evidence log, open fix
   tasks for any FAIL, and write the short closing audit (G7 re-check plus the recorded
@@ -164,3 +169,21 @@ Everything else in §1 needs the owner, an external tester or a qualified legal 
 | Commit | Run | Result |
 |---|---|---|
 | `4c4ef0d` | 50411463220 | **green**: JS, PHP (Pint, Larastan, Pest on PostgreSQL, Redis, SeaweedFS S3) and E2E (Playwright smoke), all `success` (checked 2026-12-19 through the public GitHub API) |
+| `bd1d367` (PR #86) | 50551082287 | **green** (run conclusion `success`, checked 2026-12-28) |
+| `f7183d6` (PR #87), current baseline | 52180396462 | **in progress**, last checked 2026-12-27 22:29 UTC: PHP `success` (completed 22:21:56), JS `success` (completed 22:23:14), E2E running since 22:23:21. No overall result is claimed. The pull request run on `108aeba`, whose tree is identical, was green (51819936918), but it is not the run on the merged commit |
+
+## 7. Inputs still needed from the owner (2026-12-28)
+
+The aggregate report of 2026-12-24 (RC §11.4, log) stays as it was given. Any part of that session can count
+only if the owner states the details below; otherwise the step is run again on the current baseline.
+
+1. **Browser runs (G1–G3):** per browser, its name and exact version, the macOS version, the commit
+   and `BUILD_ID`, and Pass, Fail or N/A for R1–R12. Google Chrome and Safari can be run now. Firefox
+   needs a release installed first, or decision D-4.
+2. **Listening (G4):** per browser, the output device and PASS, FAIL or BLOCKED for A1–A5 and A7,
+   with the owner's sign-off of A2 (pedal) and A4 (mute, solo, volume).
+3. **`.gp5` retest:** whether the file that failed on 2026-12-24 opens, is drawn and plays on a build
+   with PR #87, and in which browser. This confirms the F-GP5 fix; it is not a gate criterion.
+4. **Legal review (G5):** a qualified reviewer's dated answers to L-1 to L-10.
+5. **Decisions:** D-1, D-2 if D-1 is "provisional", D-3, D-4 only if no Firefox release can be
+   installed, the open question on other pages offering an MHD download (§3, D-1), and last G8.

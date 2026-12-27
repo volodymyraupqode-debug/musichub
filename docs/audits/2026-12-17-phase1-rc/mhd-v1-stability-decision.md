@@ -21,6 +21,9 @@ final exit audit §8, re-checked against `main` at `94fd7bc`.
   and the PHP job are green; the **E2E job failed** (one intermittent WebKit scroll test, unrelated
   to MHD; RC document §5).
 
+*Checked 2026-12-28:* nothing in `packages/music-model` changed between `94fd7bc` and `f7183d6` (PR
+#87). PR #87 changed only how the importer fills `tempoChanges`, not the format.
+
 ## 2. Approved owner decisions that make up MHD v1
 
 | Decision | Content | Record |

@@ -592,7 +592,9 @@ declared stable.**
 | 2026-12-19 | all | Release gate reconciliation and owner decision package: `docs/audits/2026-12-19-phase1-owner-decision-package.md` (current gate status, open findings, owner decisions D-1 to D-5, completion criteria). No gate promoted; no new listening, legal, browser or Guitar Pro evidence |
 | 2026-12-19 | G10 | F-2 (status line "Stopped <file>." after a load) and the missing favicon fixed with regression tests on `phase1/studio-favicon-status` (not merged; §12). No gate status changed |
 | 2026-12-20 | G7, G10 | PR #85 merged (`f8b974c`), CI green (run 50541384126): F-2 and the missing favicon resolved; D-5 closed; MHD exposure wording aligned with A24 and A57 S-4 (owner decision package, updated). No gate changes status |
-| 2026-12-24 | G10 | **Defect F-GP5 found in the owner's manual run** of `/studio/local`: no Guitar Pro 3, 4 or 5 file with a header tempo could be opened (`positions-not-increasing`). Fixed with regression tests on `phase1/gp3-5-tempo-import` (not merged; §13). No gate status changed |
+| 2026-12-24 | G10 | **Defect F-GP5 found in the owner's manual run** of `/studio/local`: no Guitar Pro 3, 4 or 5 file with a header tempo could be opened (`positions-not-increasing`). Fixed with regression tests on `phase1/gp3-5-tempo-import` (merged 2026-12-28, PR #87, `f7183d6`; §13). No gate status changed |
+| 2026-12-24 | — | **Owner report, aggregate only:** the owner stated that they had tested the local Studio page themselves, that everything they tested worked and that the session was complete. No browser, version, commit, build, fixture, checklist step or listening result was given. The report came before PR #87 was merged, and on the same day the owner had reported the `.gp5` failure above. It is not evidence for any row of G1–G4 and changes no status |
+| 2026-12-28 | G7 | PR #87 merged as `f7183d6`. CI on the PR's head `108aeba` green (run 51819936918: JS, PHP, E2E). The push run on `f7183d6` itself: owner decision package §6 |
 
 ## 12. Fixes of F-2 and the missing favicon (2026-12-19)
 
@@ -692,4 +694,24 @@ Found by the owner while testing `/studio/local` by hand on `bd1d367`: a `.gp5` 
   drawn and plays in Playwright Chromium, Firefox and WebKit. A person's run in the release
   browsers is still open.
 
+- **Header tempo of 0 or below:** the file imports at 120 bpm (alphaTab's default) without an import note. Any
+  other tempo outside 20–400 bpm refuses the file.
+
 A manual session run before this fix was made on a build without it. No gate criterion changes.
+
+**Merged (2026-12-28):** PR #87, merge commit `f7183d6`, commits `8a9e3b3` (fix) and `108aeba` (more
+tests, limitations). The merged tree is identical to `108aeba`.
+
+| Evidence | Commit | Result |
+|---|---|---|
+| `gp3to5.test.ts` | `108aeba` | 54 passed |
+| `pnpm turbo run lint typecheck test --force` | `108aeba` | 34/34 tasks; music-engine 2781 passed, 7 skipped |
+| `CI=1 pnpm test:e2e`, local | `8a9e3b3` | 476 passed, 3 skipped, 1 flaky: WebKit `studio-local-replacement.spec.ts:273` passed on retry and then 20/20 alone; cause not proven |
+| production build, hooks absent, local | `8a9e3b3` | passed |
+| GitHub CI, pull request run 51819936918 | `108aeba` | JS, PHP and E2E green |
+
+`108aeba` changed no product code after `8a9e3b3`.
+
+**Still open:** the owner has not confirmed opening the `.gp5` file by hand on a build with the fix.
+No file written by Guitar Pro is in the repository, and no Guitar Pro compatibility is claimed (G9,
+Phase 7).
