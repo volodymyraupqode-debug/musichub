@@ -297,3 +297,114 @@ test('a score area without width: nothing is sent or reported ready until it has
   const [atReady] = await drawnAtReady(page);
   expect(atReady).toBeGreaterThan(10);
 });
+
+test('the notation leaves the window after its layout and before it is drawn: the load still becomes ready', async ({
+  page,
+}) => {
+  // alphaTab draws a part only when an IntersectionObserver reports it on screen. In CI (WebKit,
+  // 2026-12-27) the page above the score grew between alphaTab's layout and that report: the part
+  // the load waited for was then below the window, was never drawn, and the Studio stayed at
+  // "Opening …" for good. Here the page moves the score out of the window exactly then, once: the
+  // reports made before the move are dropped, and the browser reports the parts off screen after it.
+  await page.addInitScript(() => {
+    const w = window as unknown as { moveScoreAway: boolean; movedAway: number };
+    w.moveScoreAway = false;
+    w.movedAway = 0;
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const undrawn = entries.some((entry) => {
+            const part = entry.target as Element & {
+              layoutResultId?: string;
+              renderedResultId?: string;
+            };
+            return part.layoutResultId !== undefined && part.renderedResultId === undefined;
+          });
+          if (w.moveScoreAway && undrawn && entries.some((entry) => entry.isIntersecting)) {
+            if (w.movedAway === 0) {
+              const score = document.querySelector<HTMLElement>('[data-testid="score"]');
+              if (score) score.style.marginTop = '3000px';
+            }
+            w.movedAway += 1;
+            return;
+          }
+          callback(entries, observer);
+        }, options);
+      }
+    };
+  });
+  await page.goto('/studio/local');
+  await expect(status(page)).toHaveAttribute('data-state', 'idle');
+  await page.getByLabel('Score file').setInputFiles(GUITAR);
+  await expect(status(page)).toHaveText(/^guitar-basic\.mhd\.json is ready to play/, {
+    timeout: 30_000,
+  });
+  await page.evaluate(() => {
+    (window as unknown as { moveScoreAway: boolean }).moveScoreAway = true;
+  });
+  await page.getByLabel('Score file').setInputFiles(SEMANTICS);
+  await expect(status(page)).toHaveText(/^notation-semantics\.mhd\.json is ready to play/, {
+    timeout: 15_000,
+  });
+  expect(
+    await page.evaluate(() => (window as unknown as { movedAway: number }).movedAway),
+  ).toBeGreaterThan(0);
+
+  // Back on screen, the notation is drawn as usual.
+  await page.evaluate(() => {
+    (window as unknown as { moveScoreAway: boolean }).moveScoreAway = false;
+    document
+      .querySelector<HTMLElement>('[data-testid="score"]')
+      ?.style.removeProperty('margin-top');
+  });
+  await expect.poll(() => drawnCount(page)).toBeGreaterThan(10);
+  await expect(alert(page)).toHaveCount(0);
+});
+
+test('horizontal layout: a part inside the window but clipped by the score pane does not hold the load up', async ({
+  page,
+}) => {
+  // The pane is narrower than the window. The window is sized so that the second part of the line
+  // starts between the pane's right edge and the window's: alphaTab does not draw it (it is not
+  // visible), so the load must not wait for it.
+  const TWELVE_BARS = path.resolve(import.meta.dirname, 'fixtures/attribution-12-bars.musicxml');
+  const partsAndPane = () =>
+    page.evaluate(() => ({
+      width: window.innerWidth,
+      paneRight: document.querySelector('.studio-score-scroll')?.getBoundingClientRect().right ?? 0,
+      starts: Array.from(document.querySelectorAll('.at-surface > div'), (part) =>
+        Math.round(part.getBoundingClientRect().left),
+      ),
+    }));
+  const hiddenPart = async () => {
+    const { width, paneRight, starts } = await partsAndPane();
+    return starts.some((start) => start > paneRight && start < width);
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/studio/local');
+  await expect(status(page)).toHaveAttribute('data-state', 'idle');
+  await page.getByLabel('Score file').setInputFiles(TWELVE_BARS);
+  await expect(status(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+  await page.getByTestId('layout-horizontal').check();
+  await expect
+    .poll(async () => Math.max(...(await partsAndPane()).starts), { timeout: 15_000 })
+    .toBeGreaterThan(1280);
+  const { width, paneRight, starts } = await partsAndPane();
+  const second = Math.max(...starts);
+  await page.setViewportSize({
+    width: Math.round(second + (width - paneRight) / 2),
+    height: 900,
+  });
+  await expect.poll(hiddenPart, { timeout: 15_000 }).toBe(true);
+
+  await page.getByLabel('Score file').setInputFiles(GUITAR);
+  await expect(status(page)).toHaveText(/^guitar-basic\.mhd\.json is ready to play/, {
+    timeout: 15_000,
+  });
+  await page.getByLabel('Score file').setInputFiles(TWELVE_BARS);
+  await expect(status(page)).toHaveText(/^attribution-12-bars\.musicxml is ready to play/, {
+    timeout: 15_000,
+  });
+  expect(await hiddenPart()).toBe(true);
+});

@@ -249,7 +249,7 @@ Rationale: full snapshots are simple, debuggable and sufficient for single-autho
 | Env | Composition |
 |---|---|
 | Local | `infra/docker-compose.yml`: postgres 18 (host port 54320), redis 8, mailpit; SeaweedFS single node (S3 on 8333, ADR-0007) with an idempotent bucket bootstrap (`seaweedfs-init`). An optional `full` profile with `api` (php-fpm + Caddy) and `horizon` containers is deferred to Phase 4. Laravel runs on the host with PHP 8.4 (`php84` on Herd). Developers may run Laravel via Herd/`php artisan serve` instead. `pnpm dev` runs Next.js on the host. |
-| CI | GitHub Actions. JS job: pnpm + turbo lint/typecheck/test/build. PHP job: Composer, Pint, Larastan, Pest with postgres + redis services. Later: Playwright e2e job. |
+| CI | GitHub Actions. JS job: pnpm + turbo lint/typecheck/test/build. PHP job: Composer, Pint, Larastan, Pest with postgres + redis services. Playwright e2e after the JS job: one job per browser (Chromium, Firefox, WebKit), each running every spec, and one job for the UI component tests and spike S1. |
 | Staging/Prod | Same images. Single host with Docker Compose or managed services (Q7). CDN for `/alphatab/*` and the SoundFont. Managed S3 in prod; SeaweedFS (Apache-2.0) only for local development and CI (ADR-0007). |
 
 Observability: structured JSON logs, Sentry (web + api), basic metrics (queue depth, failed jobs, client-reported render/playback errors).

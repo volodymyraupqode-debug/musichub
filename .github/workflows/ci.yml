@@ -34,7 +34,7 @@ jobs:
           pnpm codegen
           git diff --exit-code -- packages/api-client/src/generated
       - name: Lint, typecheck, unit tests, build
-        # @musichub/ui's tests run in real browsers: they run in the e2e job, which installs them.
+        # @musichub/ui's tests run in real browsers: the browser-components job runs them.
         run: pnpm turbo run lint typecheck build && pnpm turbo run test --filter='!@musichub/ui'
       - name: No test hooks in the production build
         # This job builds without NEXT_PUBLIC_MUSICHUB_TEST_HOOKS: the Studio test hooks must be absent.
@@ -128,11 +128,18 @@ jobs:
         working-directory: .
         run: docker compose -f infra/docker-compose.yml down -v
 
+  # One job per browser: together the three take most of a job's 15 minutes and grow with every
+  # spec (13.4 min of tests on 2026-12-27, when a run was cancelled at the limit). Every browser
+  # still runs every spec; a failure in one does not cancel the others.
   e2e:
-    name: E2E (Playwright smoke)
+    name: E2E (Playwright, ${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: js
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -141,9 +148,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The browser builds of the pinned @playwright/test (no floating version): Chromium, Firefox
-      # and WebKit for the web e2e projects; the UI component tests use Chromium and WebKit.
-      - run: pnpm --filter @musichub/web exec playwright install --with-deps chromium firefox webkit
+      # The browser build of the pinned @playwright/test (no floating version).
+      - run: pnpm --filter @musichub/web exec playwright install --with-deps ${{ matrix.browser }}
       # Playwright's Firefox on Linux needs an audio output: without a sound server its
       # AudioContext never leaves `suspended` (resume() never settles, also after a click), so
       # alphaTab plays nothing and the playback clock stays `waiting`. A PulseAudio null sink is a
@@ -156,24 +162,53 @@ jobs:
           pactl load-module module-null-sink sink_name=ci_null
           pactl set-default-sink ci_null
           pactl info | grep 'Default Sink'
-      - name: UI component tests (Vitest Browser, Chromium and WebKit; the browsers above)
-        run: pnpm turbo run test --filter=@musichub/ui
-      - name: Playwright smoke in Chromium, Firefox and WebKit (no API in this job, expects API unavailable)
-        run: pnpm turbo run test:e2e --filter=@musichub/web
+      - name: Playwright smoke in ${{ matrix.browser }} (no API in this job, expects API unavailable)
+        run: pnpm turbo run test:e2e --filter=@musichub/web -- --project=${{ matrix.browser }}
         env:
           E2E_EXPECT_API: unavailable
           API_INTERNAL_URL: http://127.0.0.1:9
           # The Playwright build compiles in the Studio test hooks (never a production build).
           NEXT_PUBLIC_MUSICHUB_TEST_HOOKS: '1'
-      # Spike S1 (S2-04): alphaTab under Turbopack. Chromium is shared with the web smoke above.
-      - run: pnpm --filter @musichub/spike-s1-turbopack exec playwright install --with-deps webkit
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  browser-components:
+    name: Browser tests (UI components, spike S1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: js
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Both suites run in Chromium and WebKit. The spike's browsers are installed with its own
+      # Playwright; the UI package uses the same pinned version.
+      - run: pnpm --filter @musichub/spike-s1-turbopack exec playwright install --with-deps chromium webkit
+      # The same silent audio output as in the e2e jobs.
+      - name: Audio output for the browsers (PulseAudio null sink)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio -D --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          pactl info | grep 'Default Sink'
+      - name: UI component tests (Vitest Browser, Chromium and WebKit)
+        run: pnpm turbo run test --filter=@musichub/ui
+      # Spike S1 (S2-04): alphaTab under Turbopack.
       - name: Playwright smoke for spike S1 (Chromium and WebKit)
         run: pnpm turbo run test:e2e --filter=@musichub/spike-s1-turbopack
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
-          path: |
-            apps/web/playwright-report
-            spikes/s1-turbopack/playwright-report
+          name: playwright-report-spike-s1
+          path: spikes/s1-turbopack/playwright-report
           retention-days: 7
