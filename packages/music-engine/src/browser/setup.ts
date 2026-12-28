@@ -140,24 +140,44 @@ function drawnScore(api: RenderEventsTarget): alphaTab.model.Score | undefined {
   return api.boundsLookup?.staffSystems[0]?.bars[0]?.bars[0]?.bar.staff.track.score;
 }
 
+/** The part of `IntersectionObserver` render readiness uses (tests inject one). */
+export type VisibilityObserver = {
+  observe(element: Element): void;
+  disconnect(): void;
+};
+export type ObserveVisibility = (
+  changed: (entries: readonly { target: Element; isIntersecting: boolean }[]) => void,
+) => VisibilityObserver;
+
+const browserVisibility: ObserveVisibility = (changed) => new IntersectionObserver(changed);
+
 /**
- * Whether every on-screen part of the current layout shows its drawing; true when no part is on
- * screen (the page is scrolled away from the score: alphaTab draws a part when it comes into view)
- * and when the container has no parts at all. Render readiness (D-3) uses it after the layout.
+ * The parts of the current layout a load still waits for (render readiness, D-3): on screen and not
+ * showing their drawing. None when no part is on screen (alphaTab draws a part when it comes into
+ * view) or the container has no parts. alphaTab asks for a drawing only when an
+ * `IntersectionObserver` reports the part, so such a report (`reported`) decides over the box.
  */
-export function onScreenPartsDrawn(container: HTMLElement, viewport: Viewport): boolean {
-  const parts = placeholders(container).filter((part) => part.layoutResultId !== undefined);
+function undrawnOnScreen(
+  container: HTMLElement,
+  viewport: Viewport,
+  reported: ReadonlyMap<Element, boolean>,
+): Placeholder[] {
   const { width, height } = viewport();
-  return parts.every((part) => {
+  return placeholders(container).filter((part) => {
+    if (part.layoutResultId === undefined || part.renderedResultId === part.layoutResultId) {
+      return false;
+    }
+    const visible = reported.get(part);
+    if (visible !== undefined) return visible;
     const box = part.getBoundingClientRect();
-    const onScreen =
+    return (
       box.width > 0 &&
       box.height > 0 &&
       box.bottom > 0 &&
       box.right > 0 &&
       box.top < height &&
-      box.left < width;
-    return !onScreen || part.renderedResultId === part.layoutResultId;
+      box.left < width
+    );
   });
 }
 
@@ -234,11 +254,14 @@ export function createBrowserPlaybackWith(
     schedule?: Schedule;
     /** The visible area for `viewportRendered` (tests inject one). */
     viewport?: Viewport;
+    /** Reports parts entering and leaving the visible area (tests inject one). */
+    observeVisibility?: ObserveVisibility;
   },
 ): BrowserPlayback {
   const settings = browserSettings(options.assetBaseUrl, options.notation);
   const api = dependencies.createApi(options.container, settings);
   const viewport = dependencies.viewport ?? windowViewport;
+  const observeVisibility = dependencies.observeVisibility ?? browserVisibility;
   // Render progress (observation only): a generation per render the controller requests.
   const renderListeners = new Set<(progress: RenderProgress) => void>();
   let generation = 0;
@@ -336,11 +359,38 @@ export function createBrowserPlaybackWith(
     if (renderable()) flushSend();
     else emit('waiting', undefined, api.uiFacade.canRender ? 'size' : 'fonts');
   };
+  // A part can leave the screen after the layout and before alphaTab's IntersectionObserver reports
+  // it: the page above the score changes, the window is resized, the user scrolls. alphaTab then
+  // never draws it and sends no event, so the load also listens to the browser's own reports about
+  // the parts it waits for. They hold for one layout.
+  const reported = new Map<Element, boolean>();
+  let partObserver: VisibilityObserver | undefined;
+  let observed = new WeakSet<Element>();
+  const stopObservingParts = () => {
+    partObserver?.disconnect();
+    partObserver = undefined;
+    observed = new WeakSet();
+    reported.clear();
+  };
   const settleLoadRender = () => {
     const waiting = loadRender;
-    if (!waiting?.laidOut || !onScreenPartsDrawn(options.container, viewport)) return;
-    loadRender = undefined;
-    waiting.resolve();
+    if (!waiting?.laidOut) return;
+    const missing = undrawnOnScreen(options.container, viewport, reported);
+    if (missing.length === 0) {
+      loadRender = undefined;
+      stopObservingParts();
+      waiting.resolve();
+      return;
+    }
+    partObserver ??= observeVisibility((entries) => {
+      for (const entry of entries) reported.set(entry.target, entry.isIntersecting);
+      settleLoadRender();
+    });
+    for (const part of missing) {
+      if (observed.has(part)) continue;
+      observed.add(part);
+      partObserver.observe(part);
+    }
   };
   const renderFailure = (error: unknown): Error =>
     new Error(
@@ -367,6 +417,7 @@ export function createBrowserPlaybackWith(
       const answered = drawn === undefined ? -1 : unanswered.indexOf(drawn);
       if (answered >= 0) unanswered.splice(0, answered + 1);
       if (loadRender && drawn === loadRender.score) loadRender.laidOut = true;
+      stopObservingParts(); // a new layout: earlier reports no longer hold
       emit('finished');
       settleLoadRender();
     }),
@@ -380,6 +431,7 @@ export function createBrowserPlaybackWith(
       // fails a load still waiting for its on-screen parts.
       if (waiting && (owner === waiting.score || (owner === undefined && waiting.laidOut))) {
         loadRender = undefined;
+        stopObservingParts();
         waiting.reject(failure);
       }
       emit('failed', failure.message);
@@ -408,6 +460,7 @@ export function createBrowserPlaybackWith(
           shown = { request, ids };
           const score = renderScoreOf(request.score);
           loadRender?.reject(new Error('A later load replaced this render'));
+          stopObservingParts();
           return new Promise<void>((resolve, reject) => {
             loadRender = { score, laidOut: false, resolve, reject };
             requestSend(); // a send failure rejects through `loadRender`
@@ -491,6 +544,7 @@ export function createBrowserPlaybackWith(
       disposed = true;
       renderListeners.clear();
       loadRender = undefined; // the controller's dispose fails the pending load
+      stopObservingParts();
       for (const off of offRenderEvents) off();
       // Both steps always run; the first failure is reported after the API is destroyed.
       try {

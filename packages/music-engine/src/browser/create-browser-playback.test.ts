@@ -167,7 +167,15 @@ function surface() {
   return { container, parts };
 }
 
+/** Stands for the browser's IntersectionObserver: `report` is what it tells its callback. */
+type FakeObserver = {
+  targets: Element[];
+  connected: boolean;
+  report: (isIntersecting: boolean, targets?: Element[]) => void;
+};
+
 function setup(container: HTMLElement = CONTAINER, clock = { now: 0 }) {
+  const observers: FakeObserver[] = [];
   const fake = fakeApi();
   const timers = yieldSchedule();
   const created: { container: HTMLElement; settings: alphaTab.json.SettingsJson }[] = [];
@@ -181,6 +189,17 @@ function setup(container: HTMLElement = CONTAINER, clock = { now: 0 }) {
       time: () => clock.now,
       schedule: timers.schedule,
       viewport: () => ({ width: 1000, height: 800 }),
+      observeVisibility: (changed) => {
+        const observer: FakeObserver = { targets: [], connected: true, report: () => {} };
+        observer.report = (isIntersecting, targets = observer.targets) => {
+          if (observer.connected) changed(targets.map((target) => ({ target, isIntersecting })));
+        };
+        observers.push(observer);
+        return {
+          observe: (element) => observer.targets.push(element),
+          disconnect: () => (observer.connected = false),
+        };
+      },
     },
   );
   /** The first Play's preparation (ADR-0008): alphaTab's MIDI load, the worker's answer. */
@@ -189,7 +208,7 @@ function setup(container: HTMLElement = CONTAINER, clock = { now: 0 }) {
     fake.deliver();
     await timers.settle();
   };
-  return { ...fake, created, playback, prepare };
+  return { ...fake, created, observers, playback, prepare };
 }
 
 function importFixture(file: string) {
@@ -626,6 +645,76 @@ describe('render readiness and render errors (D-3)', () => {
     s.api.renderer.partialRenderFinished.trigger({ id: 'b' });
     await flush();
     expect(settled).toMatchObject({ ok: true });
+  });
+
+  describe('a part leaves the screen before alphaTab draws it (WebKit CI hang, 2026-12-27)', () => {
+    /** A load that is laid out with one on-screen part alphaTab has not drawn. */
+    const waitingLoad = async () => {
+      const { container, parts } = surface();
+      const s = setup(container);
+      const result: { value?: unknown } = {};
+      void s.playback.controller.load(importFixture('mx09-multiple-parts.musicxml')).then((r) => {
+        result.value = r;
+      });
+      answerPlayer(s);
+      const part = { layoutResultId: 'a', top: 790, height: 70 } as (typeof parts)[number];
+      parts.push(part);
+      s.draw();
+      await flush();
+      expect(result.value).toBeUndefined();
+      expect(s.observers).toHaveLength(1);
+      const [observer] = s.observers;
+      if (!observer) throw new Error('nothing is observed');
+      return { s, parts, part, result, observer };
+    };
+
+    it('the browser reports it off screen: the load is ready with no further alphaTab event', async () => {
+      const { part, result, observer } = await waitingLoad();
+      part.top = 820; // the page above the score grew by 30 px; the window is 800 px high
+      observer.report(false);
+      await flush();
+      expect(result.value).toMatchObject({ ok: true });
+      expect(observer.connected).toBe(false);
+    });
+
+    it('the browser’s report decides over the box: a part clipped by its scroll area is not drawn', async () => {
+      const { result, observer } = await waitingLoad();
+      observer.report(false);
+      await flush();
+      expect(result.value).toMatchObject({ ok: true });
+    });
+
+    it('reported on screen: the load still waits for the drawing', async () => {
+      const { s, part, result, observer } = await waitingLoad();
+      observer.report(true);
+      await flush();
+      expect(result.value).toBeUndefined();
+      part.renderedResultId = 'a';
+      s.api.renderer.partialRenderFinished.trigger({ id: 'a' });
+      await flush();
+      expect(result.value).toMatchObject({ ok: true });
+      expect(observer.connected).toBe(false);
+    });
+
+    it('a new layout forgets the reports of the earlier one', async () => {
+      const { s, parts, result, observer } = await waitingLoad();
+      parts.push({ layoutResultId: 'b', top: 100, height: 70 });
+      s.draw();
+      expect(observer.connected).toBe(false);
+      observer.report(false);
+      await flush();
+      expect(result.value).toBeUndefined();
+      expect(s.observers).toHaveLength(2);
+    });
+
+    it('a newer load and dispose stop observing', async () => {
+      const first = await waitingLoad();
+      void first.s.playback.controller.load(importFixture('mx01-notes-rests.musicxml'));
+      expect(first.observer.connected).toBe(false);
+      const second = await waitingLoad();
+      second.s.playback.dispose();
+      expect(second.observer.connected).toBe(false);
+    });
   });
 
   it('drawn before the player answers: the load waits for the player, as before', async () => {
